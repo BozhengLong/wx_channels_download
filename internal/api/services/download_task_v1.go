@@ -1,0 +1,1473 @@
+package services
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/adrg/xdg"
+	"github.com/rs/zerolog"
+	"gorm.io/gorm"
+
+	"wx_channel/internal/database/model"
+	"wx_channel/internal/download/registry"
+	"wx_channel/pkg/hermes"
+)
+
+// ---------------------------------------------------------------------------
+// DownloadTaskService
+// ---------------------------------------------------------------------------
+
+type DownloadTaskService struct {
+	db           *gorm.DB
+	logger       *zerolog.Logger
+	downloader   *hermes.Engine
+	hookManager  *hermes.HookManager
+	workDir      string
+	downloadDir  string
+}
+
+func NewDownloadTaskService(
+	db *gorm.DB,
+	logger *zerolog.Logger,
+	downloader *hermes.Engine,
+	hookManager *hermes.HookManager,
+	workDir string,
+	downloadDir string,
+) *DownloadTaskService {
+	if logger == nil {
+		l := zerolog.Nop()
+		logger = &l
+	}
+	return &DownloadTaskService{
+		db:          db,
+		logger:      logger,
+		downloader:  downloader,
+		hookManager: hookManager,
+		workDir:     workDir,
+		downloadDir: downloadDir,
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Request / body types
+// ---------------------------------------------------------------------------
+
+type CreateDownloadTaskV1Request struct {
+	Objects []CreateDownloadTaskV1Body `json:"objects"`
+}
+
+type CreateDownloadTaskV1Body struct {
+	Platform string          `json:"platform"`
+	Content  json.RawMessage `json:"content"`
+	Config   DownloadConfig   `json:"config"`
+}
+
+type DownloadConfig struct {
+	SavePath      string          `json:"save_path"`
+	Filename      string          `json:"filename"`
+	Spec          json.RawMessage `json:"spec"`
+	Suffix        string          `json:"suffix"`
+	DownloadCover bool            `json:"download_cover"`
+	Overwrite     bool            `json:"overwrite"`
+	Duplicate     bool            `json:"duplicate"`
+	ConvertMP3    bool            `json:"convert_mp3"`
+	UploadCloud   bool            `json:"upload_cloud"`
+}
+
+type TaskV1IDBody struct {
+	TaskID int `json:"task_id"`
+}
+
+type CreateDownloadTaskByURLRequest struct {
+	Objects []CreateDownloadTaskByURLBody `json:"objects"`
+}
+
+type CreateDownloadTaskByURLBody struct {
+	URL      string         `json:"url"`
+	SavePath string         `json:"save_path"`
+	Filename string         `json:"filename"`
+	Config   DownloadConfig `json:"config"`
+}
+
+// ---------------------------------------------------------------------------
+// Error types
+// ---------------------------------------------------------------------------
+
+// DuplicateTaskError 表示创建任务时发现已存在相同内容的下载任务。
+type DuplicateTaskError struct {
+	ExistingTaskID int
+}
+
+func (e *DuplicateTaskError) Error() string {
+	return "已存在该下载内容"
+}
+
+func (e *DuplicateTaskError) StatusCode() int {
+	return 409
+}
+
+type duplicateConflict struct {
+	Type        string
+	TaskID      int
+	FilePath    string
+	ResourceKey string
+}
+
+// ---------------------------------------------------------------------------
+// Result types (replace gin.H returns)
+// ---------------------------------------------------------------------------
+
+type EndpointDetail struct {
+	Protocol string `json:"protocol"`
+	URL      string `json:"url"`
+	Priority int    `json:"priority"`
+}
+
+type ResourceDetail struct {
+	Index     int              `json:"index"`
+	Name      string           `json:"name"`
+	Kind      string           `json:"kind"`
+	Endpoints []EndpointDetail `json:"endpoints"`
+}
+
+type ResourceTreeNode struct {
+	Name      string              `json:"name"`
+	Type      string              `json:"type"` // "file" | "directory"
+	Kind      string              `json:"kind,omitempty"`
+	Endpoints []EndpointDetail    `json:"endpoints,omitempty"`
+	Children  []*ResourceTreeNode `json:"children,omitempty"`
+}
+
+type PrepareTaskResult struct {
+	Platform      string           `json:"platform"`
+	TaskName      string           `json:"task_name"`
+	SavePath      string           `json:"save_path"`
+	Resources     []ResourceDetail `json:"resources"`
+	Tree          *ResourceTreeNode `json:"tree"`
+	ResourceCount int              `json:"resource_count"`
+	EndpointCount int              `json:"endpoint_count"`
+	Content       any              `json:"content"`
+	Account       any              `json:"account"`
+}
+
+type PrepareTaskByURLResult struct {
+	URL           string           `json:"url"`
+	Protocol      string           `json:"protocol"`
+	TaskName      string           `json:"task_name"`
+	SavePath      string           `json:"save_path"`
+	Resources     []ResourceDetail `json:"resources"`
+	ResourceCount int              `json:"resource_count"`
+	EndpointCount int              `json:"endpoint_count"`
+}
+
+type CreateTaskResult struct {
+	Task      model.DownloadTaskV1   `json:"task"`
+	Resource  model.DownloadResource `json:"resource"`
+	Endpoint  model.DownloadEndpoint `json:"endpoint"`
+	Resources []model.DownloadResource `json:"resources"`
+	Endpoints []model.DownloadEndpoint `json:"endpoints"`
+	Content   any                    `json:"content"`
+	Account   any                    `json:"account"`
+}
+
+type CreateTaskByURLResult struct {
+	Task     model.DownloadTaskV1   `json:"task"`
+	Resource model.DownloadResource `json:"resource"`
+	Endpoint model.DownloadEndpoint `json:"endpoint"`
+}
+
+type TaskListResult struct {
+	List     []DownloadTaskRecord `json:"list"`
+	Total    int64                `json:"total"`
+	Page     int                  `json:"page"`
+	PageSize int                  `json:"page_size"`
+}
+
+// ---------------------------------------------------------------------------
+// DownloadTaskRecord & DownloadTaskFileRecord
+// ---------------------------------------------------------------------------
+
+type DownloadTaskRecord struct {
+	ID           int                      `json:"id"`
+	Name         string                   `json:"name"`
+	Status       int                      `json:"status"`
+	SavePath     string                   `json:"save_path"`
+	ConfigJSON   string                   `json:"config_json"`
+	MetadataJSON string                   `json:"metadata_json"`
+	URL          string                   `json:"url"`
+	Size         int64                    `json:"size"`
+	Downloaded   int64                    `json:"downloaded"`
+	Speed        int64                    `json:"speed"`
+	Progress     float64                  `json:"progress"`
+	Error        string                   `json:"error"`
+	Files        []DownloadTaskFileRecord `json:"files"`
+	FileCount    int                      `json:"file_count"`
+	CreatedAt    int64                    `json:"created_at"`
+	UpdatedAt    int64                    `json:"updated_at"`
+}
+
+type DownloadTaskFileRecord struct {
+	ID           int     `json:"id"`
+	Name         string  `json:"name"`
+	Kind         string  `json:"kind"`
+	ResourceType string  `json:"resource_type"`
+	Type         string  `json:"type"`
+	Status       string  `json:"status"`
+	Size         int64   `json:"size"`
+	Downloaded   int64   `json:"downloaded"`
+	Speed        int64   `json:"speed"`
+	Progress     float64 `json:"progress"`
+	URL          string  `json:"url"`
+	OutputPath   string  `json:"output_path"`
+	Error        string  `json:"error"`
+}
+
+// ---------------------------------------------------------------------------
+// Business logic methods
+// ---------------------------------------------------------------------------
+
+// PrepareTask 预览单个平台下载任务（不写入数据库、不启动下载）。
+func (s *DownloadTaskService) PrepareTask(body CreateDownloadTaskV1Body) (*PrepareTaskResult, error) {
+	if body.Platform == "" {
+		return nil, fmt.Errorf("platform 不能为空")
+	}
+
+	h := registry.Get(body.Platform)
+	if h == nil {
+		return nil, fmt.Errorf("不支持的平台: %s", body.Platform)
+	}
+
+	saveDir, err := s.resolveSaveDir(body.Config.SavePath)
+	if err != nil {
+		return nil, fmt.Errorf("准备保存目录失败: %w", err)
+	}
+
+	convertMP3 := body.Config.ConvertMP3 || strings.EqualFold(body.Config.Suffix, ".mp3")
+
+	info, content, account, err := h.BuildDownloadTask(body.Content, registry.DownloadConfig{
+		SavePath:      saveDir,
+		Filename:      body.Config.Filename,
+		Spec:          SpecFromJSON(body.Config.Spec),
+		Suffix:        body.Config.Suffix,
+		DownloadCover: body.Config.DownloadCover,
+		Overwrite:     body.Config.Overwrite,
+		Duplicate:     body.Config.Duplicate,
+		ConvertMP3:    convertMP3,
+		UploadCloud:   body.Config.UploadCloud,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("构建下载任务失败: %w", err)
+	}
+	if info == nil {
+		return nil, fmt.Errorf("构建下载任务失败: 平台未返回下载任务")
+	}
+
+	resourceInfos := info.Resources
+	if len(resourceInfos) == 0 {
+		resourceInfos = []registry.DownloadResourceInfo{{
+			Resource:  info.Resource,
+			Endpoints: []model.DownloadEndpoint{info.Endpoint},
+		}}
+	}
+	for _, ri := range resourceInfos {
+		if len(ri.Endpoints) == 0 {
+			return nil, fmt.Errorf("资源 %s 没有下载端点", ri.Resource.Name)
+		}
+	}
+
+	info.Task.SavePath = saveDir
+
+	resources := make([]ResourceDetail, 0, len(resourceInfos))
+	totalEndpoints := 0
+	for i, ri := range resourceInfos {
+		eps := make([]EndpointDetail, 0, len(ri.Endpoints))
+		for _, ep := range ri.Endpoints {
+			eps = append(eps, EndpointDetail{
+				Protocol: ep.Protocol,
+				URL:      ep.URL,
+				Priority: ep.Priority,
+			})
+		}
+		resources = append(resources, ResourceDetail{
+			Index:     i,
+			Name:      ri.Resource.Name,
+			Kind:      ri.Resource.Kind,
+			Endpoints: eps,
+		})
+		totalEndpoints += len(ri.Endpoints)
+	}
+	tree := buildResourceTree(resources)
+
+	return &PrepareTaskResult{
+		Platform:      body.Platform,
+		TaskName:      info.Task.Name,
+		SavePath:      info.Task.SavePath,
+		Resources:     resources,
+		Tree:          tree,
+		ResourceCount: len(resourceInfos),
+		EndpointCount: totalEndpoints,
+		Content:       content,
+		Account:       account,
+	}, nil
+}
+
+// PrepareTaskByURL 预览通过资源地址创建的下载任务（不写入数据库、不启动下载）。
+func (s *DownloadTaskService) PrepareTaskByURL(body CreateDownloadTaskByURLBody) (*PrepareTaskByURLResult, error) {
+	if body.URL == "" {
+		return nil, fmt.Errorf("url 不能为空")
+	}
+
+	parsedURL, err := url.Parse(body.URL)
+	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
+		return nil, fmt.Errorf("无效的下载地址")
+	}
+
+	protocol := strings.ToUpper(parsedURL.Scheme)
+
+	requestedSavePath := body.SavePath
+	if requestedSavePath == "" {
+		requestedSavePath = body.Config.SavePath
+	}
+	saveDir, err := s.resolveSaveDir(requestedSavePath)
+	if err != nil {
+		return nil, fmt.Errorf("准备保存目录失败: %w", err)
+	}
+	filename := body.Filename
+	if filename == "" {
+		filename = body.Config.Filename
+	}
+	if filename == "" {
+		base := filepath.Base(parsedURL.Path)
+		if base != "" && base != "." && base != "/" {
+			if decoded, err := url.QueryUnescape(base); err == nil {
+				filename = decoded
+			} else {
+				filename = base
+			}
+		}
+	}
+	if filename == "" {
+		filename = body.URL
+	}
+	filename = filepath.Base(filename)
+	if filename == "" || filename == "." || filename == ".." || filename == string(filepath.Separator) {
+		return nil, fmt.Errorf("无法确定下载文件名")
+	}
+
+	savePath := saveDir
+
+	return &PrepareTaskByURLResult{
+		URL:      body.URL,
+		Protocol: protocol,
+		TaskName: filename,
+		SavePath: savePath,
+		Resources: []ResourceDetail{{
+			Index: 0,
+			Name:  filename,
+			Kind:  "file",
+			Endpoints: []EndpointDetail{{
+				Protocol: protocol,
+				URL:      body.URL,
+				Priority: 0,
+			}},
+		}},
+		ResourceCount: 1,
+		EndpointCount: 1,
+	}, nil
+}
+
+// CreateTask 创建单个平台下载任务。
+func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (*CreateTaskResult, error) {
+	s.logger.Debug().Str("platform", body.Platform).Msg("开始处理单个下载任务创建请求")
+
+	if s.db == nil {
+		s.logger.Error().Msg("数据库未初始化，无法创建下载任务")
+		return nil, fmt.Errorf("应用未初始化，数据库不可用")
+	}
+
+	if body.Platform == "" {
+		return nil, fmt.Errorf("platform 不能为空")
+	}
+
+	h := registry.Get(body.Platform)
+	if h == nil {
+		s.logger.Warn().Str("platform", body.Platform).Msg("不支持的平台")
+		return nil, fmt.Errorf("不支持的平台: %s", body.Platform)
+	}
+
+	saveDir, err := s.resolveSaveDir(body.Config.SavePath)
+	if err != nil {
+		return nil, fmt.Errorf("准备保存目录失败: %w", err)
+	}
+
+	convertMP3 := body.Config.ConvertMP3 || strings.EqualFold(body.Config.Suffix, ".mp3")
+
+	info, content, account, err := h.BuildDownloadTask(body.Content, registry.DownloadConfig{
+		SavePath:      saveDir,
+		Filename:      body.Config.Filename,
+		Spec:          SpecFromJSON(body.Config.Spec),
+		Suffix:        body.Config.Suffix,
+		DownloadCover: body.Config.DownloadCover,
+		Overwrite:     body.Config.Overwrite,
+		Duplicate:     body.Config.Duplicate,
+		ConvertMP3:    convertMP3,
+		UploadCloud:   body.Config.UploadCloud,
+	})
+	if err != nil {
+		s.logger.Error().Str("platform", body.Platform).Err(err).Msg("平台构建下载任务失败")
+		return nil, fmt.Errorf("构建下载任务失败: %w", err)
+	}
+	if info == nil {
+		s.logger.Warn().Str("platform", body.Platform).Msg("平台未返回下载任务信息")
+		return nil, fmt.Errorf("构建下载任务失败: 平台未返回下载任务")
+	}
+
+	resourceInfos := info.Resources
+	s.logger.Debug().Str("platform", body.Platform).Str("task_name", info.Task.Name).Int("resource_count", len(resourceInfos)).Msg("平台下载任务构建成功")
+	if len(resourceInfos) == 0 {
+		resourceInfos = []registry.DownloadResourceInfo{{
+			Resource:  info.Resource,
+			Endpoints: []model.DownloadEndpoint{info.Endpoint},
+		}}
+	}
+	for _, ri := range resourceInfos {
+		if len(ri.Endpoints) == 0 {
+			return nil, fmt.Errorf("资源 %s 没有下载端点", ri.Resource.Name)
+		}
+	}
+
+	info.Task.SavePath = saveDir
+
+	// 检查重复
+	resourceKeys := make([]string, 0, len(resourceInfos))
+	resourceNames := make([]string, 0, len(resourceInfos))
+	for _, ri := range resourceInfos {
+		resourceKeys = append(resourceKeys, ri.Resource.UniqueID)
+		resourceNames = append(resourceNames, ri.Resource.Name)
+	}
+	if err := s.checkDuplicateV1(info.Task.SavePath, resourceKeys, resourceNames, body.Config.Duplicate, body.Config.Overwrite); err != nil {
+		return nil, err
+	}
+
+	// onTaskCreate hook
+	if s.hookManager != nil && s.hookManager.HasCreateHook() {
+		taskInput := s.buildTaskInput(info, body.Config)
+		modified, err := s.hookManager.InvokeCreateHook(taskInput)
+		if err != nil {
+			return nil, fmt.Errorf("onTaskCreate hook 执行失败: %w", err)
+		}
+		s.applyTaskInputModifications(info, modified)
+	}
+
+	// 写入数据库
+	now := time.Now().UnixMilli()
+	if info.Task.CreatedAt == 0 {
+		info.Task.CreatedAt = now
+	}
+	info.Task.UpdatedAt = now
+	if err := s.db.Create(&info.Task).Error; err != nil {
+		s.logger.Error().Str("platform", body.Platform).Err(err).Msg("下载任务写入数据库失败")
+		return nil, fmt.Errorf("创建下载任务失败: %w", err)
+	}
+	s.logger.Info().Int("task_id", info.Task.Id).Str("task_name", info.Task.Name).Str("platform", body.Platform).Str("save_path", info.Task.SavePath).Msg("下载任务已写入数据库")
+
+	// 将 Content 关联到下载任务
+	if content != nil {
+		taskID := info.Task.Id
+		content.DownloadTaskId = &taskID
+		content.UpdatedAt = now
+		if err := s.db.Save(content).Error; err != nil {
+			return nil, fmt.Errorf("保存 Content 关联失败: %w", err)
+		}
+	}
+
+	resources := make([]model.DownloadResource, 0, len(resourceInfos))
+	endpoints := make([]model.DownloadEndpoint, 0, len(resourceInfos))
+	for i := range resourceInfos {
+		resource := resourceInfos[i].Resource
+		resource.TaskId = info.Task.Id
+		if resource.CreatedAt == 0 {
+			resource.CreatedAt = now
+		}
+		resource.UpdatedAt = now
+		if err := s.db.Create(&resource).Error; err != nil {
+			return nil, fmt.Errorf("创建资源失败: %w", err)
+		}
+		resources = append(resources, resource)
+		for _, endpointInfo := range resourceInfos[i].Endpoints {
+			endpoint := endpointInfo
+			endpoint.ResourceId = resource.Id
+			if endpoint.CreatedAt == 0 {
+				endpoint.CreatedAt = now
+			}
+			endpoint.UpdatedAt = now
+			if err := s.db.Create(&endpoint).Error; err != nil {
+				return nil, fmt.Errorf("创建端点失败: %w", err)
+			}
+			endpoints = append(endpoints, endpoint)
+		}
+	}
+	if len(resources) == 0 || len(endpoints) == 0 {
+		return nil, fmt.Errorf("平台未返回可下载资源或端点")
+	}
+	info.Resource = resources[0]
+	info.Endpoint = endpoints[0]
+
+	if err := s.startCreatedDownloadTask(info.Task.Id); err != nil {
+		return nil, fmt.Errorf("启动下载任务失败: %w", err)
+	}
+	info.Task.Status = model.TaskStatusPreparing
+
+	return &CreateTaskResult{
+		Task:      info.Task,
+		Resource:  info.Resource,
+		Endpoint:  info.Endpoint,
+		Resources: resources,
+		Endpoints: endpoints,
+		Content:   content,
+		Account:   account,
+	}, nil
+}
+
+// CreateTaskByURL 通过资源地址创建单个下载任务。
+func (s *DownloadTaskService) CreateTaskByURL(body CreateDownloadTaskByURLBody) (*CreateTaskByURLResult, error) {
+	if body.URL == "" {
+		return nil, fmt.Errorf("url 不能为空")
+	}
+
+	parsedURL, err := url.Parse(body.URL)
+	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
+		return nil, fmt.Errorf("无效的下载地址")
+	}
+
+	protocol := strings.ToUpper(parsedURL.Scheme)
+
+	requestedSavePath := body.SavePath
+	if requestedSavePath == "" {
+		requestedSavePath = body.Config.SavePath
+	}
+	saveDir, err := s.resolveSaveDir(requestedSavePath)
+	if err != nil {
+		return nil, fmt.Errorf("准备保存目录失败: %w", err)
+	}
+	filename := body.Filename
+	if filename == "" {
+		filename = body.Config.Filename
+	}
+	if filename == "" {
+		base := filepath.Base(parsedURL.Path)
+		if base != "" && base != "." && base != "/" {
+			if decoded, err := url.QueryUnescape(base); err == nil {
+				filename = decoded
+			} else {
+				filename = base
+			}
+		}
+	}
+	if filename == "" {
+		filename = body.URL
+	}
+	filename = filepath.Base(filename)
+	if filename == "" || filename == "." || filename == ".." || filename == string(filepath.Separator) {
+		return nil, fmt.Errorf("无法确定下载文件名")
+	}
+
+	savePath := saveDir
+
+	taskName := filename
+
+	configJSON, _ := json.Marshal(map[string]string{
+		"url": body.URL,
+	})
+
+	if s.db == nil {
+		return nil, fmt.Errorf("应用未初始化，数据库不可用")
+	}
+
+	now := time.Now().UnixMilli()
+
+	task := model.DownloadTaskV1{
+		Name:       taskName,
+		Status:     model.TaskStatusWaiting,
+		SavePath:   savePath,
+		ConfigJSON: string(configJSON),
+	}
+	task.CreatedAt = now
+	task.UpdatedAt = now
+
+	if err := s.db.Create(&task).Error; err != nil {
+		s.logger.Error().Str("url", body.URL).Err(err).Msg("URL 下载任务写入数据库失败")
+		return nil, fmt.Errorf("创建下载任务失败: %w", err)
+	}
+
+	s.logger.Info().Int("task_id", task.Id).Str("url", body.URL).Str("save_path", savePath).Msg("URL 下载任务已写入数据库")
+
+	resource := model.DownloadResource{
+		TaskId:     task.Id,
+		Name:       filename,
+		Kind:       "file",
+		Status:     0,
+		MergeOrder: 0,
+	}
+	resource.CreatedAt = now
+	resource.UpdatedAt = now
+
+	if err := s.db.Create(&resource).Error; err != nil {
+		return nil, fmt.Errorf("创建资源失败: %w", err)
+	}
+
+	endpoint := model.DownloadEndpoint{
+		ResourceId: resource.Id,
+		Protocol:   protocol,
+		URL:        body.URL,
+		Priority:   0,
+		Enabled:    1,
+		Status:     0,
+	}
+	endpoint.CreatedAt = now
+	endpoint.UpdatedAt = now
+
+	if err := s.db.Create(&endpoint).Error; err != nil {
+		return nil, fmt.Errorf("创建端点失败: %w", err)
+	}
+
+	if err := s.startCreatedDownloadTask(task.Id); err != nil {
+		return nil, fmt.Errorf("启动下载任务失败: %w", err)
+	}
+	task.Status = model.TaskStatusPreparing
+
+	return &CreateTaskByURLResult{
+		Task:     task,
+		Resource: resource,
+		Endpoint: endpoint,
+	}, nil
+}
+
+// StartTask 启动下载任务。
+func (s *DownloadTaskService) StartTask(taskID int) (*model.DownloadTaskV1, error) {
+	if s.db == nil {
+		return nil, fmt.Errorf("应用未初始化，数据库不可用")
+	}
+
+	var task model.DownloadTaskV1
+	if err := s.db.Where("id = ?", taskID).First(&task).Error; err != nil {
+		return nil, fmt.Errorf("下载任务不存在")
+	}
+
+	if task.Status != model.TaskStatusWaiting &&
+		task.Status != model.TaskStatusPaused &&
+		task.Status != model.TaskStatusFailed {
+		return nil, fmt.Errorf("当前状态不允许启动")
+	}
+
+	s.logger.Info().Int("task_id", taskID).Str("task_name", task.Name).Int("previous_status", task.Status).Msg("收到启动下载任务请求")
+
+	if err := s.downloader.Start(task.Id); err != nil {
+		s.logger.Error().Int("task_id", taskID).Err(err).Msg("启动下载任务失败")
+		return nil, fmt.Errorf("启动下载任务失败: %w", err)
+	}
+	s.logger.Info().Int("task_id", taskID).Str("status", "preparing").Msg("下载任务已启动")
+
+	task.Status = model.TaskStatusPreparing
+	return &task, nil
+}
+
+// PauseTask 暂停下载任务。返回任务、是否为流资源、错误。
+func (s *DownloadTaskService) PauseTask(taskID int) (*model.DownloadTaskV1, bool, error) {
+	if s.db == nil {
+		return nil, false, fmt.Errorf("应用未初始化，数据库不可用")
+	}
+
+	var task model.DownloadTaskV1
+	if err := s.db.Where("id = ?", taskID).First(&task).Error; err != nil {
+		return nil, false, fmt.Errorf("下载任务不存在")
+	}
+
+	if task.Status != model.TaskStatusPreparing && task.Status != model.TaskStatusDownloading {
+		return nil, false, fmt.Errorf("当前状态不允许暂停")
+	}
+
+	s.downloader.Pause(task.Id)
+
+	isStream := s.hasStreamResources(task.Id)
+
+	if isStream {
+		now := time.Now().UnixMilli()
+		s.db.Model(&task).Updates(map[string]any{"status": model.TaskStatusFinished, "updated_at": now})
+		task.Status = model.TaskStatusFinished
+		return &task, true, nil
+	}
+
+	task.Status = model.TaskStatusPaused
+	return &task, false, nil
+}
+
+// ResumeTask 恢复下载任务。
+func (s *DownloadTaskService) ResumeTask(taskID int) (*model.DownloadTaskV1, error) {
+	if s.db == nil {
+		return nil, fmt.Errorf("应用未初始化，数据库不可用")
+	}
+
+	var task model.DownloadTaskV1
+	if err := s.db.Where("id = ?", taskID).First(&task).Error; err != nil {
+		return nil, fmt.Errorf("下载任务不存在")
+	}
+
+	if task.Status != model.TaskStatusPaused {
+		return nil, fmt.Errorf("当前状态不允许恢复")
+	}
+
+	if err := s.downloader.Start(task.Id); err != nil {
+		return nil, fmt.Errorf("恢复下载任务失败: %w", err)
+	}
+	task.Status = model.TaskStatusPreparing
+
+	return &task, nil
+}
+
+// DeleteTask 删除下载任务，返回被删除任务的记录。
+func (s *DownloadTaskService) DeleteTask(taskID int) (*DownloadTaskRecord, error) {
+	if s.db == nil {
+		return nil, fmt.Errorf("应用未初始化，数据库不可用")
+	}
+
+	var task model.DownloadTaskV1
+	if err := s.db.Where("id = ?", taskID).First(&task).Error; err != nil {
+		return nil, fmt.Errorf("下载任务不存在")
+	}
+
+	now := time.Now().UnixMilli()
+
+	s.downloader.Delete(task.Id)
+	deletedRecord, _ := s.BuildTaskRecord(task.Id)
+
+	s.db.Model(&task).Update("deleted_at", now)
+
+	s.db.Model(&model.DownloadResource{}).Where("task_id = ?", task.Id).Update("deleted_at", now)
+
+	var resourceIDs []int
+	s.db.Model(&model.DownloadResource{}).Where("task_id = ?", task.Id).Pluck("id", &resourceIDs)
+	if len(resourceIDs) > 0 {
+		s.db.Model(&model.DownloadEndpoint{}).Where("resource_id IN ?", resourceIDs).Update("deleted_at", now)
+		s.db.Model(&model.DownloadSegment{}).Where("resource_id IN ?", resourceIDs).Update("deleted_at", now)
+
+		var endpointIDs []int
+		s.db.Model(&model.DownloadEndpoint{}).Where("resource_id IN ?", resourceIDs).Pluck("id", &endpointIDs)
+		if len(endpointIDs) > 0 {
+			s.db.Model(&model.DownloadConnection{}).Where("endpoint_id IN ?", endpointIDs).Update("deleted_at", now)
+		}
+	}
+
+	return deletedRecord, nil
+}
+
+// ListTasks 查询下载任务列表。
+func (s *DownloadTaskService) ListTasks(taskID int, page int, pageSize int, statusFilter string) (*TaskListResult, error) {
+	if s.db == nil {
+		return nil, fmt.Errorf("应用未初始化，数据库不可用")
+	}
+
+	// 查询单个任务
+	if taskID > 0 {
+		record, err := s.BuildTaskRecord(taskID)
+		if err != nil {
+			return nil, fmt.Errorf("查询下载任务失败: %w", err)
+		}
+		if record == nil {
+			return nil, fmt.Errorf("下载任务不存在")
+		}
+		return &TaskListResult{
+			List:     []DownloadTaskRecord{*record},
+			Total:    1,
+			Page:     1,
+			PageSize: 1,
+		}, nil
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 || pageSize > 100 {
+		pageSize = 20
+	}
+
+	var tasks []model.DownloadTaskV1
+	var total int64
+
+	query := s.db.Model(&model.DownloadTaskV1{}).Where("deleted_at IS NULL")
+	if statusFilter != "" {
+		parts := strings.Split(statusFilter, ",")
+		ints := make([]int, 0, len(parts))
+		for _, p := range parts {
+			if v, err := strconv.Atoi(strings.TrimSpace(p)); err == nil {
+				ints = append(ints, v)
+			}
+		}
+		if len(ints) == 1 {
+			query = query.Where("status = ?", ints[0])
+		} else if len(ints) > 1 {
+			query = query.Where("status IN ?", ints)
+		}
+	}
+	if err := query.Count(&total).Error; err != nil {
+		return nil, fmt.Errorf("查询下载任务总数失败: %w", err)
+	}
+	if err := query.Order("id DESC").Offset((page - 1) * pageSize).Limit(pageSize).Find(&tasks).Error; err != nil {
+		return nil, fmt.Errorf("查询下载任务失败: %w", err)
+	}
+
+	list, err := s.BuildTaskRecords(tasks)
+	if err != nil {
+		return nil, fmt.Errorf("构建下载任务记录失败: %w", err)
+	}
+
+	return &TaskListResult{
+		List:     list,
+		Total:    total,
+		Page:     page,
+		PageSize: pageSize,
+	}, nil
+}
+
+// StartAllTasks 批量启动下载任务。
+func (s *DownloadTaskService) StartAllTasks(status string) (int, int, error) {
+	if s.db == nil {
+		return 0, 0, fmt.Errorf("应用未初始化，数据库不可用")
+	}
+
+	query := s.db.Where("deleted_at IS NULL")
+	switch status {
+	case "waiting":
+		query = query.Where("status = ?", model.TaskStatusWaiting)
+	case "paused":
+		query = query.Where("status = ?", model.TaskStatusPaused)
+	case "failed":
+		query = query.Where("status = ?", model.TaskStatusFailed)
+	default:
+		query = query.Where("status IN (?, ?, ?)",
+			model.TaskStatusWaiting, model.TaskStatusPaused, model.TaskStatusFailed)
+	}
+
+	var tasks []model.DownloadTaskV1
+	if err := query.Find(&tasks).Error; err != nil {
+		return 0, 0, fmt.Errorf("查询下载任务失败: %w", err)
+	}
+
+	var started int
+	for _, task := range tasks {
+		if err := s.downloader.Start(task.Id); err != nil {
+			continue
+		}
+		started++
+	}
+
+	return started, len(tasks), nil
+}
+
+// PauseAllTasks 批量暂停下载任务。返回暂停数、流任务 ID 列表、错误。
+func (s *DownloadTaskService) PauseAllTasks(status string) (int, []int, error) {
+	if s.db == nil {
+		return 0, nil, fmt.Errorf("应用未初始化，数据库不可用")
+	}
+
+	query := s.db.Where("deleted_at IS NULL")
+	switch status {
+	case "preparing":
+		query = query.Where("status = ?", model.TaskStatusPreparing)
+	case "downloading":
+		query = query.Where("status = ?", model.TaskStatusDownloading)
+	case "running":
+		query = query.Where("status IN (?, ?)",
+			model.TaskStatusPreparing, model.TaskStatusDownloading)
+	default:
+		query = query.Where("status IN (?, ?)",
+			model.TaskStatusPreparing, model.TaskStatusDownloading)
+	}
+
+	var tasks []model.DownloadTaskV1
+	if err := query.Find(&tasks).Error; err != nil {
+		return 0, nil, fmt.Errorf("查询下载任务失败: %w", err)
+	}
+
+	var paused int
+	var streamTaskIDs []int
+	for _, task := range tasks {
+		s.downloader.Pause(task.Id)
+		if s.hasStreamResources(task.Id) {
+			now := time.Now().UnixMilli()
+			s.db.Model(&model.DownloadTaskV1{}).Where("id = ?", task.Id).
+				Updates(map[string]any{"status": model.TaskStatusFinished, "updated_at": now})
+			streamTaskIDs = append(streamTaskIDs, task.Id)
+		}
+		paused++
+	}
+
+	return paused, streamTaskIDs, nil
+}
+
+// ClearTasks 清理已完成/失败/已取消的下载任务。
+func (s *DownloadTaskService) ClearTasks(deleteFiles bool) (int, error) {
+	if s.db == nil {
+		return 0, fmt.Errorf("应用未初始化，数据库不可用")
+	}
+
+	var tasks []model.DownloadTaskV1
+	if err := s.db.Where("deleted_at IS NULL").
+		Where("status IN (?, ?, ?)",
+			model.TaskStatusFinished, model.TaskStatusFailed, model.TaskStatusCancelled).
+		Find(&tasks).Error; err != nil {
+		return 0, fmt.Errorf("查询下载任务失败: %w", err)
+	}
+
+	now := time.Now().UnixMilli()
+	var cleared int
+
+	for _, task := range tasks {
+		s.downloader.Delete(task.Id)
+
+		s.db.Model(&task).Update("deleted_at", now)
+
+		s.db.Model(&model.DownloadResource{}).Where("task_id = ?", task.Id).Update("deleted_at", now)
+
+		var resourceIDs []int
+		s.db.Model(&model.DownloadResource{}).Where("task_id = ?", task.Id).Pluck("id", &resourceIDs)
+		if len(resourceIDs) > 0 {
+			s.db.Model(&model.DownloadEndpoint{}).Where("resource_id IN ?", resourceIDs).Update("deleted_at", now)
+			s.db.Model(&model.DownloadSegment{}).Where("resource_id IN ?", resourceIDs).Update("deleted_at", now)
+
+			var endpointIDs []int
+			s.db.Model(&model.DownloadEndpoint{}).Where("resource_id IN ?", resourceIDs).Pluck("id", &endpointIDs)
+			if len(endpointIDs) > 0 {
+				s.db.Model(&model.DownloadConnection{}).Where("endpoint_id IN ?", endpointIDs).Update("deleted_at", now)
+			}
+		}
+
+		if deleteFiles && task.SavePath != "" {
+			os.RemoveAll(task.SavePath)
+		}
+
+		cleared++
+	}
+
+	return cleared, nil
+}
+
+// BuildTaskRecord 构建单个任务的 DownloadTaskRecord。
+func (s *DownloadTaskService) BuildTaskRecord(taskID int) (*DownloadTaskRecord, error) {
+	if s.db == nil {
+		return nil, errors.New("数据库不可用")
+	}
+	var task model.DownloadTaskV1
+	if err := s.db.Where("id = ?", taskID).First(&task).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	records, err := s.BuildTaskRecords([]model.DownloadTaskV1{task})
+	if err != nil || len(records) == 0 {
+		return nil, err
+	}
+	return &records[0], nil
+}
+
+// BuildTaskRecords 构建多个任务的 DownloadTaskRecord 列表。
+func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTaskV1) ([]DownloadTaskRecord, error) {
+	records := make([]DownloadTaskRecord, 0, len(tasks))
+	if len(tasks) == 0 {
+		return records, nil
+	}
+
+	taskIDs := make([]int, len(tasks))
+	for i, task := range tasks {
+		taskIDs[i] = task.Id
+	}
+
+	type endpointInfo struct {
+		TaskID     int    `gorm:"column:task_id"`
+		ResourceID int    `gorm:"column:resource_id"`
+		URL        string `gorm:"column:url"`
+	}
+	var endpoints []endpointInfo
+	if err := s.db.Raw(`SELECT r.task_id, r.id AS resource_id, e.url FROM download_endpoint e
+		JOIN download_resource r ON e.resource_id = r.id
+		WHERE r.task_id IN ? AND r.deleted_at IS NULL AND e.deleted_at IS NULL AND e.enabled = 1
+		ORDER BY r.task_id ASC, e.priority ASC, e.id ASC`, taskIDs).Scan(&endpoints).Error; err != nil {
+		return nil, err
+	}
+	urlByTask := make(map[int]string, len(tasks))
+	urlByResource := make(map[int]string)
+	for _, ep := range endpoints {
+		if _, exists := urlByTask[ep.TaskID]; !exists {
+			urlByTask[ep.TaskID] = ep.URL
+		}
+		if _, exists := urlByResource[ep.ResourceID]; !exists {
+			urlByResource[ep.ResourceID] = ep.URL
+		}
+	}
+
+	type resourceInfo struct {
+		ID           int    `gorm:"column:id"`
+		TaskID       int    `gorm:"column:task_id"`
+		Name         string `gorm:"column:name"`
+		Kind         string `gorm:"column:kind"`
+		ResourceType string `gorm:"column:resource_type"`
+		Size         int64  `gorm:"column:size"`
+		Status       int    `gorm:"column:status"`
+		MergeOrder   int    `gorm:"column:merge_order"`
+	}
+	var resources []resourceInfo
+	if err := s.db.Table("download_resource").
+		Select("id, task_id, name, kind, resource_type, size, status, merge_order").
+		Where("task_id IN ? AND deleted_at IS NULL", taskIDs).
+		Order("task_id ASC, merge_order ASC, id ASC").
+		Scan(&resources).Error; err != nil {
+		return nil, err
+	}
+	sizeByTask := make(map[int]int64, len(tasks))
+	resourcesByTask := make(map[int][]resourceInfo, len(tasks))
+	for _, r := range resources {
+		resourcesByTask[r.TaskID] = append(resourcesByTask[r.TaskID], r)
+		if r.Size > 0 {
+			sizeByTask[r.TaskID] += r.Size
+		}
+	}
+
+	type segmentAggregate struct {
+		TaskID          int   `gorm:"column:task_id"`
+		ResourceID      int   `gorm:"column:resource_id"`
+		TotalSize       int64 `gorm:"column:total_size"`
+		TotalDownloaded int64 `gorm:"column:total_downloaded"`
+	}
+	var segmentAggregates []segmentAggregate
+	if err := s.db.Raw(`SELECT r.task_id, r.id AS resource_id, COALESCE(SUM(s.size), 0) AS total_size,
+			COALESCE(SUM(s.downloaded), 0) AS total_downloaded
+		FROM download_segment s
+		JOIN download_resource r ON s.resource_id = r.id
+		WHERE r.task_id IN ? AND r.deleted_at IS NULL AND s.deleted_at IS NULL
+		GROUP BY r.task_id, r.id`, taskIDs).Scan(&segmentAggregates).Error; err != nil {
+		return nil, err
+	}
+	segmentSizeByTask := make(map[int]int64, len(tasks))
+	downloadedByTask := make(map[int]int64, len(tasks))
+	downloadedByResource := make(map[int]int64)
+	for _, agg := range segmentAggregates {
+		segmentSizeByTask[agg.TaskID] += agg.TotalSize
+		downloadedByTask[agg.TaskID] += agg.TotalDownloaded
+		downloadedByResource[agg.ResourceID] = agg.TotalDownloaded
+	}
+
+	type speedAggregate struct {
+		TaskID     int   `gorm:"column:task_id"`
+		ResourceID int   `gorm:"column:resource_id"`
+		Speed      int64 `gorm:"column:speed"`
+	}
+	var speedAggregates []speedAggregate
+	if err := s.db.Raw(`SELECT r.task_id, r.id AS resource_id, COALESCE(MAX(c.speed), 0) AS speed
+		FROM download_connection c
+		JOIN download_endpoint e ON c.endpoint_id = e.id
+		JOIN download_resource r ON e.resource_id = r.id
+		WHERE r.task_id IN ? AND r.deleted_at IS NULL AND e.deleted_at IS NULL AND c.deleted_at IS NULL
+		GROUP BY r.task_id, r.id`, taskIDs).Scan(&speedAggregates).Error; err != nil {
+		return nil, err
+	}
+	speedByTask := make(map[int]int64, len(tasks))
+	speedByResource := make(map[int]int64)
+	for _, agg := range speedAggregates {
+		speedByTask[agg.TaskID] += agg.Speed
+		speedByResource[agg.ResourceID] = agg.Speed
+	}
+
+	for _, task := range tasks {
+		totalSize := sizeByTask[task.Id]
+		if totalSize <= 0 {
+			totalSize = segmentSizeByTask[task.Id]
+		}
+		errorMessage := ""
+		if task.Status == model.TaskStatusFailed {
+			errorMessage = task.ErrorMessage
+		}
+		resourceRows := resourcesByTask[task.Id]
+		files := make([]DownloadTaskFileRecord, 0, len(resourceRows))
+		for _, r := range resourceRows {
+			outputPath := filepath.Join(task.SavePath, r.Name)
+			fileStatus := "waiting"
+			switch r.Status {
+			case 1:
+				fileStatus = "downloading"
+			case 2:
+				fileStatus = "finished"
+			}
+			fileError := ""
+			if r.Status != 2 {
+				switch task.Status {
+				case model.TaskStatusPaused:
+					fileStatus = "paused"
+				case model.TaskStatusFailed:
+					fileStatus = "error"
+					fileError = errorMessage
+				case model.TaskStatusCancelled:
+					fileStatus = "cancelled"
+				}
+			}
+			files = append(files, DownloadTaskFileRecord{
+				ID:           r.ID,
+				Name:         r.Name,
+				Kind:         r.Kind,
+				ResourceType: r.ResourceType,
+				Type:         "file",
+				Status:       fileStatus,
+				Size:         r.Size,
+				Downloaded:   downloadedByResource[r.ID],
+				Speed:        speedByResource[r.ID],
+				Progress:     taskProgressPercent(downloadedByResource[r.ID], r.Size, mapResourceTaskStatus(r.Status)),
+				URL:          urlByResource[r.ID],
+				OutputPath:   outputPath,
+				Error:        fileError,
+			})
+		}
+		records = append(records, DownloadTaskRecord{
+			ID:           task.Id,
+			Name:         task.Name,
+			Status:       task.Status,
+			SavePath:     task.SavePath,
+			ConfigJSON:   task.ConfigJSON,
+			MetadataJSON: task.MetadataJSON,
+			URL:          urlByTask[task.Id],
+			Size:         totalSize,
+			Downloaded:   downloadedByTask[task.Id],
+			Speed:        speedByTask[task.Id],
+			Progress:     taskProgressPercent(downloadedByTask[task.Id], totalSize, task.Status),
+			Error:        errorMessage,
+			Files:        files,
+			FileCount:    len(files),
+			CreatedAt:    task.CreatedAt,
+			UpdatedAt:    task.UpdatedAt,
+		})
+	}
+	return records, nil
+}
+
+// ---------------------------------------------------------------------------
+// Internal helpers
+// ---------------------------------------------------------------------------
+
+func (s *DownloadTaskService) resolveSaveDir(requested string) (string, error) {
+	savePath := strings.TrimSpace(requested)
+	if savePath == "" {
+		savePath = strings.TrimSpace(s.downloadDir)
+	}
+	if savePath == "" {
+		return "", fmt.Errorf("保存目录不能为空")
+	}
+
+	workDir := s.workDir
+	if workDir == "" {
+		var err error
+		workDir, err = os.Getwd()
+		if err != nil {
+			return "", fmt.Errorf("获取工作目录失败: %w", err)
+		}
+	}
+
+	savePath = strings.ReplaceAll(savePath, "%UserDownloads%", xdg.UserDirs.Download)
+	savePath = strings.ReplaceAll(savePath, "%CWD%", workDir)
+	savePath = filepath.Clean(savePath)
+	if !filepath.IsAbs(savePath) {
+		savePath = filepath.Join(workDir, savePath)
+	}
+
+	if err := os.MkdirAll(savePath, 0755); err != nil {
+		return "", fmt.Errorf("创建保存目录 %q 失败: %w", savePath, err)
+	}
+
+	return savePath, nil
+}
+
+func (s *DownloadTaskService) checkDuplicateV1(saveDir string, resourceKeys []string, resourceNames []string, duplicate bool, overwrite bool) error {
+	if duplicate {
+		return nil
+	}
+
+	var conflicts []duplicateConflict
+	var existingTaskID int
+
+	for i, key := range resourceKeys {
+		if key == "" {
+			continue
+		}
+		var dup model.DownloadResource
+		err := s.db.
+			Joins("JOIN download_task_v1 ON download_task_v1.id = download_resource.task_id").
+			Where("download_resource.unique_id = ?", key).
+			Where("download_task_v1.status NOT IN (?, ?, ?)", model.TaskStatusFinished, model.TaskStatusFailed, model.TaskStatusCancelled).
+			Where("download_task_v1.deleted_at IS NULL").
+			First(&dup).Error
+		if err == nil {
+			existingTaskID = dup.TaskId
+			conflicts = append(conflicts, duplicateConflict{
+				Type:        "resource",
+				TaskID:      dup.TaskId,
+				ResourceKey: resourceNames[i],
+			})
+		}
+	}
+
+	for _, name := range resourceNames {
+		filePath := filepath.Join(saveDir, filepath.Base(name))
+		if fileInfo, err := os.Stat(filePath); err == nil && !fileInfo.IsDir() {
+			conflicts = append(conflicts, duplicateConflict{
+				Type:     "file",
+				FilePath: filePath,
+			})
+		}
+	}
+
+	if len(conflicts) == 0 {
+		return nil
+	}
+
+	if overwrite {
+		for _, conflict := range conflicts {
+			switch conflict.Type {
+			case "resource":
+				if err := s.deleteTaskWithFiles(conflict.TaskID); err != nil {
+					return fmt.Errorf("覆盖已存在任务失败: %w", err)
+				}
+			case "file":
+				if err := os.Remove(conflict.FilePath); err != nil && !os.IsNotExist(err) {
+					return fmt.Errorf("覆盖已存在文件失败: %w", err)
+				}
+			}
+		}
+		return nil
+	}
+
+	errResp := &DuplicateTaskError{}
+	if existingTaskID > 0 {
+		errResp.ExistingTaskID = existingTaskID
+	}
+	return errResp
+}
+
+func (s *DownloadTaskService) deleteTaskWithFiles(taskID int) error {
+	var task model.DownloadTaskV1
+	if err := s.db.First(&task, taskID).Error; err != nil {
+		return fmt.Errorf("任务不存在: %w", err)
+	}
+
+	if task.SavePath != "" {
+		os.RemoveAll(task.SavePath)
+	}
+
+	return s.db.Model(&task).Updates(map[string]any{
+		"deleted_at": time.Now().UnixMilli(),
+	}).Error
+}
+
+func (s *DownloadTaskService) startCreatedDownloadTask(taskID int) error {
+	if s.downloader == nil {
+		s.logger.Error().Int("task_id", taskID).Msg("Hermes 下载器未初始化，无法启动下载任务")
+		return fmt.Errorf("Hermes 下载器未初始化")
+	}
+	s.logger.Debug().Int("task_id", taskID).Msg("将下载任务提交到 Hermes 调度器")
+	if err := s.downloader.Start(taskID); err != nil {
+		s.logger.Error().Int("task_id", taskID).Err(err).Msg("Hermes 调度器启动下载任务失败")
+		return err
+	}
+	s.logger.Info().Int("task_id", taskID).Msg("下载任务已提交到 Hermes 调度队列")
+	return nil
+}
+
+func (s *DownloadTaskService) hasStreamResources(taskID int) bool {
+	if s.db == nil {
+		return false
+	}
+	var count int64
+	s.db.Model(&model.DownloadResource{}).
+		Where("task_id = ? AND resource_type = ?", taskID, model.ResourceTypeStream).
+		Count(&count)
+	return count > 0
+}
+
+func (s *DownloadTaskService) buildTaskInput(info *registry.DownloadInfo, bodyCfg DownloadConfig) *hermes.TaskInput {
+	taskInfo := hermes.TaskInfo{
+		Name:     info.Task.Name,
+		SavePath: info.Task.SavePath,
+	}
+
+	resources := make([]hermes.ResourceInfo, 0, len(info.Resources))
+	for _, ri := range info.Resources {
+		endpoints := make([]hermes.EndpointInfo, 0, len(ri.Endpoints))
+		for _, ep := range ri.Endpoints {
+			endpoints = append(endpoints, hermes.EndpointInfo{
+				Protocol: ep.Protocol,
+				URL:      ep.URL,
+			})
+		}
+		resources = append(resources, hermes.ResourceInfo{
+			ID:        ri.Resource.Id,
+			Name:      ri.Resource.Name,
+			Kind:      ri.Resource.Kind,
+			Size:      ri.Resource.Size,
+			UniqueID:  ri.Resource.UniqueID,
+			Endpoints: endpoints,
+		})
+	}
+
+	config := map[string]any{
+		"save_path":      bodyCfg.SavePath,
+		"filename":       bodyCfg.Filename,
+		"spec":           SpecFromJSON(bodyCfg.Spec),
+		"download_cover": bodyCfg.DownloadCover,
+		"overwrite":      bodyCfg.Overwrite,
+		"duplicate":      bodyCfg.Duplicate,
+	}
+
+	if info.Task.ConfigJSON != "" {
+		var taskCfg map[string]any
+		if json.Unmarshal([]byte(info.Task.ConfigJSON), &taskCfg) == nil {
+			for k, v := range taskCfg {
+				if _, exists := config[k]; !exists {
+					config[k] = v
+				}
+			}
+		}
+	}
+	if info.Task.MetadataJSON != "" {
+		var meta map[string]any
+		if json.Unmarshal([]byte(info.Task.MetadataJSON), &meta) == nil {
+			for k, v := range meta {
+				if _, exists := config[k]; !exists {
+					config[k] = v
+				}
+			}
+		}
+	}
+
+	metadata := make(map[string]any)
+	if info.Task.MetadataJSON != "" {
+		json.Unmarshal([]byte(info.Task.MetadataJSON), &metadata)
+	}
+
+	return &hermes.TaskInput{
+		Task:      taskInfo,
+		Config:    config,
+		Metadata:  metadata,
+		Resources: resources,
+	}
+}
+
+func (s *DownloadTaskService) applyTaskInputModifications(info *registry.DownloadInfo, modified *hermes.TaskInput) {
+	if modified == nil {
+		return
+	}
+
+	if modified.Task.Name != "" {
+		info.Task.Name = modified.Task.Name
+	}
+	if modified.Task.SavePath != "" {
+		info.Task.SavePath = modified.Task.SavePath
+	}
+
+	for i, modRes := range modified.Resources {
+		if i >= len(info.Resources) {
+			break
+		}
+		if modRes.Name != "" {
+			info.Resources[i].Resource.Name = modRes.Name
+		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Shared helpers
+// ---------------------------------------------------------------------------
+
+// SpecFromJSON 将请求中的 spec 字段转换为 *string。
+func SpecFromJSON(raw json.RawMessage) *string {
+	if len(raw) == 0 {
+		return nil
+	}
+	if string(raw) == "null" {
+		s := ""
+		return &s
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err != nil {
+		return nil
+	}
+	return &s
+}
+
+// buildResourceTree 将扁平的资源列表按路径拆分为目录树。
+func buildResourceTree(resources []ResourceDetail) *ResourceTreeNode {
+	root := &ResourceTreeNode{Name: "", Type: "directory", Children: []*ResourceTreeNode{}}
+	for _, r := range resources {
+		parts := strings.Split(r.Name, "/")
+
+		node := root
+		for i, part := range parts {
+			if i == len(parts)-1 {
+				node.Children = append(node.Children, &ResourceTreeNode{
+					Name:      part,
+					Type:      "file",
+					Kind:      r.Kind,
+					Endpoints: r.Endpoints,
+				})
+			} else {
+				var dir *ResourceTreeNode
+				for _, child := range node.Children {
+					if child.Type == "directory" && child.Name == part {
+						dir = child
+						break
+					}
+				}
+				if dir == nil {
+					dir = &ResourceTreeNode{
+						Name:     part,
+						Type:     "directory",
+						Children: []*ResourceTreeNode{},
+					}
+					node.Children = append(node.Children, dir)
+				}
+				node = dir
+			}
+		}
+	}
+	return root
+}
+
+// ---------------------------------------------------------------------------
+// internal helpers (package-level)
+// ---------------------------------------------------------------------------
+
+func taskProgressPercent(downloaded, total int64, status int) float64 {
+	if status == model.TaskStatusFinished {
+		return 100
+	}
+	if downloaded <= 0 || total <= 0 {
+		return 0
+	}
+	percent := float64(downloaded) * 100 / float64(total)
+	if percent >= 100 {
+		return 100
+	}
+	return math.Round(percent*100) / 100
+}
+
+func mapResourceTaskStatus(status int) int {
+	if status == 2 {
+		return model.TaskStatusFinished
+	}
+	return model.TaskStatusDownloading
+}
+

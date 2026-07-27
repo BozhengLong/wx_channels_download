@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/glebarez/sqlite"
@@ -90,10 +91,12 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 	defer testServer.Close()
 	savePathTestHandler.endpointURL = testServer.URL + "/platform-file.bin"
 
+	nopLogger := zerolog.Nop()
 	workDir := t.TempDir()
 	expectedSaveDir := filepath.Join(workDir, "downloads")
 	client := &APIClient{
-		db: db,
+		db:     db,
+		logger: &nopLogger,
 		cfg: &APIConfig{
 			WorkDir:     workDir,
 			DownloadDir: expectedSaveDir,
@@ -194,9 +197,11 @@ func TestHandleCreateDownloadTaskByURLV1InfersFilenameExtension(t *testing.T) {
 	defer testServer.Close()
 
 	workDir := t.TempDir()
+	nopLogger := zerolog.Nop()
 	client := &APIClient{
-		db:  db,
-		cfg: &APIConfig{WorkDir: workDir, DownloadDir: workDir},
+		db:     db,
+		logger: &nopLogger,
+		cfg:    &APIConfig{WorkDir: workDir, DownloadDir: workDir},
 	}
 	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, nil, 1, "")
 	client.downloader.RegisterProtocol(protocol.NewHTTPDriver())
@@ -268,7 +273,8 @@ func TestHandleListDownloadTaskV1IncludesLatestFailure(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
 	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/v1/download_task/list", nil)
-	client := &APIClient{db: db}
+	nopLogger := zerolog.Nop()
+	client := &APIClient{db: db, logger: &nopLogger}
 	client.handleListDownloadTaskV1(ctx)
 
 	var response struct {
@@ -350,7 +356,8 @@ func TestHandleListDownloadTaskV1ReturnsFractionalProgress(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	ctx, _ := gin.CreateTestContext(recorder)
 	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/v1/download_task/list", nil)
-	client := &APIClient{db: db}
+	nopLogger := zerolog.Nop()
+	client := &APIClient{db: db, logger: &nopLogger}
 	client.handleListDownloadTaskV1(ctx)
 
 	var response struct {
@@ -396,9 +403,11 @@ func TestHandleCreateDownloadTaskByURLV1AppliesFilenameTemplate(t *testing.T) {
 
 	workDir := t.TempDir()
 	template := "name + '_' + task_id"
+	nopLogger := zerolog.Nop()
 	client := &APIClient{
-		db:  db,
-		cfg: &APIConfig{WorkDir: workDir, DownloadDir: workDir, FilenameTemplate: template},
+		db:     db,
+		logger: &nopLogger,
+		cfg:    &APIConfig{WorkDir: workDir, DownloadDir: workDir, FilenameTemplate: template},
 	}
 	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, nil, 1, template)
 	client.downloader.RegisterProtocol(protocol.NewHTTPDriver())

@@ -1,6 +1,6 @@
 module wx_channel
 
-go 1.25
+go 1.20
 
 exclude (
 	github.com/andybalholm/brotli v1.2.0
@@ -28,8 +28,8 @@ require (
 	github.com/andybalholm/brotli v1.1.1
 	github.com/blang/semver v3.5.1+incompatible
 	github.com/bogdanfinn/fhttp v0.6.8
-	github.com/bogdanfinn/tls-client v1.15.1
-	github.com/dop251/goja v0.0.0-20260723142020-b4aef50fa347
+	github.com/bogdanfinn/tls-client v1.11.2
+	github.com/dop251/goja v0.0.0-20241024094426-79f3a7efcdbd
 	github.com/ebitengine/oto/v3 v3.2.0-alpha.4
 	github.com/fatih/color v1.16.0
 	github.com/gin-gonic/gin v1.9.1
@@ -68,7 +68,7 @@ require (
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel/metric v1.38.0 // indirect
 	go.opentelemetry.io/otel/trace v1.38.0 // indirect
-	gorm.io/driver/sqlite v1.6.0
+	gorm.io/driver/sqlite v1.6.0 // indirect
 	modernc.org/libc v1.22.5 // indirect
 	modernc.org/mathutil v1.5.0 // indirect
 	modernc.org/memory v1.5.0 // indirect
@@ -82,7 +82,30 @@ require (
 	golang.org/x/image v0.23.0
 )
 
-replace github.com/ltaoo/velo => ../velo
+replace (
+	github.com/ltaoo/echo => ../echo
+	github.com/ltaoo/velo => ../velo
+)
+
+// Downgrade golang.org/x/* to versions compatible with Go 1.20
+replace (
+	golang.org/x/crypto => golang.org/x/crypto v0.17.0
+	golang.org/x/exp => golang.org/x/exp v0.0.0-20230905200255-921286631fa9
+	golang.org/x/image => golang.org/x/image v0.14.0
+	golang.org/x/net => golang.org/x/net v0.17.0
+	golang.org/x/sync => golang.org/x/sync v0.5.0
+	golang.org/x/sys => golang.org/x/sys v0.22.0
+	golang.org/x/term => golang.org/x/term v0.14.0
+	golang.org/x/text => golang.org/x/text v0.14.0
+)
+
+// Downgrade bogdanfinn TLS stack for Go 1.20 compatibility
+replace (
+	github.com/bogdanfinn/fhttp => github.com/bogdanfinn/fhttp v0.5.28
+	github.com/bogdanfinn/tls-client => github.com/bogdanfinn/tls-client v1.7.8
+	github.com/bogdanfinn/utls => github.com/bogdanfinn/utls v1.6.1
+	github.com/klauspost/compress => github.com/klauspost/compress v1.17.11
+)
 
 // replace github.com/qtgolang/SunnyNet => ./pkg/SunnyNet
 
@@ -93,18 +116,14 @@ require (
 	github.com/Danny-Dasilva/fhttp v0.0.0-20231127034941-9494939f30fa // indirect
 	github.com/Trisia/gosysproxy v1.1.0 // indirect
 	github.com/andybalholm/cascadia v1.3.2 // indirect
-	github.com/bdandy/go-errors v1.2.2 // indirect
-	github.com/bdandy/go-socks4 v1.2.3 // indirect
-	github.com/bogdanfinn/quic-go-utls v1.0.9-utls // indirect
 	github.com/bogdanfinn/utls v1.7.7-barnius // indirect
-	github.com/bogdanfinn/websocket v1.5.5-barnius // indirect
 	github.com/bytedance/sonic v1.14.0 // indirect
 	github.com/bytedance/sonic/loader v0.3.0 // indirect
 	github.com/cloudflare/circl v1.5.0 // indirect
 	github.com/cloudwego/base64x v0.1.5 // indirect
 	github.com/containerd/console v1.0.5 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
-	github.com/dlclark/regexp2/v2 v2.5.2 // indirect
+	github.com/dlclark/regexp2 v1.11.4 // indirect
 	github.com/ebitengine/purego v0.10.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.3 // indirect
@@ -151,7 +170,6 @@ require (
 	github.com/phpdave11/gofpdi v1.0.14-0.20211212211723-1f10f9844311 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect
-	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.40.0 // indirect
 	github.com/refraction-networking/utls v1.5.4 // indirect
 	github.com/rivo/uniseg v0.4.7 // indirect
@@ -190,6 +208,7 @@ require (
 	golang.org/x/sys v0.39.0 // indirect
 	golang.org/x/term v0.38.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
+	golang.org/x/tools v0.39.0 // indirect
 	google.golang.org/protobuf v1.36.10 // indirect
 	gopkg.in/ini.v1 v1.67.0 // indirect
 	modernc.org/sqlite v1.23.1 // indirect

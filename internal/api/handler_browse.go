@@ -1,8 +1,6 @@
 package api
 
 import (
-	"errors"
-
 	"github.com/gin-gonic/gin"
 
 	"wx_channel/internal/api/services"
@@ -10,9 +8,6 @@ import (
 	"wx_channel/internal/database/model"
 	result "wx_channel/internal/util"
 )
-
-var ErrDBNotInitialized = errors.New("数据库未初始化")
-var ErrInvalidInput = errors.New("invalid input")
 
 func (c *APIClient) CreateBrowseHistory(browse *model.BrowseHistory) error {
 	if c.browseService == nil {

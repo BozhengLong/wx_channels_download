@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	minimumSegmentSize = int64(1024 * 1024)
-	defaultSegmentCount = 10
+	minimumSegmentSize = int64(25 * 1024 * 1024)
+	defaultSegmentCount = 32
 )
 
 // HTTPDriver 是 HTTP/HTTPS 协议驱动。它强制 identity 编码，避免压缩响应
@@ -174,7 +174,7 @@ func (d *HTTPDriver) clientFor(endpoint hermes.Endpoint) (tls_client.HttpClient,
 func newDownloadClient(proxyURL string) (tls_client.HttpClient, error) {
 	idleTimeout := 90 * time.Second
 	options := []tls_client.HttpClientOption{
-		tls_client.WithClientProfile(profiles.Chrome_144),
+		tls_client.WithClientProfile(profiles.Chrome_105),
 		tls_client.WithTimeoutMilliseconds(0),
 		tls_client.WithDialer(net.Dialer{
 			Timeout:   10 * time.Second,

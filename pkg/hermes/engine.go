@@ -53,8 +53,8 @@ const (
 )
 
 const (
-	defaultSegmentCount  = 10
-	minimumSegmentSize   = int64(1024 * 1024)
+	defaultSegmentCount  = 32
+	minimumSegmentSize   = int64(25 * 1024 * 1024)
 	progressInterval     = 500 * time.Millisecond
 	progressLogInterval  = 3 * time.Second
 	maxReadAttempts      = 3
