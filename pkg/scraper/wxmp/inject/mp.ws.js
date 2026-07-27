@@ -1,58 +1,4 @@
 (() => {
-  var style = document.createElement("style");
-  style.textContent = `
-    #wechat-tools-container {
-      position: fixed;
-      top: 12px;
-      right: 12px;
-      z-index: 9999;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      width: 160px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    }
-    #__wx_channels_credentials__,
-    #__wx_channels_curl__,
-    #__wx_channels_api__ {
-      padding: 12px;
-      background-color: var(--weui-BG-2, #fff);
-      color: var(--weui-FG-0, #000);
-      border-radius: 8px;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-      font-size: 11px;
-      line-height: 1.4;
-      cursor: pointer;
-      transition: all 0.2s;
-      backdrop-filter: blur(10px);
-      text-align: center;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    body.wx-officialaccount-download-menu-mounted .t1-popper {
-      z-index: 900 !important;
-    }
-    #__wx_channels_credentials__:hover,
-    #__wx_channels_curl__:hover,
-    #__wx_channels_api__:hover {
-      opacity: 1;
-      transform: translateY(-2px);
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    }
-    @media (prefers-color-scheme: dark) {
-      #__wx_channels_credentials__,
-      #__wx_channels_curl__,
-      #__wx_channels_api__ {
-        background-color: var(--weui-BG-2, #2c2c2c);
-        color: var(--weui-FG-0, #fff);
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-      }
-    }
-  `;
-  function insert_style() {
-    document.head.appendChild(style);
-  }
   // --- HTTP API client (reference: frontend/inject/download/core.js) ---
   var APIHostname = WXEnv.apiOrigin;
 
@@ -142,53 +88,6 @@
       return "";
     }
   }
-  function build_refresh_uri() {
-    var current_url = window.location.href || "";
-    var page_link = first_non_empty(get_page_data_value("link"));
-    var biz = first_non_empty(
-      get_url_param(current_url, "__biz"),
-      get_url_param(page_link, "__biz"),
-    );
-    var mid = first_non_empty(
-      get_url_param(current_url, "mid"),
-      get_url_param(page_link, "mid"),
-    );
-    var idx = first_non_empty(
-      get_url_param(current_url, "idx"),
-      get_url_param(page_link, "idx"),
-      "1",
-    );
-    var sn = first_non_empty(
-      get_url_param(current_url, "sn"),
-      get_url_param(page_link, "sn"),
-    );
-    if (biz && mid && sn) {
-      return `https://mp.weixin.qq.com/s?__biz=${encodeURIComponent(biz)}&mid=${encodeURIComponent(mid)}&idx=${encodeURIComponent(idx)}&sn=${encodeURIComponent(sn)}`;
-    }
-    return first_non_empty(page_link, current_url);
-  }
-  function get_official_account_biz() {
-    var refresh_uri = build_refresh_uri();
-    return first_non_empty(
-      window.biz,
-      window.__biz,
-      get_page_data_value("bizuin"),
-      get_url_param(window.location.href, "__biz"),
-      get_url_param(get_page_data_value("link"), "__biz"),
-      get_url_param(refresh_uri, "__biz"),
-    );
-  }
-  async function submit_credential(acct) {
-    if (!acct.biz || !acct.key) {
-      return;
-    }
-    WXU.emit(WXU.Events.OfficialAccountRefresh, acct);
-    var r = await submitCredentialReq.run(acct);
-    if (r.error) {
-      WXU.error({ msg: r.error.message });
-    }
-  }
-
   async function handle_api_call(msg, socket) {
     var { id, key, data } = msg;
     function resp(body) {
@@ -279,13 +178,7 @@
       };
     });
   }
-  async function fetchAccountHome(params) {
-    console.log("[]fetchAccountHome", params);
-    return new Promise((resolve) => {
-      window.location.href = params.refresh_uri;
-      resolve([null, params.refresh_uri]);
-    });
-  }
+
   function report_article_loaded() {
     console.log(
       "report_article_loaded",
@@ -298,34 +191,21 @@
     window.__wxmp_article_reported__ = true;
     reportArticleReq.run(window.cgiDataNew);
   }
-  function render_rss_button(acct) {
-    var $btn = document.createElement("div");
-    $btn.style.cssText = `position: relative; top: -3px; width: 16px; height: 16px; margin-left: 6px; cursor: pointer;`;
-    $btn.innerHTML = Icons.RSSIcon;
-    $btn.onclick = function () {
-      var origin = (() => {
-        return WXEnv.officialAccountOrigin;
-      })();
-      if (origin === "") {
-        return;
-      }
-      var url = `${origin}/rss/mp?biz=${acct.biz}`;
-      WXU.copy(url);
-      WXU.toast("RSS 地址已复制");
-    };
-    return $btn;
-  }
-  async function create_officialaccount_download_task(popover$, $btn) {
+
+  async function create_download_task(popover$, $btn) {
     var body = {
-      objects: [{
-        platform: "wxmp",
-        content: window.cgiDataNew,
-        config: {},
-      }]
+      objects: [
+        {
+          platform: "wxmp",
+          content: window.cgiDataNew,
+          config: {},
+        },
+      ],
     };
     if (window.cgiDataNew && window.cgiDataNew.create_time) {
       body.objects[0].config.created_at = window.cgiDataNew.create_time;
     }
+    // console.log("before invoke createDownloadTaskReq.run", body);
     var r = await createDownloadTaskReq.run(body);
     if (r.error) {
       WXU.error({ msg: r.error.message });
@@ -333,16 +213,7 @@
     }
     popover$.show(popover_pos($btn));
   }
-  function insert_rss_button(acct) {
-    if (!acct.biz || !acct.key) {
-      return;
-    }
-    var $wraps = document.querySelectorAll(".wx_follow_media");
-    var $container = $wraps[$wraps.length - 1];
-    console.log("$container", $container);
-    var $btn = render_rss_button(acct);
-    $container.appendChild($btn);
-  }
+
   function DownloaderEntry(props) {
     const vm$ = DownloaderPanelViewModel({
       onRequestClose() {
@@ -356,6 +227,10 @@
         },
         class:
           "sns_opr_btn sns_write_comment_btn __wx_download_btn bar-expand-hotarea js_wx_tap_highlight wx_tap_link",
+        onClick(event) {
+          console.log('before props.onClick');
+          props.onClick(event);
+        },
       },
       [
         Popover(
@@ -542,7 +417,6 @@
     };
   }
   function insert_download_button() {
-    insert_style();
     document.body.classList.add("wx-officialaccount-download-menu-mounted");
     var $wraps = document.querySelectorAll(".interaction_bar");
     var $container = $wraps[$wraps.length - 1];
@@ -567,7 +441,10 @@
     $container.insertBefore($btn, $container.lastElementChild);
     console.log("before render(DownloaderEntry");
     // 将下载面板入口渲染到按钮容器中
-    Timeless.DOM.render(DownloaderEntry({ popover$ }), $btn);
+    Timeless.DOM.render(
+      DownloaderEntry({ popover$, onClick: handle_download_click }),
+      $btn,
+    );
     // 用下载图标替换 :before 的 mask-image (线条风格)
     (function () {
       var s = Icons.download_icon9;
@@ -678,11 +555,12 @@
       event.preventDefault();
       event.stopPropagation();
       dropdown$.hide({ reason: "download button click" });
-      await create_officialaccount_download_task(popover$, $btn);
+      // console.log("handle_download_click");
+      await create_download_task(popover$, $btn);
     }
     $btn.addEventListener("mouseenter", show_dropdown);
     $btn.addEventListener("mouseleave", hide_dropdown);
-    $btn.addEventListener("click", handle_download_click);
+    // $btn.addEventListener("click", handle_download_click);
     $btn.addEventListener("pointerdown", (event) => {
       event.stopPropagation();
     });
@@ -715,58 +593,6 @@
       return;
     }
     report_article_loaded();
-    var _OfficialAccountCredentials = {
-      nickname: (() => {
-        if (window.nickname) {
-          return window.nickname;
-        }
-        if (window.cgiData) {
-          if (window.cgiData.nick_name) {
-            return window.cgiData.nick_name;
-          }
-        }
-        if (window.cgiDataNew) {
-          if (window.cgiDataNew.nick_name) {
-            return window.cgiDataNew.nick_name;
-          }
-        }
-        return "";
-      })(),
-      avatar_url: (() => {
-        if (window.headimg) {
-          return window.headimg;
-        }
-        if (window.cgiData) {
-          if (window.cgiData.round_head_img) {
-            return window.cgiData.round_head_img;
-          }
-          if (window.cgiData.hd_head_img) {
-            return window.cgiData.hd_head_img;
-          }
-        }
-        if (window.cgiDataNew) {
-          if (window.cgiDataNew.round_head_img) {
-            return window.cgiDataNew.round_head_img;
-          }
-          if (window.cgiDataNew.hd_head_img) {
-            return window.cgiDataNew.hd_head_img;
-          }
-        }
-        return "";
-      })(),
-      biz: get_official_account_biz(),
-      author_id: first_non_empty(
-        window.author_id,
-        window.authorId,
-        get_page_data_value("author_id"),
-        get_page_data_value("user_name"),
-      ),
-      uin: first_non_empty(window.uin, get_page_data_value("user_uin")),
-      key: window.key,
-      refresh_uri: build_refresh_uri(),
-      pass_ticket: window.pass_ticket,
-      appmsg_token: window.appmsg_token,
-    };
   }
   var __download_btn_inserted = false;
   // console.log("[wxmp.ws.js]before observe_node .interaction_bar");
