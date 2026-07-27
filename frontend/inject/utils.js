@@ -329,13 +329,6 @@ var WXU = (() => {
         cb($existing);
         return;
       }
-      var timer = null;
-      if (error_cb) {
-        timer = setTimeout(() => {
-          observer.disconnect();
-          error_cb();
-        }, 5000);
-      }
       var observer = new MutationObserver((mutations, obs) => {
         mutations.forEach((mutation) => {
           if (mutation.type === "childList") {
@@ -357,7 +350,21 @@ var WXU = (() => {
           }
         });
       });
-      WXU.onWindowLoaded(() => {
+      var timer = null;
+      if (error_cb) {
+        timer = setTimeout(() => {
+          observer.disconnect();
+          error_cb();
+        }, 5000);
+      }
+      var timer2 = setInterval(() => {
+        var $existing = document.querySelector(selector);
+        // console.log("query selector", selector, $existing);
+        cb($existing);
+        clearInterval(timer2);
+        observer.disconnect();
+      }, 600);
+      function startObserve() {
         const $root = document.getElementById("app");
         if (!$root) {
           return;
@@ -366,7 +373,12 @@ var WXU = (() => {
           childList: true,
           subtree: true,
         });
-      });
+      }
+      if (document.readyState === "complete") {
+        startObserve();
+      } else {
+        WXU.onWindowLoaded(startObserve);
+      }
     },
     /**
      * @param {{ url: string; method: 'GET' | 'POST'; body?: any }} opt

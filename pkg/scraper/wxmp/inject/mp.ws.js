@@ -53,6 +53,63 @@
   function insert_style() {
     document.head.appendChild(style);
   }
+  // --- HTTP API client (reference: frontend/inject/download/core.js) ---
+  var APIHostname = WXEnv.apiOrigin;
+
+  const http_client = new Timeless.HttpClientCore({
+    headers: { "Content-Type": "application/json" },
+    hostname: APIHostname,
+  });
+  Timeless.web.provide_http_client(http_client);
+  const request = Timeless.request_factory({
+    headers: { "Content-Type": "application/json" },
+    process(r) {
+      if (r.error) {
+        return Timeless.Result.Err(r.error);
+      }
+      const { code, msg, data } = r.data;
+      if (code !== 0) {
+        return Timeless.Result.Err(msg, code, data);
+      }
+      return Timeless.Result.Ok(data);
+    },
+  });
+
+  const submitCredentialReq = new Timeless.RequestCore(
+    (acct) =>
+      request.post(
+        "/api/mp/refresh?token=" +
+          (WXU.config.officialServerRefreshToken ?? ""),
+        acct,
+      ),
+    { client: http_client },
+  );
+
+  const reportArticleReq = new Timeless.RequestCore((data) => {
+    return fetch("/api/browse/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    }).then(function (r) {
+      return r.json();
+    });
+  });
+
+  const createDownloadTaskReq = new Timeless.RequestCore(
+    (body) => request.post("/api/v1/download_task/create", body),
+    { client: http_client },
+  );
+
+  const msgListReq = new Timeless.RequestCore(
+    (params) => request.get("/api/mp/msg/list", params),
+    { client: http_client },
+  );
+
+  const downloadAllReq = new Timeless.RequestCore(
+    (body) => request.post("/api/mp/download_all", body),
+    { client: http_client },
+  );
+
   function first_non_empty() {
     for (var i = 0; i < arguments.length; i++) {
       var value = arguments[i];
@@ -126,19 +183,9 @@
       return;
     }
     WXU.emit(WXU.Events.OfficialAccountRefresh, acct);
-    var origin = WXEnv.apiOrigin;
-    var [err, res] = await WXU.request({
-      method: "POST",
-      url: `${origin}/api/mp/refresh?token=${
-        WXU.config.officialServerRefreshToken ?? ""
-      }`,
-      body: acct,
-    });
-    if (err) {
-      WXU.error({
-        msg: err.message,
-      });
-      return;
+    var r = await submitCredentialReq.run(acct);
+    if (r.error) {
+      WXU.error({ msg: r.error.message });
     }
   }
 
@@ -249,13 +296,7 @@
       return;
     }
     window.__wxmp_article_reported__ = true;
-    fetch("/__wx_channels_api/officialaccount/article", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(window.cgiDataNew),
-    });
+    reportArticleReq.run(window.cgiDataNew);
   }
   function render_rss_button(acct) {
     var $btn = document.createElement("div");
@@ -279,24 +320,14 @@
       url: `officialaccount://${window.location.href}`,
       extra: {},
     };
-    if (
-      window.cgiDataNew &&
-      window.cgiDataNew.create_time
-    ) {
+    if (window.cgiDataNew && window.cgiDataNew.create_time) {
       body.extra.created_at = window.cgiDataNew.create_time;
     }
-    var [err, data] = await WXU.request({
-      method: "POST",
-      url: WXEnv.apiOrigin + "/api/task/create2",
-      body: body,
-    });
-    if (err) {
-      WXU.error({
-        msg: err.message,
-      });
+    var r = await createDownloadTaskReq.run(body);
+    if (r.error) {
+      WXU.error({ msg: r.error.message });
       return;
     }
-
     popover$.show(popover_pos($btn));
   }
   function insert_rss_button(acct) {
@@ -309,7 +340,7 @@
     var $btn = render_rss_button(acct);
     $container.appendChild($btn);
   }
-  function DownloaderPanel(props) {
+  function DownloaderEntry(props) {
     const vm$ = DownloaderPanelViewModel({
       onRequestClose() {
         props.popover$.hide();
@@ -326,7 +357,28 @@
             }),
           ],
         },
-        [props.btn$],
+        [
+          View(
+            {
+              as: "button",
+              attributes: {
+                "aria-labelledby": "__wx_download_bottom_text",
+              },
+              class:
+                "sns_opr_btn sns_write_comment_btn bar-expand-hotarea js_wx_tap_highlight wx_tap_link",
+            },
+            [
+              View(
+                {
+                  as: "span",
+                  attributes: { id: "__wx_download_bottom_text" },
+                  class: "sns_opr_gap",
+                },
+                ["下载"],
+              ),
+            ],
+          ),
+        ],
       ),
       TaskDeleteConfirmDialog({
         store: vm$,
@@ -346,7 +398,6 @@
     const uin = window.uin || "";
     const key = window.key || "";
     const passTicket = window.pass_ticket || "";
-    const origin = WXEnv.apiOrigin;
 
     let currentOffset = 0;
     let loading = false;
@@ -427,16 +478,23 @@
       loading = true;
       loadMoreBtn.textContent = "加载中...";
       loadMoreBtn.disabled = true;
-      const url = `${origin}/api/mp/msg/list?biz=${encodeURIComponent(biz)}&offset=${currentOffset}&count=${pageSize}&token=${encodeURIComponent(token)}&uin=${encodeURIComponent(uin)}&key=${encodeURIComponent(key)}&pass_ticket=${encodeURIComponent(passTicket)}`;
-      const [err, res] = await WXU.request({ method: "GET", url });
+      var r = await msgListReq.run({
+        biz: biz,
+        offset: currentOffset,
+        count: pageSize,
+        token: token,
+        uin: uin,
+        key: key,
+        pass_ticket: passTicket,
+      });
       loading = false;
       loadMoreBtn.disabled = false;
-      if (err) {
-        WXU.error({ msg: "获取推送列表失败: " + err.message });
+      if (r.error) {
+        WXU.error({ msg: "获取推送列表失败: " + r.error.message });
         loadMoreBtn.textContent = "重试";
         return;
       }
-      const data = res.data || res;
+      const data = r.data || {};
       const rawList = data.general_msg_list || "";
       let list = [];
       if (rawList) {
@@ -491,7 +549,9 @@
     if (window.cgiDataNew.page_type === 2) {
       $container = $wraps[0];
     }
-    if (!$container || !$container.lastElementChild) {
+    const no_container = !$container || !$container.lastElementChild;
+    console.log("[mp.ws.js]before if (no_container", no_container);
+    if (no_container) {
       return;
     }
     const popover$ = new Timeless.ui.PopoverCore({
@@ -501,30 +561,13 @@
     const msgListDialog$ = new Timeless.ui.DialogCore({
       offsetY: 4,
     });
-    const elm = View({ class: "sns_opr_btn_con" }, [
-      View(
-        {
-          as: "button",
-          attributes: {
-            "aria-labelledby": "__wx_download_bottom_text",
-          },
-          class:
-            "sns_opr_btn sns_write_comment_btn bar-expand-hotarea js_wx_tap_highlight wx_tap_link",
-        },
-        [
-          View(
-            {
-              as: "span",
-              attributes: { id: "__wx_download_bottom_text" },
-              class: "sns_opr_gap",
-            },
-            ["下载"],
-          ),
-        ],
-      ),
-    ]);
-    var vnode = Timeless.DOM.build(elm);
-    const $btn = vnode.render(elm);
+    // 创建按钮容器并插入页面（参考 panel.js 模式：DOM 元素先插入，再 render VDOM 到其中）
+    const $btn = document.createElement("div");
+    $btn.className = "sns_opr_btn_con";
+    $container.insertBefore($btn, $container.lastElementChild);
+    console.log("before render(DownloaderEntry");
+    // 将下载面板入口渲染到按钮容器中
+    Timeless.DOM.render(DownloaderEntry({ popover$ }), $btn);
     const dropdown$ = new Timeless.ui.DropdownMenuCore({
       trigger: "hover",
       align: "end",
@@ -573,11 +616,12 @@
                     return;
                   }
                   WXU.toast("正在提交批量下载...");
-                  var origin = WXEnv.apiOrigin;
-                  WXU.request({
-                    method: "POST",
-                    url: `${origin}/api/mp/download_all`,
-                    body: { biz, uin, key, pass_ticket: passTicket, token },
+                  downloadAllReq.run({
+                    biz,
+                    uin,
+                    key,
+                    pass_ticket: passTicket,
+                    token,
                   });
                   dropdown$.hide();
                   popover$.show(popover_pos($btn));
@@ -632,11 +676,6 @@
     $btn.addEventListener("pointerdown", (event) => {
       event.stopPropagation();
     });
-    $container.insertBefore($btn, $container.lastElementChild);
-    Timeless.DOM.render(
-      DownloaderPanel({ popover$, btn$: vnode }),
-      document.body,
-    );
     // 推送列表面板
     const msgListPanel = MsgListPanel({ dialog$: msgListDialog$ });
     const msgListOverlay = document.createElement("div");
@@ -653,71 +692,82 @@
   }
   window.insert_download_button = insert_download_button;
   async function main() {
-    console.log('page location pathname', location.pathname);
-    if (location.pathname.match(/\/s\/[0-9a-zA-Z-_]{1,}/) || location.pathname === '/s') {
-      report_article_loaded();
-      var _OfficialAccountCredentials = {
-        nickname: (() => {
-          if (window.nickname) {
-            return window.nickname;
-          }
-          if (window.cgiData) {
-            if (window.cgiData.nick_name) {
-              return window.cgiData.nick_name;
-            }
-          }
-          if (window.cgiDataNew) {
-            if (window.cgiDataNew.nick_name) {
-              return window.cgiDataNew.nick_name;
-            }
-          }
-          return "";
-        })(),
-        avatar_url: (() => {
-          if (window.headimg) {
-            return window.headimg;
-          }
-          if (window.cgiData) {
-            if (window.cgiData.round_head_img) {
-              return window.cgiData.round_head_img;
-            }
-            if (window.cgiData.hd_head_img) {
-              return window.cgiData.hd_head_img;
-            }
-          }
-          if (window.cgiDataNew) {
-            if (window.cgiDataNew.round_head_img) {
-              return window.cgiDataNew.round_head_img;
-            }
-            if (window.cgiDataNew.hd_head_img) {
-              return window.cgiDataNew.hd_head_img;
-            }
-          }
-          return "";
-        })(),
-        biz: get_official_account_biz(),
-        author_id: first_non_empty(
-          window.author_id,
-          window.authorId,
-          get_page_data_value("author_id"),
-          get_page_data_value("user_name"),
-        ),
-        uin: first_non_empty(window.uin, get_page_data_value("user_uin")),
-        key: window.key,
-        refresh_uri: build_refresh_uri(),
-        pass_ticket: window.pass_ticket,
-        appmsg_token: window.appmsg_token,
-      };
-      var __download_btn_inserted = false;
-      WXU.observe_node(".interaction_bar", () => {
-        if (__download_btn_inserted) {
-          return;
-        }
-        __download_btn_inserted = true;
-        insert_download_button();
-      });
+    const isArticleURL = !!(
+      location.pathname.match(/\/s\/[0-9a-zA-Z-_]{1,}/) ||
+      location.pathname === "/s"
+    );
+    console.log(
+      "[wxmp.ws.js]page location pathname",
+      location.pathname,
+      isArticleURL,
+    );
+    if (!isArticleURL) {
+      return;
     }
+    report_article_loaded();
+    var _OfficialAccountCredentials = {
+      nickname: (() => {
+        if (window.nickname) {
+          return window.nickname;
+        }
+        if (window.cgiData) {
+          if (window.cgiData.nick_name) {
+            return window.cgiData.nick_name;
+          }
+        }
+        if (window.cgiDataNew) {
+          if (window.cgiDataNew.nick_name) {
+            return window.cgiDataNew.nick_name;
+          }
+        }
+        return "";
+      })(),
+      avatar_url: (() => {
+        if (window.headimg) {
+          return window.headimg;
+        }
+        if (window.cgiData) {
+          if (window.cgiData.round_head_img) {
+            return window.cgiData.round_head_img;
+          }
+          if (window.cgiData.hd_head_img) {
+            return window.cgiData.hd_head_img;
+          }
+        }
+        if (window.cgiDataNew) {
+          if (window.cgiDataNew.round_head_img) {
+            return window.cgiDataNew.round_head_img;
+          }
+          if (window.cgiDataNew.hd_head_img) {
+            return window.cgiDataNew.hd_head_img;
+          }
+        }
+        return "";
+      })(),
+      biz: get_official_account_biz(),
+      author_id: first_non_empty(
+        window.author_id,
+        window.authorId,
+        get_page_data_value("author_id"),
+        get_page_data_value("user_name"),
+      ),
+      uin: first_non_empty(window.uin, get_page_data_value("user_uin")),
+      key: window.key,
+      refresh_uri: build_refresh_uri(),
+      pass_ticket: window.pass_ticket,
+      appmsg_token: window.appmsg_token,
+    };
   }
+  var __download_btn_inserted = false;
+  console.log("[wxmp.ws.js]before observe_node .interaction_bar");
+  WXU.observe_node(".interaction_bar", () => {
+    console.log("[wxmp.ws.js]observe_node callback", __download_btn_inserted);
+    if (__download_btn_inserted) {
+      return;
+    }
+    __download_btn_inserted = true;
+    insert_download_button();
+  });
   WXU.onWindowLoaded(() => {
     if (!WXU.config.officialAccountEnabled) {
       return;
