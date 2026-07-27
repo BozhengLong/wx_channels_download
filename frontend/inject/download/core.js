@@ -2614,7 +2614,7 @@ function CreateTaskDialogView(props) {
     outline: "none",
   };
 
-  return Timeless.Dialog(
+  return Timeless.weui.Dialog(
     {
       store: vm$.ui.createTaskDialog$,
       style: { "z-index": "10000" },
@@ -2686,7 +2686,7 @@ function CreatePlatformTaskDialogView(props) {
     "margin-bottom": "6px",
   };
 
-  return Timeless.Dialog(
+  return Timeless.weui.Dialog(
     {
       store: vm$.ui.createPlatformTaskDialog$,
       style: { "z-index": "10000" },
@@ -2979,7 +2979,7 @@ function CreateTaskPreviewDialogView(props) {
     "word-break": "break-all",
   };
   const sectionStyle = { "margin-bottom": "12px" };
-  return Timeless.Dialog(
+  return Timeless.weui.Dialog(
     {
       store: vm$.ui.createTaskPreviewDialog$,
       style: { "z-index": "10000", width: "560px" },
@@ -3086,7 +3086,7 @@ function CreatePlatformTaskPreviewDialogView(props) {
     "word-break": "break-all",
   };
   const sectionStyle = { "margin-bottom": "12px" };
-  return Timeless.Dialog(
+  return Timeless.weui.Dialog(
     {
       store: vm$.ui.createPlatformTaskPreviewDialog$,
       style: { "z-index": "10000", width: "560px" },
@@ -3235,7 +3235,7 @@ function ClearTasksConfirmDialog(props) {
     },
   );
 
-  return Timeless.Dialog(
+  return Timeless.weui.Dialog(
     {
       store: props.store.ui.clearConfirmDialog$,
       style: {
@@ -3328,7 +3328,7 @@ function OverwriteDownloadConfirmDialog(props) {
     selectedAction_.as({ value: actionValue });
   }
 
-  return Timeless.Dialog(
+  return Timeless.weui.Dialog(
     {
       store: props.store.ui.overwriteConfirmDialog$,
       style: {
@@ -3525,7 +3525,7 @@ function TaskDeleteConfirmDialog(props) {
     },
   );
 
-  return Timeless.Dialog(
+  return Timeless.weui.Dialog(
     {
       store: props.store.ui.deleteConfirmDialog$,
       style: {
@@ -3601,7 +3601,7 @@ function CreateDownloadTaskDialog(props) {
   const text_ = props.text;
   const loading_ = props.loading;
 
-  return Timeless.Dialog({ store: props.store }, [
+  return Timeless.weui.Dialog({ store: props.store }, [
     View({ style: { width: "520px", padding: "20px 20px 16px" } }, [
       View(
         {

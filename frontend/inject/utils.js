@@ -359,6 +359,9 @@ var WXU = (() => {
       }
       var timer2 = setInterval(() => {
         var $existing = document.querySelector(selector);
+        if (!$existing) {
+          return;
+        }
         // console.log("query selector", selector, $existing);
         cb($existing);
         clearInterval(timer2);
@@ -440,12 +443,13 @@ var WXU = (() => {
 })();
 
 if (typeof window.Timeless !== "undefined") {
-  const timeless = window.Timeless;
-  Object.assign(timeless, timeless.kit);
-  Object.assign(timeless, timeless.headless);
+  var timeless = window.Timeless;
+  Object.assign(timeless, timeless.weui.kit);
+  timeless.ui = timeless.weui.ui;
   // Rendering
   window.h = timeless.h;
   window.View = timeless.View;
+  window.Button = timeless.Button;
   window.Fragment = timeless.Fragment;
   // Control flow
   window.Show = timeless.Show;
@@ -463,11 +467,11 @@ if (typeof window.Timeless !== "undefined") {
   window.cn = timeless.cn;
   window.classNames = timeless.classNames;
   // Primitives
-  window.PopoverPrimitive = timeless.PopoverPrimitive;
-  window.DropdownMenuPrimitive = timeless.DropdownMenuPrimitive;
-  window.WaterfallPrimitive = timeless.WaterfallPrimitive;
-  window.ScrollViewPrimitive = timeless.ScrollViewPrimitive;
-  window.DialogPrimitive = timeless.DialogPrimitive;
+  // window.PopoverPrimitive = timeless.PopoverPrimitive;
+  // window.DropdownMenuPrimitive = timeless.weui.DropdownMenuPrimitive;
+  // window.WaterfallPrimitive = timeless.WaterfallPrimitive;
+  // window.ScrollViewPrimitive = timeless.ScrollViewPrimitive;
+  // window.DialogPrimitive = timeless.DialogPrimitive;
   // SVG helpers
   window.SVG = timeless.SVG;
   window.Circle = timeless.Circle;

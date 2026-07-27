@@ -65,30 +65,6 @@ func CreateInterceptorPlugins(cfg *InterceptorConfig, files *frontend.ChannelInj
 	assetBaseURL := frontend.AssetsBaseURLFromConfig(cfg.APIServerProtocol, cfg.APIServerHostname, cfg.APIServerPort)
 	v := "?t=" + version
 	plugins := make([]*proxy.Plugin, 0, 5)
-	downloadTarget := &proxy.TargetConfig{
-		Protocol: cfg.APIServerProtocol,
-		Host:     cfg.APIServerHostname,
-		Port:     cfg.APIServerPort,
-	}
-	if cfg.RemoteServerEnabled {
-		downloadTarget = &proxy.TargetConfig{
-			Protocol: cfg.RemoteServerProtocol,
-			Host:     cfg.RemoteServerHostname,
-			Port:     cfg.RemoteServerPort,
-		}
-	}
-	plugins = append(plugins, &proxy.Plugin{
-		Match:  "weixin110.qq.com",
-		Target: downloadTarget,
-	})
-	plugins = append(plugins, &proxy.Plugin{
-		Match: "kf.qq.com",
-		Target: &proxy.TargetConfig{
-			Protocol: cfg.APIServerProtocol,
-			Host:     cfg.APIServerHostname,
-			Port:     cfg.APIServerPort,
-		},
-	})
 	plugin1 := &proxy.Plugin{
 		Match: "channels.weixin.qq.com",
 		OnRequest: func(ctx proxy.Context) {

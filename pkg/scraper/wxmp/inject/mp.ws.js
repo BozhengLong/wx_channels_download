@@ -317,11 +317,14 @@
   }
   async function create_officialaccount_download_task(popover$, $btn) {
     var body = {
-      url: `officialaccount://${window.location.href}`,
-      extra: {},
+      objects: [{
+        platform: "wxmp",
+        content: window.cgiDataNew,
+        config: {},
+      }]
     };
     if (window.cgiDataNew && window.cgiDataNew.create_time) {
-      body.extra.created_at = window.cgiDataNew.create_time;
+      body.objects[0].config.created_at = window.cgiDataNew.create_time;
     }
     var r = await createDownloadTaskReq.run(body);
     if (r.error) {
@@ -346,50 +349,47 @@
         props.popover$.hide();
       },
     });
-    return View({}, [
-      Popover(
-        {
-          store: props.popover$,
-          content: [
-            DownloaderPanelView({
-              store: vm$,
-              showStatusCounts: false,
-            }),
-          ],
+    return Button(
+      {
+        attributes: {
+          "aria-labelledby": "__wx_download_bottom_text",
         },
-        [
-          View(
-            {
-              as: "button",
-              attributes: {
-                "aria-labelledby": "__wx_download_bottom_text",
-              },
-              class:
-                "sns_opr_btn sns_write_comment_btn bar-expand-hotarea js_wx_tap_highlight wx_tap_link",
-            },
-            [
-              View(
-                {
-                  as: "span",
-                  attributes: { id: "__wx_download_bottom_text" },
-                  class: "sns_opr_gap",
-                },
-                ["下载"],
-              ),
+        class:
+          "sns_opr_btn sns_write_comment_btn __wx_download_btn bar-expand-hotarea js_wx_tap_highlight wx_tap_link",
+      },
+      [
+        Popover(
+          {
+            store: props.popover$,
+            content: [
+              DownloaderPanelView({
+                store: vm$,
+                showStatusCounts: false,
+              }),
             ],
-          ),
-        ],
-      ),
-      TaskDeleteConfirmDialog({
-        store: vm$,
-      }),
-      ClearTasksConfirmDialog({
-        store: vm$,
-      }),
-      OverwriteDownloadConfirmDialog({
-        store: vm$,
-      }),
-    ]);
+          },
+          [
+            View(
+              {
+                attributes: { id: "__wx_download_bottom_text" },
+                class: "sns_opr_gap",
+                style: { display: "inline" },
+              },
+              ["下载"],
+            ),
+          ],
+        ),
+        TaskDeleteConfirmDialog({
+          store: vm$,
+        }),
+        ClearTasksConfirmDialog({
+          store: vm$,
+        }),
+        OverwriteDownloadConfirmDialog({
+          store: vm$,
+        }),
+      ],
+    );
   }
   function MsgListPanel(props) {
     const { dialog$ } = props;
@@ -546,11 +546,11 @@
     document.body.classList.add("wx-officialaccount-download-menu-mounted");
     var $wraps = document.querySelectorAll(".interaction_bar");
     var $container = $wraps[$wraps.length - 1];
-    if (window.cgiDataNew.page_type === 2) {
-      $container = $wraps[0];
-    }
+    // if (window.cgiDataNew.page_type === 2) {
+    //   $container = $wraps[0];
+    // }
     const no_container = !$container || !$container.lastElementChild;
-    console.log("[mp.ws.js]before if (no_container", no_container);
+    console.log("[mp.ws.js]before if (no_container", $container, no_container);
     if (no_container) {
       return;
     }
@@ -568,6 +568,16 @@
     console.log("before render(DownloaderEntry");
     // 将下载面板入口渲染到按钮容器中
     Timeless.DOM.render(DownloaderEntry({ popover$ }), $btn);
+    // 用下载图标替换 :before 的 mask-image (线条风格)
+    (function () {
+      var s = Icons.download_icon9;
+      var st = document.createElement("style");
+      st.textContent =
+        ".__wx_download_btn.sns_write_comment_btn:before { mask-image: url(data:image/svg+xml," +
+        encodeURIComponent(s) +
+        ") !important; }";
+      document.head.appendChild(st);
+    })();
     const dropdown$ = new Timeless.ui.DropdownMenuCore({
       trigger: "hover",
       align: "end",
@@ -643,7 +653,7 @@
     dropdownRoot.style.display = "contents";
     document.body.appendChild(dropdownRoot);
     Timeless.DOM.render(
-      Timeless.DropdownMenu({ store: dropdown$ }),
+      Timeless.weui.DropdownMenu({ store: dropdown$ }),
       dropdownRoot,
     );
     function set_dropdown_reference() {
@@ -759,9 +769,13 @@
     };
   }
   var __download_btn_inserted = false;
-  console.log("[wxmp.ws.js]before observe_node .interaction_bar");
-  WXU.observe_node(".interaction_bar", () => {
-    console.log("[wxmp.ws.js]observe_node callback", __download_btn_inserted);
+  // console.log("[wxmp.ws.js]before observe_node .interaction_bar");
+  WXU.observe_node(".interaction_bar", (node) => {
+    console.log(
+      "[wxmp.ws.js]observe_node callback",
+      node,
+      document.querySelectorAll(".interaction_bar"),
+    );
     if (__download_btn_inserted) {
       return;
     }

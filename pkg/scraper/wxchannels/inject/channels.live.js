@@ -14,20 +14,6 @@ function __wx_copy_live_download_command(url) {
   WXU.toast("直播下载命令已复制到粘贴板");
 }
 
-async function __wx_insert_live_download_btn($btn) {
-  var $elm1 = await WXU.find_elm(function () {
-    return document.querySelector(".host__info .extra");
-  });
-  if ($elm1) {
-    var relative_node = $elm1.children[0];
-    if (!relative_node) {
-      return false;
-    }
-    $elm1.insertBefore($btn, relative_node);
-    return true;
-  }
-  return false;
-}
 /**
  * 为指定按钮添加额外的下载选项菜单
  * @param {HTMLElement} trigger
@@ -68,7 +54,7 @@ function __wx_attach_live_download_dropdown_menu(trigger, options) {
   mount.className = "wx-download-dropdown-menu-root";
   mount.style.display = "contents";
   document.body.appendChild(mount);
-  Timeless.DOM.render(Timeless.DropdownMenu({ store: dropdown$ }), mount);
+  Timeless.DOM.render(Timeless.weui.DropdownMenu({ store: dropdown$ }), mount);
 
   function set_reference() {
     dropdown$.setReference(
@@ -107,6 +93,91 @@ function __wx_attach_live_download_dropdown_menu(trigger, options) {
   var live_page_mounted = false;
   var profile = null;
   var live = null;
+  var __wx_live_download_btn = null;
+
+  function __wx_setup_live_btn() {
+    if (!__wx_live_download_btn || !live) {
+      return;
+    }
+    if (__wx_live_download_btn.__setup) {
+      return;
+    }
+    __wx_live_download_btn.__setup = true;
+    var $btn = __wx_live_download_btn;
+    $btn.onclick = async function () {
+      var liveData = __wx_channels_live_store__.liveData;
+      if (
+        !liveData ||
+        !liveData.liveSdkInfo ||
+        !liveData.liveSdkInfo.liveCdnUrl
+      ) {
+        WXU.error({ msg: "检测不到直播流，请将本工具更新到最新版" });
+        return;
+      }
+      var p = __wx_channels_live_store__.profile;
+      var content = Object.assign({}, liveData, p);
+      try {
+        var ins = WXU.loading({ msg: "正在创建直播下载任务..." });
+        var [err, data] = await WXU.request({
+          method: "POST",
+          url: WXEnv.apiOrigin + "/api/v1/download_task/create",
+          body: {
+            objects: [
+              {
+                platform: "wx_channels",
+                content: content,
+                config: {},
+              },
+            ],
+          },
+        });
+        ins.hide();
+        if (err) {
+          WXU.error({ msg: err.message || "创建下载任务失败" });
+          return;
+        }
+        WXU.toast("直播下载任务已创建");
+      } catch (e) {
+        WXU.error({ msg: "创建下载任务失败: " + e.message });
+      }
+    };
+    if (!WXU.API.finderJoinLiveMapper) {
+      console.log("missing WXU.API.finderJoinLiveMapper");
+      return;
+    }
+    if (!WXU.API.createAdapterFromGlobalMapper) {
+      console.log("missing WXU.API.createAdapterFromGlobalMapper");
+      return;
+    }
+    const i = WXU.API.createAdapterFromGlobalMapper(
+      live,
+      WXU.API.finderJoinLiveMapper,
+      ["room", "stream", "liveUser"],
+      "poll",
+    );
+    console.log("[live.js]has more options", i[1]);
+    if (i && i[1] && i[1].payload.channelParams) {
+      var options = i[1].payload.channelParams.cdn_trans_info.filter(
+        (vv) => vv.url,
+      );
+      __wx_attach_live_download_dropdown_menu($btn, options);
+    }
+  }
+
+  WXU.observe_node(".host__info .extra", function ($elm) {
+    if (__wx_live_download_btn) {
+      return;
+    }
+    var relative_node = $elm.children[0];
+    if (!relative_node) {
+      return;
+    }
+    var $btn = Icons.download_btn8();
+    $elm.insertBefore($btn, relative_node);
+    __wx_live_download_btn = $btn;
+    __wx_setup_live_btn();
+  });
+
   async function handleLoaded(profile, data) {
     if (!data) {
       return;
@@ -142,81 +213,20 @@ function __wx_attach_live_download_dropdown_menu(trigger, options) {
           username: "",
         };
       })(),
-      createtime: data.liveInfo.startTime,
     };
     WXU.set_live_feed(feed);
-    var $btn = Icons.download_btn4();
-    $btn.onclick = async function () {
-      var liveData = __wx_channels_live_store__.liveData;
-      if (!liveData || !liveData.liveSdkInfo || !liveData.liveSdkInfo.liveCdnUrl) {
-        WXU.error({ msg: "检测不到直播流，请将本工具更新到最新版" });
-        return;
-      }
-      var p = __wx_channels_live_store__.profile;
-      var content = Object.assign({}, liveData, p);
-      try {
-        var ins = WXU.loading({ msg: "正在创建直播下载任务..." });
-        var response = await fetch(WXEnv.apiOrigin + "/api/v1/download_task/create", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            objects: [{
-              platform: "wx_channels",
-              content: content,
-              config: {},
-            }],
-          }),
-        });
-        var result = await response.json();
-        ins.hide();
-        if (result.code !== 0) {
-          WXU.error({ msg: result.msg || "创建下载任务失败" });
-          return;
-        }
-        WXU.toast("直播下载任务已创建");
-      } catch (e) {
-        WXU.error({ msg: "创建下载任务失败: " + e.message });
-      }
-    };
-    var success = await __wx_insert_live_download_btn($btn);
-    if (!success) {
-      return;
-    }
-    if (!WXU.API.finderJoinLiveMapper) {
-      // WXU.error({ msg: "missing WXU.API.finderJoinLiveMapper" });
-      console.log("missing WXU.API.finderJoinLiveMapper");
-      return;
-    }
-    if (!WXU.API.createAdapterFromGlobalMapper) {
-      console.log("missing WXU.API.createAdapterFromGlobalMapper");
-      return;
-    }
-    const i = WXU.API.createAdapterFromGlobalMapper(
-      data,
-      WXU.API.finderJoinLiveMapper,
-      ["room", "stream", "liveUser"],
-      "poll",
-    );
-    console.log("[live.js]has more options", i[1]);
-    if (i && i[1] && i[1].payload.channelParams) {
-      var options = i[1].payload.channelParams.cdn_trans_info.filter(
-        (vv) => vv.url,
-      );
-      __wx_attach_live_download_dropdown_menu($btn, options);
-    }
+    __wx_setup_live_btn();
   }
-  WXU.onDOMContentLoaded(function () {
-    WXU.onFetchFeedProfile((data) => {
-      console.log("[live.js]onFetchFeedProfile", data);
-      profile = data;
-      __wx_channels_live_store__.profile = data;
-      handleLoaded(profile, live);
-    });
-    WXU.onJoinLive(async (data) => {
-      console.log("[live.js]onJoinLive", JSON.stringify(data));
-      live = data;
-      __wx_channels_live_store__.liveData = data;
-      handleLoaded(profile, live);
-    });
-  })
+  WXU.onFetchFeedProfile((data) => {
+    console.log("[live.js]onFetchFeedProfile", data);
+    profile = data;
+    __wx_channels_live_store__.profile = data;
+    handleLoaded(profile, live);
+  });
+  WXU.onJoinLive(async (data) => {
+    console.log("[live.js]onJoinLive", JSON.stringify(data));
+    live = data;
+    __wx_channels_live_store__.liveData = data;
+    handleLoaded(profile, live);
+  });
 })();

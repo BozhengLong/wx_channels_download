@@ -750,7 +750,7 @@ var WXBase64 = (() => {
     mount.className = "wx-download-dropdown-menu-root";
     mount.style.display = "contents";
     document.body.appendChild(mount);
-    Timeless.DOM.render(Timeless.DropdownMenu({ store: dropdown$ }), mount);
+    Timeless.DOM.render(Timeless.weui.DropdownMenu({ store: dropdown$ }), mount);
 
     function set_reference() {
       dropdown$.setReference(
@@ -813,35 +813,50 @@ var WXBase64 = (() => {
       })();
     }
   });
+  WXU.onUtilsLoaded((methods) => {
+    Object.assign(WXAPI, methods);
+  });
 
   Object.defineProperties(WXU, {
     API: {
-      get() { return WXAPI; },
+      get() {
+        return WXAPI;
+      },
       configurable: true,
       enumerable: true,
     },
     API2: {
-      get() { return WXAPI2; },
+      get() {
+        return WXAPI2;
+      },
       configurable: true,
       enumerable: true,
     },
     API3: {
-      get() { return WXAPI3; },
+      get() {
+        return WXAPI3;
+      },
       configurable: true,
       enumerable: true,
     },
     API4: {
-      get() { return WXAPI4; },
+      get() {
+        return WXAPI4;
+      },
       configurable: true,
       enumerable: true,
     },
     Base64: {
-      get() { return WXBase64; },
+      get() {
+        return WXBase64;
+      },
       configurable: true,
       enumerable: true,
     },
     cur_video: {
-      get() { return __wx_channels_cur_video; },
+      get() {
+        return __wx_channels_cur_video;
+      },
       configurable: true,
       enumerable: true,
     },
@@ -1166,7 +1181,9 @@ ${payload.key || ""}`,
     var [err, profile] = WXU.check_feed_existing();
     if (err) return;
     if (!WXU.config.downloadInFrontend) {
-      var [err, data] = await WXU.downloader.create(profile, { suffix: ".jpg" });
+      var [err, data] = await WXU.downloader.create(profile, {
+        suffix: ".jpg",
+      });
       if (err) {
         WXU.error({ msg: err.message });
         return;

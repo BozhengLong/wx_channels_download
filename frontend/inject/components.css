@@ -180,7 +180,9 @@ body[data-weui-theme=dark] {
 .weui-loadmore__tips {
   color: inherit;
 }
-
+[class^=weui-icon-] {
+  mask-size: contain !important;
+}
 .custom-menu {
   z-index: 99999;
   background: var(--popup-menu-bg-color);

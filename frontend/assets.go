@@ -68,11 +68,11 @@ const ChannelSrcAssetCacheControl = "no-cache"
 const channelLibAssetCacheControl = ChannelLibAssetCacheControl
 const channelSrcAssetCacheControl = ChannelSrcAssetCacheControl
 
-const timelessBridgeScript = `
-Object.assign(Timeless, Timeless.weui.kit);
-Object.assign(Timeless, Timeless.weui);
-Object.assign(window, Timeless);
-`
+// const timelessBridgeScript = `
+// Object.assign(Timeless, Timeless.weui.kit);
+// Object.assign(Timeless, Timeless.weui);
+// Object.assign(window, Timeless);
+// `
 
 func ChannelAssetsBaseURL(protocol string, hostname string, port int) string {
 	protocol = strings.TrimSpace(protocol)
@@ -181,7 +181,7 @@ func AppendSharedLibAssets(b *strings.Builder, baseURL string, version string, s
 	)
 	AppendStylesheetHrefs(b, styleAttr, ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.css"))
 	AppendScriptSrcs(b, scriptAttr, ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.umd.min.js"))
-	AppendInlineScript(b, scriptAttr, timelessBridgeScript)
+	// AppendInlineScript(b, scriptAttr, timelessBridgeScript)
 	AppendScriptSrcs(
 		b,
 		scriptAttr,
@@ -205,7 +205,7 @@ func AppendSharedLibAssetsWithInlineShadcnCSS(b *strings.Builder, baseURL string
 		AppendStylesheetHrefs(b, styleAttr, ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.css"))
 	}
 	AppendScriptSrcs(b, scriptAttr, ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.umd.min.js"))
-	AppendInlineScript(b, scriptAttr, timelessBridgeScript)
+	// AppendInlineScript(b, scriptAttr, timelessBridgeScript)
 	AppendScriptSrcs(
 		b,
 		scriptAttr,

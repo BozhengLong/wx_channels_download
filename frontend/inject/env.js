@@ -13,10 +13,10 @@ if (typeof window.__wx_channels_env__ === "undefined") {
 
 var WXEnv = (() => {
   const defaults = {
-    channelsProtocol: "https",
-    channelsHostname: "kf.qq.com",
-    downloadProtocol: "https",
-    downloadHostname: "weixin110.qq.com",
+    channelsProtocol: "http",
+    channelsHostname: "127.0.0.1:2022",
+    downloadProtocol: "http",
+    downloadHostname: "127.0.0.1:2022",
     assetsFallbackBase: "http://127.0.0.1:2022/__assets",
     MaxRunning: 5,
   };

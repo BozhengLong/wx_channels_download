@@ -7,10 +7,6 @@ if (typeof WXEnv === "undefined") {
 
 (() => {
   const env = {
-    // channelsHostname: "kf.qq.com",
-    // channelsProtocol: "https",
-    // downloadHostname: "weixin110.qq.com",
-    // downloadProtocol: "https",
     channelsHostname: "127.0.0.1:2022",
     channelsProtocol: "http",
     downloadHostname: "127.0.0.1:2022",
