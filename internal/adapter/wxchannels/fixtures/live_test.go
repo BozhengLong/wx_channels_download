@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	wxchannels "wx_channel/internal/adapter/wxchannels"
-	wxchannelspkg "wx_channel/pkg/scraper/wxchannels"
 )
 
 // liveFeedJSON is a ChannelsObject live feed fixture.  It contains the fields
@@ -679,7 +678,7 @@ const liveFeedJSON = `{
 }`
 
 func TestToAccount_FromLiveFeedJSON(t *testing.T) {
-	var obj wxchannelspkg.ChannelsObject
+	var obj wxchannels.ChannelsObject
 	require.NoError(t, json.Unmarshal([]byte(liveFeedJSON), &obj))
 
 	account, err := wxchannels.ToAccount(&obj)
@@ -696,7 +695,7 @@ func TestToAccount_FromLiveFeedJSON(t *testing.T) {
 }
 
 func TestToContent_FromLiveFeedJSON(t *testing.T) {
-	var obj wxchannelspkg.ChannelsObject
+	var obj wxchannels.ChannelsObject
 	require.NoError(t, json.Unmarshal([]byte(liveFeedJSON), &obj))
 
 	content, err := wxchannels.ToContent(&obj)
@@ -731,7 +730,7 @@ func TestToAccount_FromLiveFeed_NoAnchorContact(t *testing.T) {
 		}
 	}`
 
-	var obj wxchannelspkg.ChannelsObject
+	var obj wxchannels.ChannelsObject
 	require.NoError(t, json.Unmarshal([]byte(payload), &obj))
 
 	account, err := wxchannels.ToAccount(&obj)
@@ -774,7 +773,7 @@ func TestToAccount_FromNonLive_WithAnchorContact(t *testing.T) {
 		}
 	}`
 
-	var obj wxchannelspkg.ChannelsObject
+	var obj wxchannels.ChannelsObject
 	require.NoError(t, json.Unmarshal([]byte(payload), &obj))
 
 	account, err := wxchannels.ToAccount(&obj)

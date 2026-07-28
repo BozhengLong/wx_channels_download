@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	wxchannels "wx_channel/internal/adapter/wxchannels"
-	scraper "wx_channel/pkg/scraper/wxchannels"
 )
 
 const pictureFeedJSON = `{
@@ -809,7 +808,7 @@ const pictureFeedJSON = `{
 `
 
 func TestToAccount_FromPictureFeedJSON(t *testing.T) {
-	var obj scraper.ChannelsObject
+	var obj wxchannels.ChannelsObject
 	if err := json.Unmarshal([]byte(pictureFeedJSON), &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
@@ -832,7 +831,7 @@ func TestToAccount_FromPictureFeedJSON(t *testing.T) {
 }
 
 func TestToContent_FromPictureFeedJSON(t *testing.T) {
-	var obj scraper.ChannelsObject
+	var obj wxchannels.ChannelsObject
 	if err := json.Unmarshal([]byte(pictureFeedJSON), &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}

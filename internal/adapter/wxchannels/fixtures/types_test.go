@@ -6,11 +6,10 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	adapter "wx_channel/internal/adapter/wxchannels"
-	scraper "wx_channel/pkg/scraper/wxchannels"
 )
 
 func TestParseFeedURL(t *testing.T) {
-	parts, err := scraper.ParseFeedURL("https://channels.weixin.qq.com/web/pages/feed?oid=z0Qii_kLCBA&nid=2-dNcmWxXdc&eid=eid123")
+	parts, err := adapter.ParseFeedURL("https://channels.weixin.qq.com/web/pages/feed?oid=z0Qii_kLCBA&nid=2-dNcmWxXdc&eid=eid123")
 	if err != nil {
 		t.Fatalf("ParseFeedURL: %v", err)
 	}
@@ -26,7 +25,7 @@ func TestParseFeedURL(t *testing.T) {
 }
 
 func TestParseSphShareURL(t *testing.T) {
-	parts, err := scraper.ParseSphShareURL("https://weixin.qq.com/sph/AoPX5bEBDd")
+	parts, err := adapter.ParseSphShareURL("https://weixin.qq.com/sph/AoPX5bEBDd")
 	if err != nil {
 		t.Fatalf("ParseSphShareURL weixin: %v", err)
 	}
@@ -34,7 +33,7 @@ func TestParseSphShareURL(t *testing.T) {
 		t.Fatalf("ID = %q", parts.ID)
 	}
 
-	parts, err = scraper.ParseSphShareURL("https://channels.weixin.qq.com/finder-preview/pages/sph?id=AoPX5bEBDd")
+	parts, err = adapter.ParseSphShareURL("https://channels.weixin.qq.com/finder-preview/pages/sph?id=AoPX5bEBDd")
 	if err != nil {
 		t.Fatalf("ParseSphShareURL finder-preview: %v", err)
 	}
@@ -43,21 +42,21 @@ func TestParseSphShareURL(t *testing.T) {
 	}
 }
 
-func makeVideoObject() *scraper.ChannelsObject {
-	return &scraper.ChannelsObject{
+func makeVideoObject() *adapter.ChannelsObject {
+	return &adapter.ChannelsObject{
 		ID:            "feed123",
 		ObjectNonceId: "nonce123",
 		SourceURL:     "https://channels.weixin.qq.com/web/pages/feed?oid=feed123",
 		Type:          "media",
-		Contact: scraper.ChannelsContact{
+		Contact: adapter.ChannelsContact{
 			Username: "author",
 			Nickname: "作者",
 			HeadUrl:  "https://image.example.com/avatar.jpg",
 		},
-		ObjectDesc: scraper.ChannelsObjectDesc{
+		ObjectDesc: adapter.ChannelsObjectDesc{
 			Description: "测试视频",
-			MediaType:   scraper.MediaTypeVideo,
-			Media: []scraper.ChannelsMediaItem{
+			MediaType:   adapter.MediaTypeVideo,
+			Media: []adapter.ChannelsMediaItem{
 				{
 					URL:          "https://video.example.com/video.mp4?",
 					URLToken:     "encfilekey=filekey&token=token",
@@ -83,7 +82,7 @@ func TestPickSpec_NoSpec(t *testing.T) {
 
 func TestPickSpec_FromMedia(t *testing.T) {
 	obj := makeVideoObject()
-	obj.ObjectDesc.Media[0].Spec = []scraper.ChannelsMediaSpec{
+	obj.ObjectDesc.Media[0].Spec = []adapter.ChannelsMediaSpec{
 		{FileFormat: "h264", Width: 1920, Height: 1080},
 	}
 	got := adapter.PickSpec(obj)
@@ -94,7 +93,7 @@ func TestPickSpec_FromMedia(t *testing.T) {
 
 func TestPickSpec_FromObject(t *testing.T) {
 	obj := makeVideoObject()
-	obj.Spec = []scraper.ChannelsMediaSpec{
+	obj.Spec = []adapter.ChannelsMediaSpec{
 		{FileFormat: "mp4", Width: 1920, Height: 1080},
 	}
 	got := adapter.PickSpec(obj)
@@ -118,7 +117,7 @@ func TestDecryptKeyInt(t *testing.T) {
 }
 
 func TestDecryptKeyInt_NoMedia(t *testing.T) {
-	obj := &scraper.ChannelsObject{ID: "test"}
+	obj := &adapter.ChannelsObject{ID: "test"}
 	got := adapter.DecryptKeyInt(obj)
 	if got != 0 {
 		t.Errorf("DecryptKeyInt(no media) = %d, want 0", got)
@@ -154,7 +153,7 @@ func TestObjectTitle_EmptyDescriptionAndID(t *testing.T) {
 
 func TestObjectTitle_Live(t *testing.T) {
 	obj := makeVideoObject()
-	obj.LiveInfo = &scraper.ChannelsLiveInfo{AnchorStatusFlag: "live"}
+	obj.LiveInfo = &adapter.ChannelsLiveInfo{AnchorStatusFlag: "live"}
 	got := adapter.ObjectTitle(obj)
 	if got != "直播" {
 		t.Errorf("ObjectTitle(live) = %q, want \"直播\"", got)
@@ -171,7 +170,7 @@ func TestObjectURL_Video(t *testing.T) {
 
 func TestObjectURL_Live(t *testing.T) {
 	obj := makeVideoObject()
-	obj.LiveInfo = &scraper.ChannelsLiveInfo{AnchorStatusFlag: "live"}
+	obj.LiveInfo = &adapter.ChannelsLiveInfo{AnchorStatusFlag: "live"}
 	got := adapter.ObjectURL(obj)
 	if got != "" {
 		t.Errorf("ObjectURL(live) = %q, want \"\"", got)
@@ -239,7 +238,7 @@ func TestToContent_Nil(t *testing.T) {
 }
 
 func TestToContent_EmptyID(t *testing.T) {
-	_, err := adapter.ToContent(&scraper.ChannelsObject{})
+	_, err := adapter.ToContent(&adapter.ChannelsObject{})
 	if err == nil {
 		t.Fatal("expected error for empty ID")
 	}
@@ -247,7 +246,7 @@ func TestToContent_EmptyID(t *testing.T) {
 
 func TestToContent_MediaType9(t *testing.T) {
 	obj := makeVideoObject()
-	obj.ObjectDesc.MediaType = scraper.MediaTypeLive
+	obj.ObjectDesc.MediaType = adapter.MediaTypeLive
 	_, err := adapter.ToContent(obj)
 	if err == nil {
 		t.Fatal("expected error for mediaType=9")
@@ -256,7 +255,7 @@ func TestToContent_MediaType9(t *testing.T) {
 
 func TestToContent_Live(t *testing.T) {
 	obj := makeVideoObject()
-	obj.LiveInfo = &scraper.ChannelsLiveInfo{AnchorStatusFlag: "live"}
+	obj.LiveInfo = &adapter.ChannelsLiveInfo{AnchorStatusFlag: "live"}
 	got, err := adapter.ToContent(obj)
 	if err != nil {
 		t.Fatalf("ToContent(live): %v", err)
@@ -270,23 +269,23 @@ func TestToContent_Live(t *testing.T) {
 }
 
 func TestToContent_Picture(t *testing.T) {
-	obj := &scraper.ChannelsObject{
+	obj := &adapter.ChannelsObject{
 		ID:            "pic_feed_001",
 		ObjectNonceId: "pic_nonce_001",
 		SourceURL:     "https://channels.weixin.qq.com/web/pages/feed?oid=pic_feed_001",
 		Type:          "picture",
 		CreateTime:    1700000000,
-		Contact: scraper.ChannelsContact{
+		Contact: adapter.ChannelsContact{
 			Username: "pic_author",
 			Nickname: "图片作者",
 			HeadUrl:  "https://example.com/pic_avatar.jpg",
 		},
-		Files: []scraper.ChannelsMediaItem{
+		Files: []adapter.ChannelsMediaItem{
 			{CoverUrl: "https://example.com/pic_cover.jpg", Width: 1280, Height: 720},
 		},
-		ObjectDesc: scraper.ChannelsObjectDesc{
+		ObjectDesc: adapter.ChannelsObjectDesc{
 			Description: "一组美图",
-			MediaType:   scraper.MediaTypePicture,
+			MediaType:   adapter.MediaTypePicture,
 		},
 	}
 	got, err := adapter.ToContent(obj)
@@ -302,20 +301,20 @@ func TestToContent_Picture(t *testing.T) {
 }
 
 func TestToContent_LiveAnchorContactFallback(t *testing.T) {
-	obj := &scraper.ChannelsObject{
+	obj := &adapter.ChannelsObject{
 		ID:            "live_no_anchor",
 		ObjectNonceId: "nonce_live_no_anchor",
 		SourceURL:     "https://channels.weixin.qq.com/web/pages/feed?oid=live_no_anchor",
-		Contact: scraper.ChannelsContact{
+		Contact: adapter.ChannelsContact{
 			Username: "fallback_user",
 			Nickname: "回退主播",
 			HeadUrl:  "https://example.com/fallback_avatar.jpg",
 		},
-		ObjectDesc: scraper.ChannelsObjectDesc{
+		ObjectDesc: adapter.ChannelsObjectDesc{
 			Description: "直播回退测试",
-			Media:       []scraper.ChannelsMediaItem{{CoverUrl: "https://example.com/media_cover.jpg"}},
+			Media:       []adapter.ChannelsMediaItem{{CoverUrl: "https://example.com/media_cover.jpg"}},
 		},
-		LiveInfo: &scraper.ChannelsLiveInfo{AnchorStatusFlag: "live"},
+		LiveInfo: &adapter.ChannelsLiveInfo{AnchorStatusFlag: "live"},
 	}
 	content, err := adapter.ToContent(obj)
 	if err != nil {
@@ -334,21 +333,21 @@ func TestToContent_LiveAnchorContactFallback(t *testing.T) {
 }
 
 func TestToContent_FullConversion(t *testing.T) {
-	obj := &scraper.ChannelsObject{
+	obj := &adapter.ChannelsObject{
 		ID:            "14885057406549363320",
 		ObjectNonceId: "nonce_full_test",
 		SourceURL:     "https://channels.weixin.qq.com/web/pages/feed?oid=14885057406549363320&nid=nonce_full_test",
 		Type:          "media",
 		CreateTime:    1701234567,
-		Contact: scraper.ChannelsContact{
+		Contact: adapter.ChannelsContact{
 			Username: "v2_060000231003b20f@finder",
 			Nickname: "测试视频号主",
 			HeadUrl:  "https://example.com/real_avatar.jpg",
 		},
-		ObjectDesc: scraper.ChannelsObjectDesc{
+		ObjectDesc: adapter.ChannelsObjectDesc{
 			Description: "这是一条真实的测试视频",
-			MediaType:   scraper.MediaTypeVideo,
-			Media: []scraper.ChannelsMediaItem{
+			MediaType:   adapter.MediaTypeVideo,
+			Media: []adapter.ChannelsMediaItem{
 				{
 					URL:          "https://finder.video.qq.com/251/20302/stodownload?encfilekey=actual_key",
 					URLToken:     "&token=actual_token",
@@ -358,7 +357,7 @@ func TestToContent_FullConversion(t *testing.T) {
 					FileSize:     8388608,
 					Width:        1920,
 					Height:       1080,
-					Spec: []scraper.ChannelsMediaSpec{
+					Spec: []adapter.ChannelsMediaSpec{
 						{FileFormat: "mp4", Width: 1920, Height: 1080, DurationMs: 125000},
 						{FileFormat: "mp4", Width: 1280, Height: 720, DurationMs: 125000},
 					},
@@ -450,10 +449,10 @@ func TestPlatformID(t *testing.T) {
 }
 
 func TestObjectTitle_LiveAnchorContactFallback(t *testing.T) {
-	obj := &scraper.ChannelsObject{
+	obj := &adapter.ChannelsObject{
 		ID:            "live_no_anchor",
 		ObjectNonceId: "nonce_live_no_anchor",
-		LiveInfo:      &scraper.ChannelsLiveInfo{AnchorStatusFlag: "live"},
+		LiveInfo:      &adapter.ChannelsLiveInfo{AnchorStatusFlag: "live"},
 	}
 	got := adapter.ObjectTitle(obj)
 	if got != "直播" {
@@ -463,10 +462,10 @@ func TestObjectTitle_LiveAnchorContactFallback(t *testing.T) {
 
 func TestPickSpec_MediaSpecsVsObjectSpecs(t *testing.T) {
 	obj := makeVideoObject()
-	obj.ObjectDesc.Media[0].Spec = []scraper.ChannelsMediaSpec{
+	obj.ObjectDesc.Media[0].Spec = []adapter.ChannelsMediaSpec{
 		{FileFormat: "h264", Width: 1920},
 	}
-	obj.Spec = []scraper.ChannelsMediaSpec{
+	obj.Spec = []adapter.ChannelsMediaSpec{
 		{FileFormat: "h265", Width: 3840},
 	}
 	// Media specs should take precedence
@@ -477,7 +476,7 @@ func TestPickSpec_MediaSpecsVsObjectSpecs(t *testing.T) {
 }
 
 func TestObjectURL_NoMedia(t *testing.T) {
-	obj := &scraper.ChannelsObject{ID: "test", Type: "media"}
+	obj := &adapter.ChannelsObject{ID: "test", Type: "media"}
 	got := adapter.ObjectURL(obj)
 	if got != "" {
 		t.Errorf("ObjectURL(no media) = %q, want \"\"", got)
@@ -536,11 +535,11 @@ func TestBuildJumpURLFromParts_WithObjectIdAndNonceId(t *testing.T) {
 }
 
 func TestToContent_PictureNoFiles(t *testing.T) {
-	obj := &scraper.ChannelsObject{
+	obj := &adapter.ChannelsObject{
 		ID:            "pic_no_files",
 		ObjectNonceId: "nonce_no_files",
 		Type:          "picture",
-		ObjectDesc:    scraper.ChannelsObjectDesc{MediaType: scraper.MediaTypePicture},
+		ObjectDesc:    adapter.ChannelsObjectDesc{MediaType: adapter.MediaTypePicture},
 	}
 	_, err := adapter.ToContent(obj)
 	if err == nil {
@@ -549,11 +548,11 @@ func TestToContent_PictureNoFiles(t *testing.T) {
 }
 
 func TestToContent_MediaNoMedia(t *testing.T) {
-	obj := &scraper.ChannelsObject{
+	obj := &adapter.ChannelsObject{
 		ID:            "media_no_data",
 		ObjectNonceId: "nonce_no_data",
 		Type:          "media",
-		ObjectDesc:    scraper.ChannelsObjectDesc{MediaType: scraper.MediaTypeVideo},
+		ObjectDesc:    adapter.ChannelsObjectDesc{MediaType: adapter.MediaTypeVideo},
 	}
 	_, err := adapter.ToContent(obj)
 	if err == nil {
@@ -569,9 +568,9 @@ func TestToAccount_Nil(t *testing.T) {
 }
 
 func TestObjectTitle_EmptyDescriptionWithID(t *testing.T) {
-	obj := &scraper.ChannelsObject{
+	obj := &adapter.ChannelsObject{
 		ID: "only_id_123",
-		ObjectDesc: scraper.ChannelsObjectDesc{
+		ObjectDesc: adapter.ChannelsObjectDesc{
 			Description: "   ",
 		},
 	}
@@ -583,7 +582,7 @@ func TestObjectTitle_EmptyDescriptionWithID(t *testing.T) {
 
 func TestPickSpec_NoMediaSpecFallsBackToObjectSpec(t *testing.T) {
 	obj := makeVideoObject()
-	obj.Spec = []scraper.ChannelsMediaSpec{
+	obj.Spec = []adapter.ChannelsMediaSpec{
 		{FileFormat: "h265", Width: 3840},
 	}
 	got := adapter.PickSpec(obj)

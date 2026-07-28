@@ -7,7 +7,7 @@ import (
 )
 
 func TestArticleConversions(t *testing.T) {
-	data := &scraper.ArticleCgiData{
+	data := &scraper.ArticleCgiDataNew{
 		Bizuin:          "biz-id",
 		Mid:             123,
 		Idx:             1,
@@ -29,7 +29,7 @@ func TestArticleConversions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
 	}
-	if content.Id != "wxmp:biz-id_123_1" || content.PlatformId != PlatformID {
+	if content.Id != "wxmp:biz-id" || content.PlatformId != PlatformID {
 		t.Fatalf("content identity = (%q, %q)", content.Id, content.PlatformId)
 	}
 	if content.ContentType != "article" || content.ExternalId2 != "comment-id" {
@@ -48,7 +48,7 @@ func TestArticleConversions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ArticleToHistory: %v", err)
 	}
-	if history.PlatformId != PlatformID || history.ContentExternalId != "biz-id_123_1" {
+	if history.PlatformId != PlatformID || history.ContentExternalId != "biz-id" {
 		t.Fatalf("history = %#v", history)
 	}
 
@@ -62,10 +62,10 @@ func TestArticleConversions(t *testing.T) {
 }
 
 func TestArticleExternalIDRejectsMissingIdentity(t *testing.T) {
-	if got := ArticleExternalID(&scraper.ArticleCgiData{Bizuin: "biz", Mid: 1}); got != "" {
+	if got := ArticleExternalID(&scraper.ArticleCgiDataNew{Bizuin: ""}); got != "" {
 		t.Fatalf("ArticleExternalID = %q, want empty", got)
 	}
-	if _, err := ToContent(&scraper.ArticleCgiData{Bizuin: "biz", Mid: 1}); err == nil {
+	if _, err := ToContent(&scraper.ArticleCgiDataNew{Bizuin: ""}); err == nil {
 		t.Fatal("ToContent accepted incomplete article identity")
 	}
 }

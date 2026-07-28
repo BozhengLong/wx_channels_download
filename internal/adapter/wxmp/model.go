@@ -3,8 +3,6 @@ package wxmp
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
-	"strconv"
 	"strings"
 
 	"wx_channel/internal/database/model"
@@ -16,6 +14,13 @@ const platformIDWxMP = "wxmp"
 
 // PlatformID is the platform identifier for WeChat official accounts.
 const PlatformID = platformIDWxMP
+
+// contentExtra is used to produce deterministic JSON key order for ExtraData.
+type contentExtra struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Author string `json:"author,omitempty"`
+}
 
 // BuildContentID builds a content identifier from an external ID.
 func BuildContentID(externalID string) string {
@@ -29,10 +34,10 @@ func BuildAccountID(externalID string) string {
 
 // ArticleExternalID builds a unique external identifier for an official account article.
 func ArticleExternalID(data *wxmp.ArticleCgiDataNew) string {
-	if data == nil || strings.TrimSpace(data.Bizuin) == "" || data.Mid <= 0 || data.Idx <= 0 {
+	if data == nil || strings.TrimSpace(data.Bizuin) == "" {
 		return ""
 	}
-	return fmt.Sprintf("%s_%d_%d", strings.TrimSpace(data.Bizuin), data.Mid, data.Idx)
+	return strings.TrimSpace(data.Bizuin)
 }
 
 // articleCoverURL picks the best cover image URL from the article data.
@@ -93,20 +98,17 @@ func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, error) {
 		},
 	}
 
-	if author := strings.TrimSpace(data.Author); author != "" {
-		extra := map[string]string{"author": author}
-		if b, err := json.Marshal(extra); err == nil {
-			c.ExtraData = string(b)
-		}
+	extra := contentExtra{
+		ID:     externalID,
+		Title:  strings.TrimSpace(data.Title),
+		Author: strings.TrimSpace(data.Author),
+	}
+	if b, err := json.Marshal(extra); err == nil {
+		c.ExtraData = string(b)
 	}
 
 	if data.CopyrightInfo.CopyrightStat > 0 {
 		c.IsOriginal = 1
-	}
-
-	if len(data.PicturePageInfoList) > 0 {
-		c.CoverWidth = strconv.Itoa(data.PicturePageInfoList[0].Width)
-		c.CoverHeight = strconv.Itoa(data.PicturePageInfoList[0].Height)
 	}
 
 	return c, nil
@@ -128,7 +130,7 @@ func ToAccount(data *wxmp.ArticleCgiDataNew) (*model.Account, error) {
 		PlatformId: PlatformID,
 		ExternalId: data.UserName,
 		Username:   data.NickName,
-		Alias:      data.Alias,
+		Alias:      combineAlias(data.NickName, data.Alias),
 		Nickname:   data.NickName,
 		AvatarURL:  articleAvatarURL(data),
 		// Signature:  strings.TrimSpace(data.Signature),
@@ -208,6 +210,19 @@ func ArticleToContentAccount(data *wxmp.ArticleCgiDataNew) (*model.ContentAccoun
 		Role:      "publisher",
 		CreatedAt: util.NowMillis(),
 	}, nil
+}
+
+// combineAlias combines nickname and alias into a display alias.
+func combineAlias(nickname, alias string) string {
+	nn := strings.TrimSpace(nickname)
+	a := strings.TrimSpace(alias)
+	if a == "" {
+		return nn
+	}
+	if nn == "" {
+		return a
+	}
+	return nn + "," + a
 }
 
 // firstNonEmptyStr returns the first non-empty string from the given values.

@@ -16,7 +16,7 @@ const articleFixtureJSON = `{
 	"round_head_img": "http://mmbiz.qpic.cn/mmbiz_png/wfz3GtheTU0vN63OTFCU1NIu9TFlsnzc44XW31w5CWEoRMX0UHApPrPNaI8cXIX62U16JY9iagqN7Y2Ldc1EkpOQrhUBXhOAsJZufOZrlic2A/0?wx_fmt=png",
 	"title": "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
 	"desc": "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景",
-	"content_noencode": "<p>test content</p>",
+	"content_noencode": "<p>test content</p><span leaf=\"\"><img data-src=\"https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg\" alt=\"浏览器指纹识别原理\" class=\"rich_pages wxw-img\" data-ratio=\"1\" data-w=\"1080\" style=\"max-width: 100%;height: auto;margin: 0px auto;display: block;\" title=\"浏览器指纹识别原理\" data-aistatus=\"1\" /></span><em><span leaf=\"\">图：FingerprintJS指纹生成逻辑</span></em>",
 	"create_time": "2026-07-27 11:38",
 	"cdn_url": "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
 	"link": "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
@@ -45,7 +45,7 @@ const articleFixtureJSON = `{
 }`
 
 func TestToAccount_FromArticleFixture(t *testing.T) {
-	var data scraper.ArticleCgiData
+	var data scraper.ArticleCgiDataNew
 	if err := json.Unmarshal([]byte(articleFixtureJSON), &data); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
@@ -55,32 +55,27 @@ func TestToAccount_FromArticleFixture(t *testing.T) {
 		t.Fatalf("ToAccount: %v", err)
 	}
 
-	if account.Id != "wxmp:gh_10597bfef9cf" {
-		t.Errorf("Id = %q, want %q", account.Id, "wxmp:gh_10597bfef9cf")
+	expected := model.Account{
+		Id:         "wxmp:gh_10597bfef9cf",
+		PlatformId: "wxmp",
+		ExternalId: "gh_10597bfef9cf",
+		Username:   "猫猫的理想国度",
+		Nickname:   "猫猫的理想国度",
+		Alias:      "猫猫的理想国度,catyaoyao18",
+		AvatarURL:  "http://mmbiz.qpic.cn/mmbiz_png/wfz3GtheTU0vN63OTFCU1NIu9TFlsnzc44XW31w5CWEoRMX0UHApPrPNaI8cXIX62U16JY9iagqN7Y2Ldc1EkpOQrhUBXhOAsJZufOZrlic2A/0?wx_fmt=png",
+		Timestamps: account.Timestamps,
 	}
-	if account.PlatformId != "wxmp" {
-		t.Errorf("PlatformId = %q, want %q", account.PlatformId, "wxmp")
-	}
-	if account.ExternalId != "gh_10597bfef9cf" {
-		t.Errorf("ExternalId = %q, want %q", account.ExternalId, "gh_10597bfef9cf")
-	}
-	if account.Username != "猫猫的理想国度" {
-		t.Errorf("Username = %q, want %q", account.Username, "猫猫的理想国度")
-	}
-	if account.Nickname != "猫猫的理想国度" {
-		t.Errorf("Nickname = %q, want %q", account.Nickname, "猫猫的理想国度")
-	}
-	if account.Alias != "catyaoyao18" {
-		t.Errorf("Alias = %q, want %q", account.Alias, "catyaoyao18")
-	}
-	expectedAvatar := "http://mmbiz.qpic.cn/mmbiz_png/wfz3GtheTU0vN63OTFCU1NIu9TFlsnzc44XW31w5CWEoRMX0UHApPrPNaI8cXIX62U16JY9iagqN7Y2Ldc1EkpOQrhUBXhOAsJZufOZrlic2A/0?wx_fmt=png"
-	if account.AvatarURL != expectedAvatar {
-		t.Errorf("AvatarURL = %q, want %q", account.AvatarURL, expectedAvatar)
+
+	expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
+	actualJSON, _ := json.MarshalIndent(account, "", "  ")
+	if string(expectedJSON) != string(actualJSON) {
+		t.Errorf("Account mismatch:\n--- expected\n+++ actual\n%s\n%s",
+			string(expectedJSON), string(actualJSON))
 	}
 }
 
 func TestToContent_FromArticleFixture(t *testing.T) {
-	var data scraper.ArticleCgiData
+	var data scraper.ArticleCgiDataNew
 	if err := json.Unmarshal([]byte(articleFixtureJSON), &data); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
@@ -90,61 +85,36 @@ func TestToContent_FromArticleFixture(t *testing.T) {
 		t.Fatalf("ToContent: %v", err)
 	}
 
-	if content.Id != "wxmp:MzkyNjQ2NjI2NA==_2247484478_1" {
-		t.Errorf("Id = %q, want %q", content.Id, "wxmp:MzkyNjQ2NjI2NA==_2247484478_1")
-	}
-	if content.PlatformId != "wxmp" {
-		t.Errorf("PlatformId = %q, want %q", content.PlatformId, "wxmp")
-	}
-	if content.ContentType != "article" {
-		t.Errorf("ContentType = %q, want %q", content.ContentType, "article")
-	}
-	if content.ExternalId != "MzkyNjQ2NjI2NA==_2247484478_1" {
-		t.Errorf("ExternalId = %q, want %q", content.ExternalId, "MzkyNjQ2NjI2NA==_2247484478_1")
-	}
-	if content.ExternalId2 != "4622646753560035337" {
-		t.Errorf("ExternalId2 = %q, want %q", content.ExternalId2, "4622646753560035337")
-	}
-	if content.Title != "fingerprintjs/fingerprintjs，我用了两周，说说真实感受" {
-		t.Errorf("Title = %q", content.Title)
-	}
-	if content.Description != "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景" {
-		t.Errorf("Description = %q", content.Description)
-	}
-	expectedURL := "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ"
-	if content.ContentURL != expectedURL {
-		t.Errorf("ContentURL = %q, want %q", content.ContentURL, expectedURL)
-	}
-	if content.URL != expectedURL {
-		t.Errorf("URL = %q, want %q", content.URL, expectedURL)
-	}
-	if content.SourceURL != "" {
-		t.Errorf("SourceURL = %q, want empty", content.SourceURL)
-	}
-	expectedCover := "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg"
-	if content.CoverURL != expectedCover {
-		t.Errorf("CoverURL = %q, want %q", content.CoverURL, expectedCover)
-	}
-	if content.CoverWidth != "1080" {
-		t.Errorf("CoverWidth = %q, want %q", content.CoverWidth, "1080")
-	}
-	if content.CoverHeight != "1080" {
-		t.Errorf("CoverHeight = %q, want %q", content.CoverHeight, "1080")
-	}
-	if content.PublishTime == nil || *content.PublishTime != 1785123529 {
-		t.Errorf("PublishTime = %v, want ptr to 1785123529", content.PublishTime)
-	}
-	if content.IsOriginal != 1 {
-		t.Errorf("IsOriginal = %d, want 1", content.IsOriginal)
+	publishTime := int64(1785123529)
+	expected := model.Content{
+		Id:          "wxmp:MzkyNjQ2NjI2NA==",
+		PlatformId:  "wxmp",
+		ContentType: "article",
+		ExternalId:  "MzkyNjQ2NjI2NA==",
+		ExternalId2: "4622646753560035337",
+		Title:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
+		Description: "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景",
+		ContentURL:  "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
+		URL:         "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
+		CoverURL:    "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
+		CoverWidth:  "",
+		CoverHeight: "",
+		ContentHTML: content.ContentHTML,
+		PublishTime: &publishTime,
+		IsOriginal:  1,
+		ExtraData:   `{"id":"MzkyNjQ2NjI2NA==","title":"fingerprintjs/fingerprintjs，我用了两周，说说真实感受","author":"邻家的猫"}`,
+		Timestamps:  content.Timestamps,
 	}
 
-	expectedExtra := `{"author":"邻家的猫"}`
-	if content.ExtraData != expectedExtra {
-		t.Errorf("ExtraData = %q, want %q", content.ExtraData, expectedExtra)
+	expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
+	actualJSON, _ := json.MarshalIndent(content, "", "  ")
+	if string(expectedJSON) != string(actualJSON) {
+		t.Errorf("Content mismatch:\n--- expected\n+++ actual\n%s\n%s",
+			string(expectedJSON), string(actualJSON))
 	}
 }
 
-func TestBuildDownloadTask_FromArticleFixture(t *testing.T) {
+func TestBuildDownloadTask_FromContent(t *testing.T) {
 	contentJSON := json.RawMessage(articleFixtureJSON)
 
 	h := registry.Get(wxmp.PlatformID)
@@ -160,72 +130,131 @@ func TestBuildDownloadTask_FromArticleFixture(t *testing.T) {
 		t.Fatalf("BuildDownloadTask: %v", err)
 	}
 
-	// --- verify DownloadInfo ---
-	if info == nil {
-		t.Fatal("info is nil")
+	// --- verify account ---
+	expectedAccount := model.Account{
+		Id:         "wxmp:gh_10597bfef9cf",
+		PlatformId: "wxmp",
+		ExternalId: "gh_10597bfef9cf",
+		Username:   "猫猫的理想国度",
+		Nickname:   "猫猫的理想国度",
+		Alias:      "猫猫的理想国度,catyaoyao18",
+		AvatarURL:  "http://mmbiz.qpic.cn/mmbiz_png/wfz3GtheTU0vN63OTFCU1NIu9TFlsnzc44XW31w5CWEoRMX0UHApPrPNaI8cXIX62U16JY9iagqN7Y2Ldc1EkpOQrhUBXhOAsJZufOZrlic2A/0?wx_fmt=png",
+		Timestamps: account.Timestamps,
 	}
-	if info.Task.Name != "fingerprintjs/fingerprintjs，我用了两周，说说真实感受" {
-		t.Errorf("Task.Name = %q", info.Task.Name)
-	}
-	if info.Task.Status != model.TaskStatusWaiting {
-		t.Errorf("Task.Status = %d, want %d", info.Task.Status, model.TaskStatusWaiting)
-	}
-	if info.Task.SavePath != "/downloads/wx_mp" {
-		t.Errorf("Task.SavePath = %q, want %q", info.Task.SavePath, "/downloads/wx_mp")
-	}
-	if info.Task.ConfigJSON == "" {
-		t.Error("Task.ConfigJSON is empty")
-	}
-	if info.Task.MetadataJSON == "" {
-		t.Error("Task.MetadataJSON is empty")
-	}
-
-	// verify metadata
-	var metadata map[string]any
-	if err := json.Unmarshal([]byte(info.Task.MetadataJSON), &metadata); err != nil {
-		t.Fatalf("metadata JSON: %v", err)
-	}
-	if metadata["platform"] != "wxmp" {
-		t.Errorf("metadata platform = %q, want wxmp", metadata["platform"])
-	}
-	if metadata["external_id"] != "MzkyNjQ2NjI2NA==_2247484478_1" {
-		t.Errorf("metadata external_id = %q", metadata["external_id"])
-	}
-	if metadata["author"] != "邻家的猫" {
-		t.Errorf("metadata author = %q, want 邻家的猫", metadata["author"])
-	}
-
-	// verify resources
-	if len(info.Resources) != 1 {
-		t.Fatalf("Resources count = %d, want 1 (cover only, no images in fixture content)", len(info.Resources))
-	}
-	if info.Resources[0].Resource.Kind != "cover" {
-		t.Errorf("Resources[0].Kind = %q, want cover", info.Resources[0].Resource.Kind)
+	expectedJSON, _ := json.MarshalIndent(expectedAccount, "", "  ")
+	actualJSON, _ := json.MarshalIndent(account, "", "  ")
+	if string(expectedJSON) != string(actualJSON) {
+		t.Errorf("Account mismatch:\n--- expected\n+++ actual\n%s\n%s",
+			string(expectedJSON), string(actualJSON))
 	}
 
 	// --- verify content ---
-	if content == nil {
-		t.Fatal("content is nil")
+	publishTime := int64(1785123529)
+	contentHTML := `<p>test content</p><span leaf=""><img data-src="https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg" alt="浏览器指纹识别原理" class="rich_pages wxw-img" data-ratio="1" data-w="1080" style="max-width: 100%;height: auto;margin: 0px auto;display: block;" title="浏览器指纹识别原理" data-aistatus="1" /></span><em><span leaf="">图：FingerprintJS指纹生成逻辑</span></em>`
+	expectedContent := model.Content{
+		Id:          "wxmp:MzkyNjQ2NjI2NA==",
+		PlatformId:  "wxmp",
+		ContentType: "article",
+		ExternalId:  "MzkyNjQ2NjI2NA==",
+		ExternalId2: "4622646753560035337",
+		Title:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
+		Description: "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景",
+		ContentURL:  "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
+		URL:         "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
+		CoverURL:    "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
+		CoverWidth:  "",
+		CoverHeight: "",
+		ContentHTML: contentHTML,
+		PublishTime: &publishTime,
+		IsOriginal:  1,
+		ExtraData:   `{"id":"MzkyNjQ2NjI2NA==","title":"fingerprintjs/fingerprintjs，我用了两周，说说真实感受","author":"邻家的猫"}`,
+		Timestamps:  content.Timestamps,
 	}
-	if content.Id != "wxmp:MzkyNjQ2NjI2NA==_2247484478_1" {
-		t.Errorf("Content.Id = %q, want %q", content.Id, "wxmp:MzkyNjQ2NjI2NA==_2247484478_1")
-	}
-	if content.ContentType != "article" {
-		t.Errorf("Content.ContentType = %q, want article", content.ContentType)
+	expectedJSON, _ = json.MarshalIndent(expectedContent, "", "  ")
+	actualJSON, _ = json.MarshalIndent(content, "", "  ")
+	if string(expectedJSON) != string(actualJSON) {
+		t.Errorf("Content mismatch:\n--- expected\n+++ actual\n%s\n%s",
+			string(expectedJSON), string(actualJSON))
 	}
 
-	// --- verify account ---
-	if account == nil {
-		t.Fatal("account is nil")
+	// --- verify DownloadInfo ---
+	imageURL := `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg`
+	coverURL := `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg`
+	wechatHeaderJSON := `{"Referer":"https://mp.weixin.qq.com/","User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50(0x1800322f) NetType/WIFI Language/zh_CN"}`
+	extraJSON := `{"author":"猫猫的理想国度","created_at":"1785123529","id":"MzkyNjQ2NjI2NA==","title":"fingerprintjs/fingerprintjs，我用了两周，说说真实感受"}`
+	metadataJSON := `{"author":"猫猫的理想国度","biz_type":0,"created_at":1785123529,"external_id":"MzkyNjQ2NjI2NA==","platform":"wxmp"}`
+	coverName := "fingerprintjs/fingerprintjs，我用了两周，说说真实感受_cover.jpg"
+
+	expectedInfo := registry.DownloadInfo{
+		Task: model.DownloadTaskV1{
+			Name:         "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
+			Status:       model.TaskStatusWaiting,
+			SavePath:     "/downloads/wx_mp",
+			ConfigJSON:   "{}",
+			MetadataJSON: metadataJSON,
+			Timestamps:   info.Task.Timestamps,
+		},
+		Resource: model.DownloadResource{
+			Name:       coverName,
+			Kind:       "cover",
+			UniqueID:   "MzkyNjQ2NjI2NA==_cover",
+			MergeOrder: 101,
+			Extra:      extraJSON,
+		},
+		Endpoint: model.DownloadEndpoint{
+			Protocol:   "https",
+			URL:        coverURL,
+			Enabled:    1,
+			Headers:    wechatHeaderJSON,
+			Timestamps: info.Endpoint.Timestamps,
+		},
+		Resources: []registry.DownloadResourceInfo{
+			{
+				Resource: model.DownloadResource{
+					Name:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受.html",
+					Kind:       "html",
+					UniqueID:   "MzkyNjQ2NjI2NA==_html",
+					MergeOrder: 0,
+					Extra:      extraJSON,
+				},
+			},
+			{
+				Resource: model.DownloadResource{
+					Name:       "ddab01c616c40d6512a2ac0fec54b2fc",
+					Kind:       "image",
+					UniqueID:   "MzkyNjQ2NjI2NA==_img_0",
+					MergeOrder: 100,
+					Extra:      extraJSON,
+				},
+				Endpoints: []model.DownloadEndpoint{{
+					Protocol: "https",
+					URL:      imageURL,
+					Enabled:  1,
+					Headers:  wechatHeaderJSON,
+				}},
+			},
+			{
+				Resource: model.DownloadResource{
+					Name:       coverName,
+					Kind:       "cover",
+					UniqueID:   "MzkyNjQ2NjI2NA==_cover",
+					MergeOrder: 101,
+					Extra:      extraJSON,
+				},
+				Endpoints: []model.DownloadEndpoint{{
+					Protocol: "https",
+					URL:      coverURL,
+					Enabled:  1,
+					Headers:  wechatHeaderJSON,
+				}},
+			},
+		},
 	}
-	if account.Id != "wxmp:gh_10597bfef9cf" {
-		t.Errorf("Account.Id = %q, want %q", account.Id, "wxmp:gh_10597bfef9cf")
-	}
-	if account.ExternalId != "gh_10597bfef9cf" {
-		t.Errorf("Account.ExternalId = %q, want %q", account.ExternalId, "gh_10597bfef9cf")
-	}
-	if account.Nickname != "猫猫的理想国度" {
-		t.Errorf("Account.Nickname = %q, want %q", account.Nickname, "猫猫的理想国度")
+	expectedJSON, _ = json.MarshalIndent(expectedInfo, "", "  ")
+	actualJSON, _ = json.MarshalIndent(info, "", "  ")
+	if string(expectedJSON) != string(actualJSON) {
+		t.Errorf("DownloadInfo mismatch:\n--- expected\n+++ actual\n%s\n%s",
+			string(expectedJSON), string(actualJSON))
 	}
 }
 
@@ -248,24 +277,83 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 		t.Fatalf("BuildDownloadTask: %v", err)
 	}
 
-	if info.Task.Name != "自定义文件名" {
-		t.Errorf("Task.Name = %q, want %q", info.Task.Name, "自定义文件名")
-	}
-	if info.Task.SavePath != "/custom/path" {
-		t.Errorf("Task.SavePath = %q, want %q", info.Task.SavePath, "/custom/path")
+	extraJSON := `{"author":"猫猫的理想国度","created_at":"1785123529","id":"MzkyNjQ2NjI2NA==","title":"自定义文件名"}`
+	wechatHeaderJSON := `{"Referer":"https://mp.weixin.qq.com/","User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50(0x1800322f) NetType/WIFI Language/zh_CN"}`
+	imageURL := `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg`
+	coverURL := `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg`
+
+	expectedInfo := registry.DownloadInfo{
+		Task: model.DownloadTaskV1{
+			Name:         "自定义文件名",
+			Status:       model.TaskStatusWaiting,
+			SavePath:     "/custom/path",
+			ConfigJSON:   `{"download_cover":true,"filename":"自定义文件名","overwrite":true}`,
+			MetadataJSON: `{"author":"猫猫的理想国度","biz_type":0,"created_at":1785123529,"external_id":"MzkyNjQ2NjI2NA==","platform":"wxmp"}`,
+			Timestamps:   info.Task.Timestamps,
+		},
+		Resource: model.DownloadResource{
+			Name:       "自定义文件名_cover.jpg",
+			Kind:       "cover",
+			UniqueID:   "MzkyNjQ2NjI2NA==_cover",
+			MergeOrder: 101,
+			Extra:      extraJSON,
+		},
+		Endpoint: model.DownloadEndpoint{
+			Protocol: "https",
+			URL:      coverURL,
+			Enabled:  1,
+			Headers:  wechatHeaderJSON,
+		},
+		Resources: []registry.DownloadResourceInfo{
+			{
+				// 1. content_noencode 保存为 html 文件
+				Resource: model.DownloadResource{
+					Name:       "自定义文件名.html",
+					Kind:       "html",
+					UniqueID:   "MzkyNjQ2NjI2NA==_html",
+					MergeOrder: 0,
+					Extra:      extraJSON,
+				},
+			},
+			{
+				// 2. content_noencode 中的图片
+				Resource: model.DownloadResource{
+					Name:       "ddab01c616c40d6512a2ac0fec54b2fc",
+					Kind:       "image",
+					UniqueID:   "MzkyNjQ2NjI2NA==_img_0",
+					MergeOrder: 100,
+					Extra:      extraJSON,
+				},
+				Endpoints: []model.DownloadEndpoint{{
+					Protocol: "https",
+					URL:      imageURL,
+					Enabled:  1,
+					Headers:  wechatHeaderJSON,
+				}},
+			},
+			{
+				// 3. 封面图片
+				Resource: model.DownloadResource{
+					Name:       "自定义文件名_cover.jpg",
+					Kind:       "cover",
+					UniqueID:   "MzkyNjQ2NjI2NA==_cover",
+					MergeOrder: 101,
+					Extra:      extraJSON,
+				},
+				Endpoints: []model.DownloadEndpoint{{
+					Protocol: "https",
+					URL:      coverURL,
+					Enabled:  1,
+					Headers:  wechatHeaderJSON,
+				}},
+			},
+		},
 	}
 
-	var cfg map[string]any
-	if err := json.Unmarshal([]byte(info.Task.ConfigJSON), &cfg); err != nil {
-		t.Fatalf("config JSON: %v", err)
-	}
-	if cfg["filename"] != "自定义文件名" {
-		t.Errorf("config filename = %q", cfg["filename"])
-	}
-	if cfg["download_cover"] != true {
-		t.Error("config download_cover should be true")
-	}
-	if cfg["overwrite"] != true {
-		t.Error("config overwrite should be true")
+	expectedJSON, _ := json.MarshalIndent(expectedInfo, "", "  ")
+	actualJSON, _ := json.MarshalIndent(info, "", "  ")
+	if string(expectedJSON) != string(actualJSON) {
+		t.Errorf("DownloadInfo mismatch:\n--- expected\n+++ actual\n%s\n%s",
+			string(expectedJSON), string(actualJSON))
 	}
 }

@@ -8,7 +8,6 @@ import (
 	"html"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/PuerkitoBio/goquery"
 
@@ -69,7 +68,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		"external_id": externalID,
 		"author":      strings.TrimSpace(data.NickName),
 		"created_at":  articlePublishTimeVal(&data),
-		"download_at": time.Now().Unix(),
 		"biz_type":    data.BizType,
 	})
 
@@ -102,8 +100,21 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		Headers:  wechatHeaders,
 	}
 
-	// Build resources list: content images first, then cover
-	resources := make([]registry.DownloadResourceInfo, 0, len(imageResources)+1)
+	// HTML content resource (content_noencode saved as .html file)
+	htmlResource := model.DownloadResource{
+		Name:       title + ".html",
+		Kind:       "html",
+		UniqueID:   externalID + "_html",
+		MergeOrder: 0,
+		Extra:      extraJSON,
+	}
+
+	// Build resources list: html first, then content images, then cover
+	resources := make([]registry.DownloadResourceInfo, 0, len(imageResources)+2)
+	resources = append(resources, registry.DownloadResourceInfo{
+		Resource:  htmlResource,
+		Endpoints: nil,
+	})
 	for _, r := range imageResources {
 		resources = append(resources, r)
 	}

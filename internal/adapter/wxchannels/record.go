@@ -28,7 +28,7 @@ func upsertChannelsAccount(db *gorm.DB, logger zerolog.Logger, profile *scraper.
 	now := util.NowMillis()
 	acc := model.Account{
 		Id:         BuildAccountID(accountUsername),
-		PlatformId: platformIDWxChannels,
+		PlatformId: wxchannels,
 		ExternalId: accountUsername,
 		Username:   accountUsername,
 		Nickname:   profile.Contact.Nickname,
@@ -39,13 +39,13 @@ func upsertChannelsAccount(db *gorm.DB, logger zerolog.Logger, profile *scraper.
 		},
 	}
 	var existingAccount model.Account
-	if err := db.Where("platform_id = ? AND external_id = ?", platformIDWxChannels, accountUsername).First(&existingAccount).Error; err != nil {
+	if err := db.Where("platform_id = ? AND external_id = ?", wxchannels, accountUsername).First(&existingAccount).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			if err := db.Create(&acc).Error; err != nil {
-				logger.Error().Err(err).Str("platform_id", platformIDWxChannels).Str("username", accountUsername).Msg("create account failed")
+				logger.Error().Err(err).Str("platform_id", wxchannels).Str("username", accountUsername).Msg("create account failed")
 			}
 		} else {
-			logger.Error().Err(err).Str("platform_id", platformIDWxChannels).Str("username", accountUsername).Msg("find account failed")
+			logger.Error().Err(err).Str("platform_id", wxchannels).Str("username", accountUsername).Msg("find account failed")
 		}
 		return
 	}
@@ -76,7 +76,7 @@ func BuildBrowseRecordFromObject(obj *scraper.ChannelsObject) *model.BrowseHisto
 		"decode_key": key,
 	})
 
-	browseID := platformIDWxChannels + ":" + obj.ID
+	browseID := wxchannels + ":" + obj.ID
 	contentSourceURL := obj.SourceURL
 	if contentSourceURL == "" {
 		contentSourceURL = BuildJumpURLFromParts(obj.ID, obj.ObjectNonceId, "", accountUsername)
@@ -89,7 +89,7 @@ func BuildBrowseRecordFromObject(obj *scraper.ChannelsObject) *model.BrowseHisto
 
 	return &model.BrowseHistory{
 		Id:                browseID,
-		PlatformId:        platformIDWxChannels,
+		PlatformId:        wxchannels,
 		VisitedTimes:      1,
 		AccountExternalId: accountUsername,
 		AccountUsername:   accountUsername,
@@ -118,7 +118,7 @@ func BuildBrowseRecord(profile *scraper.MediaProfile) *model.BrowseHistory {
 		"nonce_id":   profile.NonceId,
 		"decode_key": profile.Key,
 	})
-	browseID := platformIDWxChannels + ":" + profile.Id
+	browseID := wxchannels + ":" + profile.Id
 	contentSourceURL := profile.Pageurl
 	if contentSourceURL == "" {
 		contentSourceURL = BuildJumpURLFromParts(profile.Id, profile.NonceId, "", accountUsername)
@@ -126,7 +126,7 @@ func BuildBrowseRecord(profile *scraper.MediaProfile) *model.BrowseHistory {
 
 	return &model.BrowseHistory{
 		Id:                browseID,
-		PlatformId:        platformIDWxChannels,
+		PlatformId:        wxchannels,
 		VisitedTimes:      1,
 		AccountExternalId: accountUsername,
 		AccountUsername:   accountUsername,

@@ -68,23 +68,10 @@ func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, taskID int) {
 		return
 	}
 
-	// 4. Load Content by DownloadTaskId (for decode_key)
-	var content model.Content
-	taskIDPtr := &taskID
-	if err := db.Where("download_task_id = ?", taskIDPtr).First(&content).Error; err != nil {
-		logger.Warn().Err(err).Int("task_id", taskID).Msg("postprocess: load content failed")
-	}
-
-	// 5. Load first resource to determine the input file path
+	// 4. Load first resource to determine the input file path
 	var resource model.DownloadResource
 	if err := db.Where("task_id = ?", taskID).Order("merge_order ASC, id ASC").First(&resource).Error; err != nil {
 		logger.Warn().Err(err).Int("task_id", taskID).Msg("postprocess: load resource failed")
-		return
-	}
-
-	// 封面图片无需后处理（不需要解密、转码等）
-	if resource.Kind == "cover" || resource.Kind == "picture" {
-		logger.Info().Int("task_id", taskID).Str("kind", resource.Kind).Msg("postprocess: 封面/图片资源无需后处理，跳过")
 		return
 	}
 
@@ -113,10 +100,19 @@ func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, taskID int) {
 		return
 	}
 
-	// 非 STREAM 资源走常规管道
-	if content.ExternalId3 != "" {
-		pc.Values["decode_key"] = content.ExternalId3
+	// 通过 resource.Extra 中的 decode_key 判断是否需要解密
+	var resourceExtra map[string]string
+	if resource.Extra != "" {
+		json.Unmarshal([]byte(resource.Extra), &resourceExtra)
 	}
+	decodeKey := resourceExtra["decode_key"]
+	if decodeKey == "" {
+		logger.Info().Int("task_id", taskID).Str("kind", resource.Kind).Msg("postprocess: resource has no decode_key, skipping")
+		return
+	}
+
+	// 非 STREAM 资源走常规管道
+	pc.Values["decode_key"] = decodeKey
 
 	encLimit := uint64(meta.EncLimit)
 	if encLimit == 0 {

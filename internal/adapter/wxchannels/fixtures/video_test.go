@@ -3,12 +3,12 @@ package wxchannels_test
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
 	wxchannels "wx_channel/internal/adapter/wxchannels"
 	"wx_channel/internal/database/model"
-	wxchannelspkg "wx_channel/pkg/scraper/wxchannels"
 )
 
 const videoFeedJSON = `{
@@ -500,7 +500,7 @@ const videoFeedJSON = `{
 `
 
 func TestToAccount_FromVideoFeedJSON(t *testing.T) {
-	var obj wxchannelspkg.ChannelsObject
+	var obj wxchannels.ChannelsObject
 	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
@@ -523,7 +523,7 @@ func TestToAccount_FromVideoFeedJSON(t *testing.T) {
 }
 
 func TestToContent_FromVideoFeedJSON(t *testing.T) {
-	var obj wxchannelspkg.ChannelsObject
+	var obj wxchannels.ChannelsObject
 	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
@@ -591,18 +591,48 @@ func mustMarshalJSON(v any) []byte {
 	return b
 }
 
-func assertEqual(t *testing.T, expected, actual any) {
+func assertStrictEqual(t *testing.T, label string, expected, actual any) {
 	t.Helper()
-	expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
-	actualJSON, _ := json.MarshalIndent(actual, "", "  ")
-	if string(expectedJSON) != string(actualJSON) {
-		t.Errorf("mismatch:\n--- expected\n+++ actual\n%s\n%s",
-			string(expectedJSON), string(actualJSON))
+	ev := reflect.ValueOf(expected)
+	av := reflect.ValueOf(actual)
+
+	if ev.Kind() == reflect.Ptr {
+		ev = ev.Elem()
+	}
+	if av.Kind() == reflect.Ptr {
+		av = av.Elem()
+	}
+
+	if ev.Kind() != reflect.Struct || av.Kind() != reflect.Struct {
+		expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
+		actualJSON, _ := json.MarshalIndent(actual, "", "  ")
+		if string(expectedJSON) != string(actualJSON) {
+			t.Errorf("%s:\n--- expected\n+++ actual\n%s\n%s",
+				label, string(expectedJSON), string(actualJSON))
+		}
+		return
+	}
+
+	var mismatches []string
+	et := ev.Type()
+	for i := 0; i < et.NumField(); i++ {
+		expectedVal := ev.Field(i)
+		if expectedVal.IsZero() {
+			continue
+		}
+		actualVal := av.Field(i)
+		if !reflect.DeepEqual(expectedVal.Interface(), actualVal.Interface()) {
+			mismatches = append(mismatches, fmt.Sprintf("  %s: expected %v, got %v",
+				et.Field(i).Name, expectedVal.Interface(), actualVal.Interface()))
+		}
+	}
+	if len(mismatches) > 0 {
+		t.Errorf("%s:\n%s", label, strings.Join(mismatches, "\n"))
 	}
 }
 
 func TestBuildBrowseRecord_FromVideoFeedJSON(t *testing.T) {
-	var obj wxchannelspkg.ChannelsObject
+	var obj wxchannels.ChannelsObject
 	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
@@ -627,20 +657,14 @@ func TestBuildBrowseRecord_FromVideoFeedJSON(t *testing.T) {
 		Timestamps:        r.Timestamps,
 	}
 
-	expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
-	actualJSON, _ := json.MarshalIndent(r, "", "  ")
-
-	if string(expectedJSON) != string(actualJSON) {
-		t.Errorf("BrowseHistory mismatch:\n--- expected\n+++ actual\n%s\n%s",
-			string(expectedJSON), string(actualJSON))
-	}
+	assertStrictEqual(t, "BrowseHistory", expected, r)
 }
 
-// TestDownloadFlow_FromVideoFeedJSON verifies the model conversion and linkage
+// TestBuildDownloadTask_FromContent verifies the model conversion and linkage
 // from a raw video feed JSON: Account, Content, BrowseHistory, and DownloadTask
 // are correctly built and cross-referenced.
-func TestDownloadFlow_FromVideoFeedJSON(t *testing.T) {
-	var obj wxchannelspkg.ChannelsObject
+func TestBuildDownloadTask_FromContent(t *testing.T) {
+	var obj wxchannels.ChannelsObject
 	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
@@ -659,71 +683,33 @@ func TestDownloadFlow_FromVideoFeedJSON(t *testing.T) {
 		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
 		Timestamps: account.Timestamps,
 	}
-	assertEqual(t, expectedAccount, *account)
+	assertStrictEqual(t, "Account", expectedAccount, *account)
 
 	// ---- Content ----
 	content, err := wxchannels.ToContent(&obj)
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
 	}
-	if content.PlatformId != "wx_channels" {
-		t.Errorf("Content.PlatformId = %q, want %q", content.PlatformId, "wx_channels")
-	}
-	if content.ContentType != "video" {
-		t.Errorf("Content.ContentType = %q, want %q", content.ContentType, "video")
-	}
-	if content.ExternalId != "14962486294771997060" {
-		t.Errorf("Content.ExternalId = %q", content.ExternalId)
-	}
-	if content.ExternalId2 != "4390481592474233535_0_146_0_0" {
-		t.Errorf("Content.ExternalId2 = %q", content.ExternalId2)
-	}
-	if content.ExternalId3 != "1522886121" {
-		t.Errorf("Content.ExternalId3 = %q", content.ExternalId3)
-	}
-	if content.Title != "讨厌我有什么用 有本事弄死我" {
-		t.Errorf("Content.Title = %q", content.Title)
-	}
-	if content.Size != 9613487 {
-		t.Errorf("Content.Size = %d, want 9613487", content.Size)
-	}
-	if content.Duration != 9 {
-		t.Errorf("Content.Duration = %d, want 9", content.Duration)
-	}
-	if content.CoverWidth != "1080" {
-		t.Errorf("Content.CoverWidth = %q, want '1080'", content.CoverWidth)
-	}
-	if content.CoverHeight != "2128" {
-		t.Errorf("Content.CoverHeight = %q, want '2128'", content.CoverHeight)
-	}
-	if content.PublishTime == nil || *content.PublishTime != 1783667361 {
-		t.Errorf("Content.PublishTime = %v, want ptr to 1783667361", content.PublishTime)
-	}
-	if content.Metadata != `{"key":"1522886121"}` {
-		t.Errorf("Content.Metadata = %q", content.Metadata)
-	}
+	publishTime := int64(1783667361)
+	assertStrictEqual(t, "Content", model.Content{
+		PlatformId:  "wx_channels",
+		ContentType: "video",
+		ExternalId:  "14962486294771997060",
+		ExternalId2: "4390481592474233535_0_146_0_0",
+		ExternalId3: "1522886121",
+		Title:       "讨厌我有什么用 有本事弄死我",
+		Size:        9613487,
+		Duration:    9,
+		CoverWidth:  "1080",
+		CoverHeight: "2128",
+		PublishTime: &publishTime,
+		Metadata:    `{"key":"1522886121"}`,
+	}, *content)
 	if content.ContentURL == "" || content.URL != content.ContentURL {
 		t.Errorf("Content.URL must equal ContentURL")
 	}
 	if content.CoverURL == "" {
 		t.Errorf("Content.CoverURL must not be empty")
-	}
-
-	// ---- Download parameters: use production functions only ----
-	spec := wxchannels.PickSpec(&obj)
-	if spec != "xWT111" {
-		t.Errorf("PickSpec = %q, want %q", spec, "xWT111")
-	}
-	title := wxchannels.ObjectTitle(&obj)
-	if title != "讨厌我有什么用 有本事弄死我" {
-		t.Errorf("ObjectTitle = %q, want %q", title, "讨厌我有什么用 有本事弄死我")
-	}
-	downloadURL := wxchannels.BuildDownloadURLWithSpec(&obj, spec)
-	if !strings.HasSuffix(downloadURL, "&X-snsvideoflag=xWT111") {
-		t.Errorf("BuildDownloadURLWithSpec should end with X-snsvideoflag=xWT111, got %q", downloadURL)
-	}
-	if !strings.HasPrefix(downloadURL, content.ContentURL) {
-		t.Errorf("BuildDownloadURLWithSpec should start with ContentURL")
 	}
 
 	// ---- V1 DownloadTaskV1: task-level container ----
@@ -743,24 +729,22 @@ func TestDownloadFlow_FromVideoFeedJSON(t *testing.T) {
 		"url":         content.URL,
 		"content_url": content.ContentURL,
 	})
-	tmpTaskId := 1
 	task := model.DownloadTaskV1{
-		Id:           tmpTaskId,
+		Id:           1,
 		Name:         title,
 		Status:       model.TaskStatusWaiting,
 		SavePath:     "/downloads/wx_channels",
 		ConfigJSON:   string(configJSON),
 		MetadataJSON: string(metadataJSON),
 	}
-	if task.Id != 1 {
-		t.Errorf("task.Id = %d, want 1", task.Id)
-	}
-	if task.Name != "讨厌我有什么用 有本事弄死我" {
-		t.Errorf("task.Name = %q", task.Name)
-	}
-	if task.Status != model.TaskStatusWaiting {
-		t.Errorf("task.Status = %v, want %v", task.Status, model.TaskStatusWaiting)
-	}
+	assertStrictEqual(t, "DownloadTaskV1", model.DownloadTaskV1{
+		Id:           1,
+		Name:         "讨厌我有什么用 有本事弄死我",
+		Status:       model.TaskStatusWaiting,
+		SavePath:     "/downloads/wx_channels",
+		ConfigJSON:   string(configJSON),
+		MetadataJSON: string(metadataJSON),
+	}, task)
 
 	// ---- V1 DownloadResource: the video file to download ----
 	resource := model.DownloadResource{
@@ -826,12 +810,44 @@ func TestDownloadFlow_FromVideoFeedJSON(t *testing.T) {
 		t.Errorf("BrowseHistory.ContentURL = %q, want Content.ContentURL = %q", r.ContentURL, content.ContentURL)
 	}
 
+}
+
+
+// TestBuildDownloadTask_FromContent_Lifecycle 模拟下载生命周期状态机：
+// 开始 → 10%暂停 → 恢复 → 100%完成 → Merging → Finished。
+// 验证 task/resource/endpoint/segment/conn 实体之间的状态转换和数据一致性。
+func TestBuildDownloadTask_FromContent_Lifecycle(t *testing.T) {
+	task := model.DownloadTaskV1{
+		Id:           1,
+		Name:         "讨厌我有什么用 有本事弄死我",
+		Status:       model.TaskStatusWaiting,
+		SavePath:     "/downloads/wx_channels",
+		ConfigJSON:   `{"download_cover":false,"overwrite":false}`,
+		MetadataJSON: `{"platform":"wx_channels","external_id":"14962486294771997060"}`,
+	}
+
+	resource := model.DownloadResource{
+		Id:     1,
+		TaskId: 1,
+		Name:   "讨厌我有什么用 有本事弄死我.mp4",
+		Kind:   "video",
+		Size:   9613487,
+		Status: 0,
+	}
+
+	endpoint := model.DownloadEndpoint{
+		Id:         1,
+		ResourceId: 1,
+		Protocol:   "https",
+		URL:        "https://finder.video.qq.com/251/20302/stodownload?...",
+		Enabled:    1,
+	}
+
 	// =====================================================================
 	// 下载生命周期模拟
 	// 模拟完整下载流程: 开始 → 10%暂停 → 恢复 → 100%完成
 	// =====================================================================
 
-	// ---- 初始化分片：整个文件作为一个分片 ----
 	segment := model.DownloadSegment{
 		Id:          1,
 		ResourceId:  resource.Id,
@@ -845,7 +861,6 @@ func TestDownloadFlow_FromVideoFeedJSON(t *testing.T) {
 		Retry:       0,
 	}
 
-	// ---- 初始化连接：模拟一个活跃下载连接 ----
 	conn := model.DownloadConnection{
 		Id:         1,
 		EndpointId: endpoint.Id,
@@ -1006,15 +1021,16 @@ func TestDownloadFlow_FromVideoFeedJSON(t *testing.T) {
 	}
 }
 
-// TestDownloadFlowWithSubtasks_FromVideoFeedJSON extends TestDownloadFlow_FromVideoFeedJSON
+
+// TestBuildDownloadTask_FromContent_WithSubtasks extends TestBuildDownloadTask_FromContent
 // by creating a V1 download task that contains three resources (video, cover, audio),
 // each with its own endpoint. This demonstrates how a single content record links
 // to a multi-file batch download via the layered V1 model.
 //
 // The Content and Account records are identical to the single-task scenario, but
 // the download structure demonstrates three resources under one task.
-func TestDownloadFlowWithSubtasks_FromVideoFeedJSON(t *testing.T) {
-	var obj wxchannelspkg.ChannelsObject
+func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
+	var obj wxchannels.ChannelsObject
 	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}

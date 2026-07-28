@@ -86,7 +86,19 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 	}
 
 	contact, _ := pickAccountContact(&obj)
-	extraJSON := buildExtraJSON(obj.ID, title, spec, int64(obj.CreateTime), contact.Nickname)
+	decryptKey := content.ExternalId3
+	if decryptKey == "" && obj.Type == "picture" {
+		// 图片类型的 decode_key 从 files 中获取
+		files := obj.Files
+		if len(files) == 0 {
+			files = obj.ObjectDesc.Media
+		}
+		if len(files) > 0 {
+			decryptKey = files[0].DecodeKey
+		}
+	}
+	baseExtraJSON := buildExtraJSON(obj.ID, title, spec, int64(obj.CreateTime), contact.Nickname, "")
+	decryptExtraJSON := buildExtraJSON(obj.ID, title, spec, int64(obj.CreateTime), contact.Nickname, decryptKey)
 
 	// 封面下载：仅创建封面资源
 	if config.Suffix == ".jpg" && coverURL != "" {
@@ -99,6 +111,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 			"created_at":   obj.CreateTime,
 			"author":       contact.Nickname,
 			"download_at":  time.Now().Unix(),
+			"decode_key":   decryptKey,
 		})
 		coverResource := model.DownloadResource{
 			Name:       title + ".jpg",
@@ -106,7 +119,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 			Size:       content.Size,
 			UniqueID:   content.ExternalId + "_cover",
 			MergeOrder: 0,
-			Extra:      extraJSON,
+			Extra:      baseExtraJSON,
 		}
 		coverEndpoint := model.DownloadEndpoint{
 			Protocol: "https",
@@ -156,7 +169,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 					Kind:     "picture",
 					Size:     int64(file.FileSize),
 					UniqueID: content.ExternalId + "_" + strconv.Itoa(i),
-					Extra:    extraJSON,
+					Extra:    decryptExtraJSON,
 				},
 				Endpoints: []model.DownloadEndpoint{{
 					Protocol: "https",
@@ -174,7 +187,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 					Name:     bgm.Name,
 					Kind:     "audio",
 					UniqueID: content.ExternalId + "_bgm",
-					Extra:    extraJSON,
+					Extra:    baseExtraJSON,
 				},
 				Endpoints: []model.DownloadEndpoint{{
 					Protocol: "http",
@@ -235,7 +248,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		Kind:     "video",
 		Size:     content.Size,
 		UniqueID: content.ExternalId + "_" + spec,
-		Extra:    extraJSON,
+		Extra:    decryptExtraJSON,
 	}
 	videoEndpoint := model.DownloadEndpoint{
 		Protocol: "https",
@@ -253,7 +266,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 				Kind:       "cover",
 				UniqueID:   content.ExternalId + "_cover",
 				MergeOrder: 1,
-				Extra:      extraJSON,
+				Extra:      baseExtraJSON,
 			},
 			Endpoints: []model.DownloadEndpoint{{
 				Protocol: "https",
@@ -338,7 +351,7 @@ func buildLiveDownloadTask(jl *joinLivePayload, config registry.DownloadConfig) 
 
 	content := &model.Content{
 		Id:          BuildContentID(liveId),
-		PlatformId:  platformIDWxChannels,
+		PlatformId:  wxchannels,
 		ExternalId:  liveId,
 		ContentType: "live",
 		Title:       title,
@@ -354,7 +367,7 @@ func buildLiveDownloadTask(jl *joinLivePayload, config registry.DownloadConfig) 
 
 	account := &model.Account{
 		Id:         BuildAccountID(authorUsername),
-		PlatformId: platformIDWxChannels,
+		PlatformId: wxchannels,
 		ExternalId: authorUsername,
 		Username:   authorUsername,
 		Nickname:   authorNickname,
@@ -438,15 +451,20 @@ func sanitizeBGMName(name string) string {
 	return r.Replace(name)
 }
 
-// buildExtraJSON 构建 resource.Extra JSON 字符串，供 onFilename hook 的 meta 参数使用。
-func buildExtraJSON(id, title, spec string, createdAt int64, author string) string {
-	data, _ := json.Marshal(map[string]string{
+// buildExtraJSON 构建 resource.Extra JSON 字符串。
+// decodeKey 非空时表示该资源需要解密，会记录在 Extra 中供后处理管线判断。
+func buildExtraJSON(id, title, spec string, createdAt int64, author string, decodeKey string) string {
+	m := map[string]string{
 		"id":         id,
 		"title":      title,
 		"spec":       spec,
 		"created_at": strconv.FormatInt(createdAt, 10),
 		"author":     author,
-	})
+	}
+	if decodeKey != "" {
+		m["decode_key"] = decodeKey
+	}
+	data, _ := json.Marshal(m)
 	return string(data)
 }
 

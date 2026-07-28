@@ -13,19 +13,19 @@ import (
 	"wx_channel/pkg/util"
 )
 
-const platformIDWxChannels = "wx_channels"
+const wxchannels = "wx_channels"
 
 // PlatformID is the platform identifier for wechat channels.
-const PlatformID = platformIDWxChannels
+const PlatformID = wxchannels
 
 // BuildContentID builds a content identifier from an external ID.
 func BuildContentID(externalID string) string {
-	return platformIDWxChannels + ":" + externalID
+	return wxchannels + ":" + externalID
 }
 
 // BuildAccountID builds an account identifier from an external ID.
 func BuildAccountID(externalID string) string {
-	return platformIDWxChannels + ":" + externalID
+	return wxchannels + ":" + externalID
 }
 
 type metadataKV struct {
@@ -58,7 +58,7 @@ func ToAccount(obj *scraper.ChannelsObject) (*model.Account, error) {
 	now := util.NowMillis()
 	acc := &model.Account{
 		Id:         BuildAccountID(accountUsername),
-		PlatformId: platformIDWxChannels,
+		PlatformId: wxchannels,
 		ExternalId: accountUsername,
 		Username:   accountUsername,
 		Nickname:   contact.Nickname,
@@ -93,7 +93,7 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, error) {
 	now := util.NowMillis()
 	c := &model.Content{
 		Id:          BuildContentID(obj.ID),
-		PlatformId:  platformIDWxChannels,
+		PlatformId:  wxchannels,
 		ExternalId:  obj.ID,
 		ExternalId2: obj.ObjectNonceId,
 		SourceURL:   obj.SourceURL,
