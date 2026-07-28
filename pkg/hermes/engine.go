@@ -505,8 +505,8 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 			rawName := resourceTask.Name
 			if newName := d.applyFilenameTemplate(resourceTask, candidate.endpoint.URL, meta); newName != "" {
 				resourceTask.Name = newName
-				d.logInfo("task %d resource %d filenameTemplate 应用: %q -> %q (template=%q)",
-					taskID, resource.ID, rawName, newName, resourceTask.FilenameTemplate)
+				d.logInfo("task %d resource %d filenameTemplate 应用: %q -> %q (template=%q, meta=%v)",
+					taskID, resource.ID, rawName, newName, resourceTask.FilenameTemplate, meta)
 			}
 		}
 

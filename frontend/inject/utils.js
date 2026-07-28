@@ -1,10 +1,64 @@
 /**
  * @file 所有的工具函数 + API + 事件总线
  */
+if (typeof window.Timeless !== "undefined") {
+  var timeless = window.Timeless;
+  Object.assign(timeless, timeless.weui.kit);
+  timeless.ui = timeless.weui.ui;
+  // Rendering
+  window.h = timeless.h;
+  window.View = timeless.View;
+  window.Button = timeless.Button;
+  window.Fragment = timeless.Fragment;
+  // Control flow
+  window.Show = timeless.Show;
+  window.For = timeless.For;
+  window.Switch = timeless.Switch;
+  window.Match = timeless.Match;
+  // Reactivity
+  window.ref = timeless.ref;
+  window.refobj = timeless.refobj;
+  window.refarr = timeless.refarr;
+  window.computed = timeless.computed;
+  window.combine = timeless.combine;
+  window.isElement = timeless.isElement;
+  // Styling
+  window.cn = timeless.cn;
+  window.classNames = timeless.classNames;
+  // Primitives
+  // window.PopoverPrimitive = timeless.PopoverPrimitive;
+  // window.DropdownMenuPrimitive = timeless.weui.DropdownMenuPrimitive;
+  // window.WaterfallPrimitive = timeless.WaterfallPrimitive;
+  // window.ScrollViewPrimitive = timeless.ScrollViewPrimitive;
+  // window.DialogPrimitive = timeless.DialogPrimitive;
+  // SVG helpers
+  window.SVG = timeless.SVG;
+  window.Circle = timeless.Circle;
+}
+
 if (typeof WXEnv === "undefined") {
   throw new Error("env.js must be loaded before utils.js");
 }
 var WXU = (() => {
+  var APIHostname = WXEnv.apiOrigin;
+  const http_client = new Timeless.HttpClientCore({
+    headers: { "Content-Type": "application/json" },
+    hostname: APIHostname,
+  });
+  Timeless.web.provide_http_client(http_client);
+  const request = Timeless.request_factory({
+    headers: { "Content-Type": "application/json" },
+    process(r) {
+      if (r.error) {
+        return Timeless.Result.Err(r.error);
+      }
+      const { code, msg, data } = r.data;
+      if (code !== 0) {
+        return Timeless.Result.Err(msg, code, data);
+      }
+      return Timeless.Result.Ok(data);
+    },
+  });
   var defaultRandomAlphabet =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   function __wx_uid__() {
@@ -90,26 +144,14 @@ var WXU = (() => {
    */
   function __wx_log(params) {
     console.log("[log]", params);
-    fetch("/__wx_channels_api/tip", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(params),
-    });
+    request.post("/report", { ...params, level: "info" });
   }
   /**
    * @param {ErrorMsg} params
    */
   function __wx_error(params) {
     var _alert = params.alert ?? 1;
-    fetch("/__wx_channels_api/error", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(params),
-    });
+    request.post("/report", { msg: params.msg, level: "error" });
     if (_alert) {
       __wx_top_tip(params.msg);
     }
@@ -441,38 +483,3 @@ var WXU = (() => {
     },
   };
 })();
-
-if (typeof window.Timeless !== "undefined") {
-  var timeless = window.Timeless;
-  Object.assign(timeless, timeless.weui.kit);
-  timeless.ui = timeless.weui.ui;
-  // Rendering
-  window.h = timeless.h;
-  window.View = timeless.View;
-  window.Button = timeless.Button;
-  window.Fragment = timeless.Fragment;
-  // Control flow
-  window.Show = timeless.Show;
-  window.For = timeless.For;
-  window.Switch = timeless.Switch;
-  window.Match = timeless.Match;
-  // Reactivity
-  window.ref = timeless.ref;
-  window.refobj = timeless.refobj;
-  window.refarr = timeless.refarr;
-  window.computed = timeless.computed;
-  window.combine = timeless.combine;
-  window.isElement = timeless.isElement;
-  // Styling
-  window.cn = timeless.cn;
-  window.classNames = timeless.classNames;
-  // Primitives
-  // window.PopoverPrimitive = timeless.PopoverPrimitive;
-  // window.DropdownMenuPrimitive = timeless.weui.DropdownMenuPrimitive;
-  // window.WaterfallPrimitive = timeless.WaterfallPrimitive;
-  // window.ScrollViewPrimitive = timeless.ScrollViewPrimitive;
-  // window.DialogPrimitive = timeless.DialogPrimitive;
-  // SVG helpers
-  window.SVG = timeless.SVG;
-  window.Circle = timeless.Circle;
-}

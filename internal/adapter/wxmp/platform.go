@@ -21,7 +21,7 @@ type handler struct{}
 func (h *handler) PlatformID() string { return PlatformID }
 
 func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
-	var data scraper.ArticleCgiData
+	var data scraper.ArticleCgiDataNew
 	if err := json.Unmarshal(contentJSON, &data); err != nil {
 		return nil, nil, nil, fmt.Errorf("解析文章数据失败: %w", err)
 	}
@@ -59,6 +59,8 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		"download_at": time.Now().Unix(),
 	})
 
+	extraJSON := buildExtraJSON(externalID, title, strings.TrimSpace(data.Author), articlePublishTimeVal(&data))
+
 	// Resource 1: Cover image
 	coverURL := strings.TrimSpace(data.CdnURL)
 	coverResource := model.DownloadResource{
@@ -66,6 +68,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		Kind:       "cover",
 		UniqueID:   externalID + "_cover",
 		MergeOrder: 0,
+		Extra:      extraJSON,
 	}
 	coverEndpoint := model.DownloadEndpoint{
 		Protocol: "https",
@@ -80,6 +83,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		Kind:       "html",
 		UniqueID:   externalID + "_html",
 		MergeOrder: 1,
+		Extra:      extraJSON,
 	}
 	articleEndpoint := model.DownloadEndpoint{
 		Protocol: "https",
@@ -113,7 +117,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 }
 
 // articlePublishTimeVal returns the publish timestamp as int64, or 0 if unavailable.
-func articlePublishTimeVal(data *scraper.ArticleCgiData) int64 {
+func articlePublishTimeVal(data *scraper.ArticleCgiDataNew) int64 {
 	if pt := articlePublishTime(data); pt != nil {
 		return *pt
 	}
@@ -123,6 +127,17 @@ func articlePublishTimeVal(data *scraper.ArticleCgiData) int64 {
 		}
 	}
 	return 0
+}
+
+// buildExtraJSON 构建 resource.Extra JSON 字符串，供 filenameTemplate 和 onFilename hook 的 meta 参数使用。
+func buildExtraJSON(id, title, author string, createdAt int64) string {
+	data, _ := json.Marshal(map[string]string{
+		"id":         id,
+		"title":      title,
+		"author":     author,
+		"created_at": strconv.FormatInt(createdAt, 10),
+	})
+	return string(data)
 }
 
 // buildConfigJSON returns a map containing only the non-empty config fields.

@@ -1,5 +1,4 @@
 (() => {
-  // --- HTTP API client (reference: frontend/inject/download/core.js) ---
   var APIHostname = WXEnv.apiOrigin;
 
   const http_client = new Timeless.HttpClientCore({
@@ -193,22 +192,36 @@
   }
 
   async function create_download_task(popover$, $btn) {
+    var sp = new URLSearchParams(location.search);
+    const meta = (() => {
+      if (!window.cgiDataNew?.bizuin) {
+        return {
+          bizuin: sp.get("__biz"),
+          mid: Number(sp.get("mid")),
+          idx: Number(sp.get("idx")),
+          sn: sp.get("sn"),
+        };
+      }
+      return {};
+    })();
     var body = {
       objects: [
         {
           platform: "wxmp",
-          content: window.cgiDataNew,
+          content: { ...window.cgiDataNew, ...meta },
           config: {},
         },
       ],
     };
-    if (window.cgiDataNew && window.cgiDataNew.create_time) {
-      body.objects[0].config.created_at = window.cgiDataNew.create_time;
-    }
     // console.log("before invoke createDownloadTaskReq.run", body);
     var r = await createDownloadTaskReq.run(body);
     if (r.error) {
       WXU.error({ msg: r.error.message });
+      return;
+    }
+    var taskResult = r.data && r.data.tasks && r.data.tasks[0];
+    if (taskResult && !taskResult.success) {
+      WXU.error({ msg: taskResult.error || "创建下载任务失败" });
       return;
     }
     popover$.show(popover_pos($btn));
@@ -228,7 +241,7 @@
         class:
           "sns_opr_btn sns_write_comment_btn __wx_download_btn bar-expand-hotarea js_wx_tap_highlight wx_tap_link",
         onClick(event) {
-          console.log('before props.onClick');
+          console.log("before props.onClick");
           props.onClick(event);
         },
       },
@@ -578,7 +591,6 @@
       msgListOverlay.style.display = state.visible ? "flex" : "none";
     });
   }
-  window.insert_download_button = insert_download_button;
   async function main() {
     const isArticleURL = !!(
       location.pathname.match(/\/s\/[0-9a-zA-Z-_]{1,}/) ||
@@ -593,21 +605,21 @@
       return;
     }
     report_article_loaded();
+    console.log("[wxmp.ws.js]before observe_node .interaction_bar");
+    WXU.observe_node(".interaction_bar", (node) => {
+      console.log(
+        "[wxmp.ws.js]observe_node callback",
+        node,
+        document.querySelectorAll(".interaction_bar"),
+      );
+      if (__download_btn_inserted) {
+        return;
+      }
+      __download_btn_inserted = true;
+      insert_download_button();
+    });
   }
   var __download_btn_inserted = false;
-  // console.log("[wxmp.ws.js]before observe_node .interaction_bar");
-  WXU.observe_node(".interaction_bar", (node) => {
-    console.log(
-      "[wxmp.ws.js]observe_node callback",
-      node,
-      document.querySelectorAll(".interaction_bar"),
-    );
-    if (__download_btn_inserted) {
-      return;
-    }
-    __download_btn_inserted = true;
-    insert_download_button();
-  });
   WXU.onWindowLoaded(() => {
     if (!WXU.config.officialAccountEnabled) {
       return;

@@ -58,6 +58,39 @@ func (c *APIClient) handleFrontendError(ctx *gin.Context) {
 	result.Ok(ctx, nil)
 }
 
+// handleFrontendReport 统一前端上报，level 为 "info" 或 "error"
+func (c *APIClient) handleFrontendReport(ctx *gin.Context) {
+	body, err := io.ReadAll(ctx.Request.Body)
+	if err != nil {
+		result.Err(ctx, 400, "read body failed")
+		return
+	}
+	var data scraper_wxchannels.FrontendReport
+	if err := json.Unmarshal(body, &data); err != nil {
+		result.Err(ctx, 400, err.Error())
+		return
+	}
+	if data.Level == "error" {
+		color.Red(fmt.Sprintf("[FRONTEND ERROR]%s\n", data.Msg))
+	} else {
+		prefixText := "[FRONTEND]"
+		prefix := data.Prefix
+		if prefix == nil {
+			prefix = &prefixText
+		}
+		if data.End == 1 {
+			fmt.Println()
+		} else if data.Replace == 1 {
+			fmt.Printf("\r\033[K%v%s", *prefix, data.Msg)
+		} else if data.IgnorePrefix == 1 {
+			fmt.Printf("%s\n", data.Msg)
+		} else {
+			fmt.Printf("%v%s\n", *prefix, data.Msg)
+		}
+	}
+	result.Ok(ctx, nil)
+}
+
 // handleFrontendArticle handles official account article metadata posted from injected pages.
 func (c *APIClient) handleFrontendArticle(ctx *gin.Context) {
 	body, err := io.ReadAll(ctx.Request.Body)

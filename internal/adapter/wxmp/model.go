@@ -28,7 +28,7 @@ func BuildAccountID(externalID string) string {
 }
 
 // ArticleExternalID builds a unique external identifier for an official account article.
-func ArticleExternalID(data *wxmp.ArticleCgiData) string {
+func ArticleExternalID(data *wxmp.ArticleCgiDataNew) string {
 	if data == nil || strings.TrimSpace(data.Bizuin) == "" || data.Mid <= 0 || data.Idx <= 0 {
 		return ""
 	}
@@ -36,12 +36,12 @@ func ArticleExternalID(data *wxmp.ArticleCgiData) string {
 }
 
 // articleCoverURL picks the best cover image URL from the article data.
-func articleCoverURL(data *wxmp.ArticleCgiData) string {
+func articleCoverURL(data *wxmp.ArticleCgiDataNew) string {
 	return strings.TrimSpace(data.CdnURL)
 }
 
 // articleAvatarURL picks the best avatar URL for the publisher account.
-func articleAvatarURL(data *wxmp.ArticleCgiData) string {
+func articleAvatarURL(data *wxmp.ArticleCgiDataNew) string {
 	return firstNonEmptyStr(
 		strings.TrimSpace(data.RoundHeadImg),
 		strings.TrimSpace(data.OriHeadImgURL),
@@ -50,7 +50,7 @@ func articleAvatarURL(data *wxmp.ArticleCgiData) string {
 }
 
 // articlePublishTime returns the publish timestamp from the article data.
-func articlePublishTime(data *wxmp.ArticleCgiData) *int64 {
+func articlePublishTime(data *wxmp.ArticleCgiDataNew) *int64 {
 	if data.OriCreateTime > 0 {
 		t := int64(data.OriCreateTime)
 		return &t
@@ -63,7 +63,7 @@ func articlePublishTime(data *wxmp.ArticleCgiData) *int64 {
 }
 
 // ToContent converts an ArticleCgiData into a model.Content for an official account article.
-func ToContent(data *wxmp.ArticleCgiData) (*model.Content, error) {
+func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, error) {
 	if data == nil {
 		return nil, errors.New("article data is nil")
 	}
@@ -112,11 +112,11 @@ func ToContent(data *wxmp.ArticleCgiData) (*model.Content, error) {
 }
 
 // ToAccount converts an ArticleCgiData publisher into a model.Account.
-func ToAccount(data *wxmp.ArticleCgiData) (*model.Account, error) {
+func ToAccount(data *wxmp.ArticleCgiDataNew) (*model.Account, error) {
 	if data == nil {
 		return nil, errors.New("article data is nil")
 	}
-	externalID := strings.TrimSpace(data.Bizuin)
+	externalID := data.UserName
 	if externalID == "" {
 		return nil, errors.New("missing bizuin in article data")
 	}
@@ -125,10 +125,10 @@ func ToAccount(data *wxmp.ArticleCgiData) (*model.Account, error) {
 	return &model.Account{
 		Id:         BuildAccountID(externalID),
 		PlatformId: PlatformID,
-		ExternalId: externalID,
-		Username:   strings.TrimSpace(data.UserName),
-		Alias:      strings.TrimSpace(data.Alias),
-		Nickname:   strings.TrimSpace(data.NickName),
+		ExternalId: data.UserName,
+		Username:   data.NickName,
+		Alias:      data.Alias,
+		Nickname:   data.NickName,
 		AvatarURL:  articleAvatarURL(data),
 		// Signature:  strings.TrimSpace(data.Signature),
 		Timestamps: model.Timestamps{
@@ -139,7 +139,7 @@ func ToAccount(data *wxmp.ArticleCgiData) (*model.Account, error) {
 }
 
 // ArticleToHistory converts an ArticleCgiData into a model.BrowseHistory.
-func ArticleToHistory(data *wxmp.ArticleCgiData) (*model.BrowseHistory, error) {
+func ArticleToHistory(data *wxmp.ArticleCgiDataNew) (*model.BrowseHistory, error) {
 	if data == nil {
 		return nil, errors.New("article data is nil")
 	}
@@ -175,7 +175,7 @@ func ArticleToHistory(data *wxmp.ArticleCgiData) (*model.BrowseHistory, error) {
 }
 
 // ArticleToContentArticle converts an ArticleCgiData into a model.ContentArticle with the HTML body.
-func ArticleToContentArticle(data *wxmp.ArticleCgiData) (*model.ContentArticle, error) {
+func ArticleToContentArticle(data *wxmp.ArticleCgiDataNew) (*model.ContentArticle, error) {
 	if data == nil {
 		return nil, errors.New("article data is nil")
 	}
@@ -192,7 +192,7 @@ func ArticleToContentArticle(data *wxmp.ArticleCgiData) (*model.ContentArticle, 
 }
 
 // ArticleToContentAccount creates a model.ContentAccount linking content to its publisher account.
-func ArticleToContentAccount(data *wxmp.ArticleCgiData) (*model.ContentAccount, error) {
+func ArticleToContentAccount(data *wxmp.ArticleCgiDataNew) (*model.ContentAccount, error) {
 	if data == nil {
 		return nil, errors.New("article data is nil")
 	}

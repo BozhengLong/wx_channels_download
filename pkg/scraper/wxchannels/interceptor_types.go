@@ -54,6 +54,16 @@ type FrontendErrorTip struct {
 	Msg   string `json:"msg"`
 }
 
+// FrontendReport 统一前端上报，level 为 "info" 或 "error"
+type FrontendReport struct {
+	Level        string  `json:"level"`
+	Msg          string  `json:"msg"`
+	End          int     `json:"end,omitempty"`
+	Replace      int     `json:"replace,omitempty"`
+	IgnorePrefix int     `json:"ignore_prefix,omitempty"`
+	Prefix       *string `json:"prefix,omitempty"`
+}
+
 type ChannelMediaSpec = InterceptorMediaSpec
 type ChannelPicture = InterceptorPicture
 type ChannelContact = InterceptorContact
