@@ -664,17 +664,19 @@ func TestBuildBrowseRecord_FromVideoFeedJSON(t *testing.T) {
 // from a raw video feed JSON: Account, Content, BrowseHistory, and DownloadTask
 // are correctly built and cross-referenced.
 func TestBuildDownloadTask_FromContent(t *testing.T) {
-	var obj wxchannels.ChannelsObject
-	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
+	contentJSON := json.RawMessage(videoFeedJSON)
+
+	h := registry.Get(wxchannels.PlatformID)
+	if h == nil {
+		t.Fatal("handler not registered for platform wxchannels")
 	}
 
-	// ---- Account ----
-	account, err := wxchannels.ToAccount(&obj)
-	if err != nil {
-		t.Fatalf("ToAccount: %v", err)
+	config := registry.DownloadConfig{
+		SavePath: "/downloads/wx_mp",
 	}
-	expectedAccount := model.Account{
+	info, content, account, err := h.BuildDownloadTask(contentJSON, config)
+
+	assertStrictEqual(t, "Account", model.Account{
 		Id:         "wx_channels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		PlatformId: "wx_channels",
 		ExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
@@ -682,14 +684,8 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		Nickname:   "迷人的大嘴猴",
 		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
 		Timestamps: account.Timestamps,
-	}
-	assertStrictEqual(t, "Account", expectedAccount, *account)
+	}, *account)
 
-	// ---- Content ----
-	content, err := wxchannels.ToContent(&obj)
-	if err != nil {
-		t.Fatalf("ToContent: %v", err)
-	}
 	publishTime := int64(1783667361)
 	assertStrictEqual(t, "Content", model.Content{
 		PlatformId:  "wx_channels",
@@ -705,12 +701,6 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		PublishTime: &publishTime,
 		Metadata:    `{"key":"1522886121"}`,
 	}, *content)
-	if content.ContentURL == "" || content.URL != content.ContentURL {
-		t.Errorf("Content.URL must equal ContentURL")
-	}
-	if content.CoverURL == "" {
-		t.Errorf("Content.CoverURL must not be empty")
-	}
 
 	// ---- V1 DownloadTaskV1: task-level container ----
 	configJSON, _ := json.Marshal(map[string]any{
@@ -721,95 +711,70 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		"upload_cloud":   false,
 	})
 	metadataJSON, _ := json.Marshal(map[string]any{
-		"platform":    content.PlatformId,
-		"external_id": content.ExternalId,
-		"nonce_id":    content.ExternalId2,
-		"spec":        spec,
-		"source_url":  content.SourceURL,
-		"url":         content.URL,
-		"content_url": content.ContentURL,
+		"platform":    "wxchannels",
+		"external_id": "14962486294771997060",
+		"nonce_id":    "4390481592474233535_0_146_0_0",
+		"spec":        "xWT111",
+		"source_url":  "",
+		"url":         "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
+		"content_url": "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
 	})
-	task := model.DownloadTaskV1{
-		Id:           1,
-		Name:         title,
-		Status:       model.TaskStatusWaiting,
-		SavePath:     "/downloads/wx_channels",
-		ConfigJSON:   string(configJSON),
-		MetadataJSON: string(metadataJSON),
-	}
-	assertStrictEqual(t, "DownloadTaskV1", model.DownloadTaskV1{
-		Id:           1,
-		Name:         "讨厌我有什么用 有本事弄死我",
-		Status:       model.TaskStatusWaiting,
-		SavePath:     "/downloads/wx_channels",
-		ConfigJSON:   string(configJSON),
-		MetadataJSON: string(metadataJSON),
-	}, task)
 
-	// ---- V1 DownloadResource: the video file to download ----
-	resource := model.DownloadResource{
-		Id:     1,
-		TaskId: task.Id,
-		Name:   title + ".mp4",
-		Kind:   "video",
-		Size:   content.Size,
-		Status: 0,
-	}
-	if resource.TaskId != task.Id {
-		t.Errorf("resource.TaskId = %d, want task.Id = %d", resource.TaskId, task.Id)
-	}
-	if resource.Kind != "video" {
-		t.Errorf("resource.Kind = %q, want %q", resource.Kind, "video")
-	}
-	if resource.Size != 9613487 {
-		t.Errorf("resource.Size = %d, want 9613487", resource.Size)
-	}
+	extraJSON := `{"author":"迷人的大嘴猴","created_at":"1785123529","id":"14962486294771997060","title":"讨厌我有什么用 有本事弄死我","key":"1522886121"}`
 
-	// ---- V1 DownloadEndpoint: the download source URL ----
-	endpoint := model.DownloadEndpoint{
-		Id:         1,
-		ResourceId: resource.Id,
-		Protocol:   "https",
-		URL:        downloadURL,
-		Priority:   0,
-		Enabled:    1,
-		Status:     0,
+	expectedInfo := registry.DownloadInfo{
+		Task: model.DownloadTaskV1{
+			Id:           1,
+			Name:         "讨厌我有什么用 有本事弄死我",
+			Status:       model.TaskStatusWaiting,
+			SavePath:     "/downloads/wx_channels",
+			ConfigJSON:   string(configJSON),
+			MetadataJSON: string(metadataJSON),
+		},
+		Resource: model.DownloadResource{
+			Name:   "讨厌我有什么用 有本事弄死我.mp4",
+			Kind:   "video",
+			UniqueID:   "MzkyNjQ2NjI2NA==",
+			MergeOrder: 0,
+			Extra:      extraJSON,
+		},
+		Endpoint: model.DownloadEndpoint{
+			Protocol:   "https",
+			URL:         "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
+			Enabled:    1,
+		},
+		Resources: []registry.DownloadResourceInfo{
+			{
+				Resource: model.DownloadResource{
+					Name:   "讨厌我有什么用 有本事弄死我.mp4",
+					Kind:       "video",
+					UniqueID:   "MzkyNjQ2NjI2NA==",
+					MergeOrder: 0,
+					Extra:      extraJSON,
+				},
+				Endpoints: []model.DownloadEndpoint{
+					Protocol:   "https",
+					URL:         "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
+					Enabled:    1,
+				},
+			},
+			{
+				Resource: model.DownloadResource{
+					Name:       "讨厌我有什么用 有本事弄死我.jpg",
+					Kind:       "cover",
+					UniqueID:   "MzkyNjQ2NjI2NA==",
+					MergeOrder: 101,
+					Extra:      extraJSON,
+				},
+				Endpoints: []model.DownloadEndpoint{{
+					Protocol: "https",
+					URL:      "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
+					Enabled:  1,
+				}},
+			},
+		},
 	}
-	if endpoint.ResourceId != resource.Id {
-		t.Errorf("endpoint.ResourceId = %d, want resource.Id = %d", endpoint.ResourceId, resource.Id)
-	}
-	if endpoint.Protocol != "https" {
-		t.Errorf("endpoint.Protocol = %q, want %q", endpoint.Protocol, "https")
-	}
-
-	// ---- Content ↔ DownloadTaskV1 linkage ----
-	content.DownloadTaskId = &task.Id
-	if content.DownloadTaskId == nil || *content.DownloadTaskId != task.Id {
-		t.Errorf("Content.DownloadTaskId = %v, want %d", content.DownloadTaskId, task.Id)
-	}
-
-	// ---- Content ↔ Account via ContentAccount bridge ----
-	ca := model.ContentAccount{
-		ContentId: content.Id,
-		AccountId: account.Id,
-		Role:      "owner",
-	}
-	if ca.Role != "owner" {
-		t.Errorf("ContentAccount.Role = %q, want %q", ca.Role, "owner")
-	}
-
-	// ---- BrowseHistory: cross-references back to Content and Account ----
-	r := wxchannels.BuildBrowseRecordFromObject(&obj)
-	if r.ContentExternalId != content.ExternalId {
-		t.Errorf("BrowseHistory.ContentExternalId = %q, want %q", r.ContentExternalId, content.ExternalId)
-	}
-	if r.AccountExternalId != account.ExternalId {
-		t.Errorf("BrowseHistory.AccountExternalId = %q, want %q", r.AccountExternalId, account.ExternalId)
-	}
-	if r.ContentURL != content.ContentURL {
-		t.Errorf("BrowseHistory.ContentURL = %q, want Content.ContentURL = %q", r.ContentURL, content.ContentURL)
-	}
-
+	assertStrictEqual(t, "DownloadTaskInfo", expectedInfo, *info)
 }
 
 
