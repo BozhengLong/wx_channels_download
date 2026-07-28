@@ -1,0 +1,219 @@
+package bilibili
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"wx_channel/internal/database/model"
+	"wx_channel/internal/download/registry"
+	scraper "wx_channel/pkg/scraper/bilibili"
+	"wx_channel/pkg/util"
+)
+
+const platformIDBilibili = "bilibili"
+
+// PlatformID is the platform identifier for bilibili.
+const PlatformID = platformIDBilibili
+
+func init() {
+	registry.Register(&handler{})
+}
+
+type handler struct{}
+
+func (h *handler) PlatformID() string { return PlatformID }
+
+type bilibiliContentJSON struct {
+	URL     string `json:"url"`
+	PageNum int    `json:"page_num"`
+}
+
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
+	var input bilibiliContentJSON
+	if err := json.Unmarshal(contentJSON, &input); err != nil {
+		return nil, nil, nil, fmt.Errorf("解析B站URL失败: %w", err)
+	}
+	if input.URL == "" {
+		return nil, nil, nil, fmt.Errorf("B站URL不能为空")
+	}
+
+	cookie := ""
+	if cfg := GetBilibiliConfig(); cfg != nil {
+		cookie = cfg.Cookie
+	}
+
+	// 调用 scraper 获取视频信息
+	client := scraper.NewClient(cookie)
+	videoInfos, err := client.GetVideoInfo(input.URL, input.PageNum)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("获取B站视频信息失败: %w", err)
+	}
+	if len(videoInfos) == 0 {
+		return nil, nil, nil, fmt.Errorf("未获取到B站视频")
+	}
+
+	return buildTaskFromVideoInfo(videoInfos[0], input.URL, config)
+}
+
+func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
+	now := util.NowMillis()
+
+	content := &model.Content{
+		Id:          BuildContentID(info.VideoID),
+		PlatformId:  platformIDBilibili,
+		ExternalId:  info.VideoID,
+		ContentType: "video",
+		Title:       info.Title,
+		ContentURL:  info.URL,
+		URL:         info.URL,
+		CoverURL:    info.CoverURL,
+		SourceURL:   sourceURL,
+		Timestamps: model.Timestamps{
+			CreatedAt: now,
+			UpdatedAt: now,
+		},
+	}
+
+	account := &model.Account{
+		Id:         BuildAccountID(info.VideoID),
+		PlatformId: platformIDBilibili,
+		ExternalId: info.VideoID,
+		Nickname:   "B站用户",
+		Timestamps: model.Timestamps{
+			CreatedAt: now,
+			UpdatedAt: now,
+		},
+	}
+
+	title := config.Filename
+	if title == "" {
+		title = info.Title
+	}
+
+	savePath := config.SavePath
+	if savePath == "" {
+		savePath = "/downloads/bilibili"
+	}
+
+	configJSON, _ := json.Marshal(buildConfigJSON(config))
+	metadataJSON, _ := json.Marshal(map[string]any{
+		"platform":    PlatformID,
+		"external_id": info.VideoID,
+		"title":       info.Title,
+		"download_at": time.Now().Unix(),
+	})
+
+	extraJSON := buildExtraJSON(info.VideoID, info.Title)
+
+	var resources []registry.DownloadResourceInfo
+
+	// 封面资源（可选）
+	if config.DownloadCover && info.CoverURL != "" {
+		coverResource := model.DownloadResource{
+			Name:     title + "_cover.jpg",
+			Kind:     "cover",
+			UniqueID: info.VideoID + "_cover",
+			Extra:    extraJSON,
+		}
+		resources = append(resources, registry.DownloadResourceInfo{
+			Resource: coverResource,
+			Endpoints: []model.DownloadEndpoint{{
+				Protocol: "https",
+				URL:      info.CoverURL,
+				Enabled:  1,
+			}},
+		})
+	}
+
+	// 视频资源
+	videoResource := model.DownloadResource{
+		Name:     title + ".mp4",
+		Kind:     "video",
+		UniqueID: info.VideoID,
+		Extra:    extraJSON,
+	}
+	videoEndpoint := model.DownloadEndpoint{
+		Protocol: "https",
+		URL:      info.URL,
+		Enabled:  1,
+	}
+	resources = append(resources, registry.DownloadResourceInfo{
+		Resource:  videoResource,
+		Endpoints: []model.DownloadEndpoint{videoEndpoint},
+	})
+
+	// DASH音频资源（番剧/课程等）
+	if info.AudioURL != "" {
+		audioResource := model.DownloadResource{
+			Name:       title + ".audio.m4a",
+			Kind:       "audio",
+			UniqueID:   info.VideoID + "_audio",
+			MergeOrder: 1,
+			Extra:      extraJSON,
+		}
+		resources = append(resources, registry.DownloadResourceInfo{
+			Resource: audioResource,
+			Endpoints: []model.DownloadEndpoint{{
+				Protocol: "https",
+				URL:      info.AudioURL,
+				Enabled:  1,
+			}},
+		})
+	}
+
+	return &registry.DownloadInfo{
+		Task: model.DownloadTaskV1{
+			Name:         title,
+			Status:       model.TaskStatusWaiting,
+			SavePath:     savePath,
+			ConfigJSON:   string(configJSON),
+			MetadataJSON: string(metadataJSON),
+		},
+		Resource:  videoResource,
+		Endpoint:  videoEndpoint,
+		Resources: resources,
+	}, content, account, nil
+}
+
+func BuildContentID(externalID string) string {
+	return platformIDBilibili + ":" + externalID
+}
+
+func BuildAccountID(externalID string) string {
+	return platformIDBilibili + ":" + externalID
+}
+
+func buildExtraJSON(id, title string) string {
+	data, _ := json.Marshal(map[string]string{
+		"id":    id,
+		"title": title,
+	})
+	return string(data)
+}
+
+func buildConfigJSON(config registry.DownloadConfig) map[string]any {
+	m := make(map[string]any)
+	if config.Filename != "" {
+		m["filename"] = config.Filename
+	}
+	if config.Suffix != "" {
+		m["suffix"] = config.Suffix
+	}
+	if config.DownloadCover {
+		m["download_cover"] = true
+	}
+	if config.Overwrite {
+		m["overwrite"] = true
+	}
+	if config.Duplicate {
+		m["duplicate"] = true
+	}
+	if config.ConvertMP3 {
+		m["convert_mp3"] = true
+	}
+	if config.UploadCloud {
+		m["upload_cloud"] = true
+	}
+	return m
+}

@@ -1,0 +1,203 @@
+package douyin
+
+import (
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"wx_channel/internal/database/model"
+	"wx_channel/internal/download/registry"
+	scraper "wx_channel/pkg/scraper/douyin"
+	"wx_channel/pkg/util"
+)
+
+const platformIDDouyin = "douyin"
+
+// PlatformID is the platform identifier for douyin.
+const PlatformID = platformIDDouyin
+
+func init() {
+	registry.Register(&handler{})
+}
+
+type handler struct{}
+
+func (h *handler) PlatformID() string { return PlatformID }
+
+type douyinContentJSON struct {
+	URL string `json:"url"`
+}
+
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
+	var input douyinContentJSON
+	if err := json.Unmarshal(contentJSON, &input); err != nil {
+		return nil, nil, nil, fmt.Errorf("解析抖音URL失败: %w", err)
+	}
+	if input.URL == "" {
+		return nil, nil, nil, fmt.Errorf("抖音URL不能为空")
+	}
+
+	// 获取配置中的cookie
+	cookie := ""
+	if cfg := GetDouyinConfig(); cfg != nil {
+		cookie = cfg.Cookie
+	}
+
+	// 调用 scraper 获取视频信息（优先 mobile，失败回退 web）
+	client := scraper.NewClient(cookie)
+	videoInfo, err := client.GetVideoInfo(input.URL)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("获取抖音视频信息失败: %w", err)
+	}
+
+	now := util.NowMillis()
+
+	// 构建 Content
+	content := &model.Content{
+		Id:          BuildContentID(videoInfo.VideoID),
+		PlatformId:  platformIDDouyin,
+		ExternalId:  videoInfo.VideoID,
+		ContentType: "video",
+		Title:       videoInfo.Title,
+		ContentURL:  videoInfo.URL,
+		URL:         videoInfo.URL,
+		CoverURL:    videoInfo.CoverURL,
+		SourceURL:   input.URL,
+		Timestamps: model.Timestamps{
+			CreatedAt: now,
+			UpdatedAt: now,
+		},
+	}
+
+	// 构建 Account（抖音通过 mobile 抓取时无作者信息，用 videoID 兜底）
+	accountExternalID := videoInfo.VideoID
+	account := &model.Account{
+		Id:         BuildAccountID(accountExternalID),
+		PlatformId: platformIDDouyin,
+		ExternalId: accountExternalID,
+		Nickname:   "抖音用户",
+		Timestamps: model.Timestamps{
+			CreatedAt: now,
+			UpdatedAt: now,
+		},
+	}
+
+	// 构建下载任务
+	title := config.Filename
+	if title == "" {
+		title = videoInfo.Title
+	}
+
+	savePath := config.SavePath
+	if savePath == "" {
+		savePath = "/downloads/douyin"
+	}
+
+	configJSON, _ := json.Marshal(buildConfigJSON(config))
+	metadataJSON, _ := json.Marshal(map[string]any{
+		"platform":     PlatformID,
+		"external_id":  videoInfo.VideoID,
+		"title":        videoInfo.Title,
+		"source":       videoInfo.Source,
+		"download_at":  time.Now().Unix(),
+	})
+
+	extraJSON := buildExtraJSON(videoInfo.VideoID, videoInfo.Title)
+
+	// 封面资源
+	var resources []registry.DownloadResourceInfo
+
+	if config.DownloadCover && videoInfo.CoverURL != "" {
+		coverResource := model.DownloadResource{
+			Name:     title + "_cover.jpg",
+			Kind:     "cover",
+			UniqueID: videoInfo.VideoID + "_cover",
+			Extra:    extraJSON,
+		}
+		coverEndpoint := model.DownloadEndpoint{
+			Protocol: "https",
+			URL:      videoInfo.CoverURL,
+			Enabled:  1,
+		}
+		resources = append(resources, registry.DownloadResourceInfo{
+			Resource:  coverResource,
+			Endpoints: []model.DownloadEndpoint{coverEndpoint},
+		})
+	}
+
+	// 视频资源
+	videoResource := model.DownloadResource{
+		Name:     title + ".mp4",
+		Kind:     "video",
+		UniqueID: videoInfo.VideoID,
+		Extra:    extraJSON,
+	}
+	videoEndpoint := model.DownloadEndpoint{
+		Protocol: "https",
+		URL:      videoInfo.URL,
+		Enabled:  1,
+	}
+	resources = append(resources, registry.DownloadResourceInfo{
+		Resource:  videoResource,
+		Endpoints: []model.DownloadEndpoint{videoEndpoint},
+	})
+
+	return &registry.DownloadInfo{
+		Task: model.DownloadTaskV1{
+			Name:         title,
+			Status:       model.TaskStatusWaiting,
+			SavePath:     savePath,
+			ConfigJSON:   string(configJSON),
+			MetadataJSON: string(metadataJSON),
+		},
+		Resource:  videoResource,
+		Endpoint:  videoEndpoint,
+		Resources: resources,
+	}, content, account, nil
+}
+
+// BuildContentID builds a content identifier from an external ID.
+func BuildContentID(externalID string) string {
+	return platformIDDouyin + ":" + externalID
+}
+
+// BuildAccountID builds an account identifier from an external ID.
+func BuildAccountID(externalID string) string {
+	return platformIDDouyin + ":" + externalID
+}
+
+// buildExtraJSON 构建 resource.Extra JSON 字符串。
+func buildExtraJSON(id, title string) string {
+	data, _ := json.Marshal(map[string]string{
+		"id":    id,
+		"title": title,
+	})
+	return string(data)
+}
+
+// buildConfigJSON returns a map containing only the non-empty config fields.
+func buildConfigJSON(config registry.DownloadConfig) map[string]any {
+	m := make(map[string]any)
+	if config.Filename != "" {
+		m["filename"] = config.Filename
+	}
+	if config.Suffix != "" {
+		m["suffix"] = config.Suffix
+	}
+	if config.DownloadCover {
+		m["download_cover"] = true
+	}
+	if config.Overwrite {
+		m["overwrite"] = true
+	}
+	if config.Duplicate {
+		m["duplicate"] = true
+	}
+	if config.ConvertMP3 {
+		m["convert_mp3"] = true
+	}
+	if config.UploadCloud {
+		m["upload_cloud"] = true
+	}
+	return m
+}
