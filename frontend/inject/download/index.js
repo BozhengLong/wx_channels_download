@@ -195,7 +195,7 @@ function DownloaderPageView(props) {
       root.id = "app";
       document.body.appendChild(root);
     }
-    document.body.classList.add("wx-dl-page-body");
+    // document.body.classList.add("wx-dl-page-body");
     const vm$ = DownloaderPanelViewModel({
       enableDropdownMenu: false,
       fixedListHeight: false,

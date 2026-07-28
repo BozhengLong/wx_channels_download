@@ -308,7 +308,17 @@ func (c *APIClient) certificateStatusData() gin.H {
 	data := gin.H{
 		"name":      cert.Name,
 		"installed": installed,
+		"trusted":   false,
 		"pem":       string(cert.Cert),
+	}
+	if installed {
+		trusted, trustErr := certificate.CheckCertificateTrusted(cert.Name)
+		if trustErr == nil {
+			data["trusted"] = trusted
+		}
+		if trustErr != nil && installErr == nil {
+			installErr = trustErr
+		}
 	}
 	if installErr != nil {
 		data["install_status_error"] = installErr.Error()

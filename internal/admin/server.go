@@ -148,8 +148,15 @@ func (s *AdminServer) routes() http.Handler {
 	mux.HandleFunc("/api/v1/apps/tasks/", s.handleAppTask)
 	mux.HandleFunc("/api/v1/sandboxes", s.handleSandboxes)
 	mux.HandleFunc("/api/v1/sandboxes/", s.handleSandbox)
+	mux.HandleFunc("/favicon.ico", s.handleFavicon)
 	mux.Handle("/", s.frontendHandler())
 	return mux
+}
+
+func (s *AdminServer) handleFavicon(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "public, max-age=86400")
+	http.ServeFile(w, r, "build/winres/icon.png")
 }
 
 func (s *AdminServer) Start() error {
@@ -185,19 +192,21 @@ func (s *AdminServer) frontendHandler() http.Handler {
 	if s.cfg.Mode == "debug" {
 		if _, err := os.Stat(filepath.Join(root, "index.html")); err == nil {
 			return frontendserver.New(frontendserver.Options{
-				Mode:               frontendserver.ModeDev,
-				Root:               root,
-				EntryPage:          "index.html",
-				NoFallbackPrefixes: []string{"/api"},
+				Mode:                frontendserver.ModeDev,
+				Root:                root,
+				EntryPage:           "index.html",
+				StaticAssetPrefixes: []string{"/lib", "/src", "/public", "/inject"},
+				NoFallbackPrefixes:  []string{"/api"},
 			})
 		}
 	}
 	return frontendserver.New(frontendserver.Options{
-		Mode:               frontendserver.ModeProd,
-		Root:               ".",
-		Embedded:           frontend.FS,
-		EntryPage:          "index.html",
-		NoFallbackPrefixes: []string{"/api"},
+		Mode:                frontendserver.ModeProd,
+		Root:                ".",
+		Embedded:            frontend.FS,
+		EntryPage:           "index.html",
+		StaticAssetPrefixes: []string{"/lib", "/src", "/public"},
+		NoFallbackPrefixes:  []string{"/api"},
 	})
 }
 

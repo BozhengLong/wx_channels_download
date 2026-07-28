@@ -24,6 +24,7 @@ type ChannelInjectedFiles struct {
 	LibFS                   fs.FS
 	SrcFS                   fs.FS
 	InjectScriptFS          fs.FS
+	PublicFS                fs.FS
 	JSFileSaver             []byte
 	JSZip                   []byte
 	JSRecorder              []byte
@@ -130,6 +131,13 @@ func ChannelLibAssetURL(baseURL string, version string, rel string) string {
 	return strings.TrimRight(baseURL, "/") + "/lib/" + rel + "?v=" + url.QueryEscape(version)
 }
 
+func ChannelPublicAssetURL(baseURL string, version string, rel string) string {
+	if version == "" {
+		version = "static"
+	}
+	return strings.TrimRight(baseURL, "/") + "/public/" + rel + "?v=" + url.QueryEscape(version)
+}
+
 func ChannelSrcAssetURL(baseURL string, rel string) string {
 	return strings.TrimRight(baseURL, "/") + "/src/" + rel
 }
@@ -176,17 +184,17 @@ func AppendSharedLibAssets(b *strings.Builder, baseURL string, version string, s
 		b,
 		scriptAttr,
 		ChannelLibAssetURL(baseURL, version, "mitt.umd.js"),
-		ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.umd.min.js"),
-		ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.utils.umd.min.js"),
+		ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.umd.min.js"),
+		ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.utils.umd.min.js"),
 	)
-	AppendStylesheetHrefs(b, styleAttr, ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.css"))
-	AppendScriptSrcs(b, scriptAttr, ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.umd.min.js"))
+	AppendStylesheetHrefs(b, styleAttr, ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.css"))
+	AppendScriptSrcs(b, scriptAttr, ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.umd.min.js"))
 	// AppendInlineScript(b, scriptAttr, timelessBridgeScript)
 	AppendScriptSrcs(
 		b,
 		scriptAttr,
-		ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.dom.umd.min.js"),
-		ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.web.umd.min.js"),
+		ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.dom.umd.min.js"),
+		ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.web.umd.min.js"),
 	)
 }
 
@@ -195,22 +203,22 @@ func AppendSharedLibAssetsWithInlineShadcnCSS(b *strings.Builder, baseURL string
 		b,
 		scriptAttr,
 		ChannelLibAssetURL(baseURL, version, "mitt.umd.js"),
-		ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.umd.min.js"),
-		ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.utils.umd.min.js"),
+		ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.umd.min.js"),
+		ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.utils.umd.min.js"),
 	)
 	if len(shadcnCSS) > 0 {
 		shadcnCSS = ChannelStaticAssetResponseData("timeless.weui.css", shadcnCSS)
 		AppendInlineStyle(b, styleAttr, string(shadcnCSS))
 	} else {
-		AppendStylesheetHrefs(b, styleAttr, ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.css"))
+		AppendStylesheetHrefs(b, styleAttr, ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.css"))
 	}
-	AppendScriptSrcs(b, scriptAttr, ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.umd.min.js"))
+	AppendScriptSrcs(b, scriptAttr, ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.weui.umd.min.js"))
 	// AppendInlineScript(b, scriptAttr, timelessBridgeScript)
 	AppendScriptSrcs(
 		b,
 		scriptAttr,
-		ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.dom.umd.min.js"),
-		ChannelLibAssetURL(baseURL, version, "timeless/0.28.0/timeless.web.umd.min.js"),
+		ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.dom.umd.min.js"),
+		ChannelPublicAssetURL(baseURL, version, "timeless/0.28.0/timeless.web.umd.min.js"),
 	)
 }
 
@@ -227,6 +235,19 @@ func mockChannelStaticAsset(ctx proxy.Context, pathname string, files *ChannelIn
 		ctx.Mock(200, map[string]string{
 			"Content-Type":  channelStaticAssetContentType(rel),
 			"Cache-Control": channelLibAssetCacheControl,
+			"Access-Control-Allow-Origin": "*",
+		}, string(data))
+		return true
+	}
+	if rel, ok := channelStaticAssetRel(pathname, "public"); ok {
+		data, err := files.ReadPublic(rel)
+		if err != nil {
+			return false
+		}
+		data = ChannelStaticAssetResponseData(rel, data)
+		ctx.Mock(200, map[string]string{
+			"Content-Type":                channelStaticAssetContentType(rel),
+			"Cache-Control":               channelLibAssetCacheControl,
 			"Access-Control-Allow-Origin": "*",
 		}, string(data))
 		return true
@@ -475,6 +496,7 @@ func NewChannelInjectedFiles(injectDir string) *ChannelInjectedFiles {
 			LibFS:          embeddedLibFS(),
 			SrcFS:          embeddedSrcFS(),
 			InjectScriptFS: embeddedInjectFS(),
+			PublicFS:       embeddedPublicFS(),
 		}
 	} else {
 		if injectDir == "" {
@@ -489,6 +511,7 @@ func NewChannelInjectedFiles(injectDir string) *ChannelInjectedFiles {
 			LibFS:          os.DirFS(filepath.Join(injectDir, "lib")),
 			SrcFS:          os.DirFS(filepath.Join(injectDir, "src")),
 			InjectScriptFS: os.DirFS(filepath.Join(injectDir, "inject")),
+			PublicFS:       os.DirFS(filepath.Join(injectDir, "public")),
 		}
 	}
 	files.JSFileSaver = files.readLib("FileSaver.min.js")
@@ -498,12 +521,12 @@ func NewChannelInjectedFiles(injectDir string) *ChannelInjectedFiles {
 	files.JSMitt = files.readLib("mitt.umd.js")
 	files.JSAxios = files.readLib("axios.min.js")
 	files.JSGetFeedInfo = files.readLib("getFeedInfo.js")
-	files.JSTimeless = files.readLib("timeless/0.28.0/timeless.umd.min.js")
-	files.JSTimelessUtils = files.readLib("timeless/0.28.0/timeless.utils.umd.min.js")
-	files.CSSTimelessShadcn = files.readLib("timeless/0.28.0/timeless.weui.css")
-	files.JSTimelessShadcn = files.readLib("timeless/0.28.0/timeless.weui.umd.min.js")
-	files.JSTimelessDOM = files.readLib("timeless/0.28.0/timeless.dom.umd.min.js")
-	files.JSTimelessWeb = files.readLib("timeless/0.28.0/timeless.web.umd.min.js")
+	files.JSTimeless = files.readPublic("timeless/0.28.0/timeless.umd.min.js")
+	files.JSTimelessUtils = files.readPublic("timeless/0.28.0/timeless.utils.umd.min.js")
+	files.CSSTimelessShadcn = files.readPublic("timeless/0.28.0/timeless.weui.css")
+	files.JSTimelessShadcn = files.readPublic("timeless/0.28.0/timeless.weui.umd.min.js")
+	files.JSTimelessDOM = files.readPublic("timeless/0.28.0/timeless.dom.umd.min.js")
+	files.JSTimelessWeb = files.readPublic("timeless/0.28.0/timeless.web.umd.min.js")
 	files.CSSComponents = files.readInject("components.css")
 	files.JSDebug = files.readInject("pagespy.js")
 	files.JSError = files.readInject("error.js")
@@ -543,6 +566,10 @@ func (files *ChannelInjectedFiles) ReadRoot(rel string) ([]byte, error) {
 	return readChannelAsset(files.RootFS, rel)
 }
 
+func (files *ChannelInjectedFiles) ReadPublic(rel string) ([]byte, error) {
+	return readChannelAsset(files.PublicFS, rel)
+}
+
 func (files *ChannelInjectedFiles) readLib(rel string) []byte {
 	data, _ := files.ReadLib(rel)
 	return data
@@ -555,6 +582,11 @@ func (files *ChannelInjectedFiles) readSrc(rel string) []byte {
 
 func (files *ChannelInjectedFiles) readInject(rel string) []byte {
 	data, _ := files.ReadInject(rel)
+	return data
+}
+
+func (files *ChannelInjectedFiles) readPublic(rel string) []byte {
+	data, _ := files.ReadPublic(rel)
 	return data
 }
 

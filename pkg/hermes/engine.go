@@ -612,7 +612,7 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 	if existingExt == "" {
 		existingExt = extensionForContentType(prepared.ContentType)
 		if existingExt != "" {
-			d.logInfo("task %d resource %d 从 Content-Type 推断扩展名: %s", task.ID, task.ResourceID, existingExt)
+			d.logInfo("task %d resource %d 从 Content-Type 推断扩展名: %s (Content-Type: %s)", task.ID, task.ResourceID, existingExt, prepared.ContentType)
 		}
 	}
 	if existingExt == "" {

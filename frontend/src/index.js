@@ -4,39 +4,57 @@ import NotFoundPageView from "./pages/notfound/index.js";
 function ErrorFallbackView(error, viewName) {
   return View(
     {
-      dataset: { t: "application-error-fallback-row-span-node-error-heading-render-error-view-name-value-error-message" },
+      dataset: {
+        t: "application-error-fallback-row-span-node-error-heading-render-error-view-name-value-error-message",
+      },
       class:
         "flex flex-col items-center justify-center gap-4 p-8 min-h-[200px]",
     },
     [
       View(
         {
-          dataset: { t: "application-error-fallback-error-card-span-node-error-heading-render-error-view-name-value-error-message" },
+          dataset: {
+            t: "application-error-fallback-error-card-span-node-error-heading-render-error-view-name-value-error-message",
+          },
           class:
             "w-full max-w-lg rounded-lg border border-red-200 bg-red-50 dark:border-red-900 dark:bg-red-950/30 p-6",
         },
         [
-          View({ dataset: { t: "application-error-fallback-row-span-node-error-heading-render-error-view-name-value" }, class: "flex items-center gap-2 mb-3" }, [
-            View(
-              {
-                dataset: { t: "application-error-fallback-span-node-error-heading" },
-                as: "span",
-                class: "text-red-500 dark:text-red-400 text-lg",
-              },
-              ["\u26A0"],
-            ),
-            View(
-              {
-                dataset: { t: "application-error-fallback-span-node-error-render-error-view-name-value-heading" },
-                as: "span",
-                class: "text-sm font-semibold text-red-700 dark:text-red-300",
-              },
-              [`"${viewName}" render error`],
-            ),
-          ]),
           View(
             {
-              dataset: { t: "application-error-fallback-preformatted-output-error-monospace-scroll-area-error-message-text" },
+              dataset: {
+                t: "application-error-fallback-row-span-node-error-heading-render-error-view-name-value",
+              },
+              class: "flex items-center gap-2 mb-3",
+            },
+            [
+              View(
+                {
+                  dataset: {
+                    t: "application-error-fallback-span-node-error-heading",
+                  },
+                  as: "span",
+                  class: "text-red-500 dark:text-red-400 text-lg",
+                },
+                ["\u26A0"],
+              ),
+              View(
+                {
+                  dataset: {
+                    t: "application-error-fallback-span-node-error-render-error-view-name-value-heading",
+                  },
+                  as: "span",
+                  class: "text-sm font-semibold text-red-700 dark:text-red-300",
+                },
+                [`"${viewName}" render error`],
+              ),
+            ],
+          ),
+          View(
+            {
+              dataset: {
+                t: "application-error-fallback-preformatted-output-error-monospace-scroll-area-error-message-text",
+              },
               as: "pre",
               class:
                 "text-xs text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-950/50 rounded p-3 overflow-auto max-h-[200px] whitespace-pre-wrap break-words font-mono",
@@ -48,14 +66,18 @@ function ErrorFallbackView(error, viewName) {
             ok() {
               return View(
                 {
-                  dataset: { t: "application-error-fallback-details-node-Stack-trace-error-stack" },
+                  dataset: {
+                    t: "application-error-fallback-details-node-Stack-trace-error-stack",
+                  },
                   as: "details",
                   class: "mt-3",
                 },
                 [
                   View(
                     {
-                      dataset: { t: "application-error-fallback-details-summary-error-Stack-trace-text" },
+                      dataset: {
+                        t: "application-error-fallback-details-summary-error-Stack-trace-text",
+                      },
                       as: "summary",
                       class:
                         "text-xs text-red-500 dark:text-red-400 cursor-pointer select-none",
@@ -64,7 +86,9 @@ function ErrorFallbackView(error, viewName) {
                   ),
                   View(
                     {
-                      dataset: { t: "application-error-fallback-preformatted-output-error-monospace-scroll-area-error-stack-text" },
+                      dataset: {
+                        t: "application-error-fallback-preformatted-output-error-monospace-scroll-area-error-stack-text",
+                      },
                       as: "pre",
                       class:
                         "mt-2 text-xs text-red-500/80 dark:text-red-400/60 bg-red-100 dark:bg-red-950/50 rounded p-3 overflow-auto whitespace-pre-wrap break-words font-mono",
@@ -83,7 +107,7 @@ function ErrorFallbackView(error, viewName) {
 
 function ApplicationRootView() {
   const root_view$ = history$.$view;
-  const toaster$ = Timeless.ui.ToasterModel({ position: "top-center" });
+  // const toaster$ = Timeless.ui.ToasterModel({ position: "top-center" });
   const icon_name_ = ref("info");
 
   app.onTip((msg) => {
@@ -99,17 +123,20 @@ function ApplicationRootView() {
         },
       },
       [
-        View({ dataset: { t: "application-root-tip-toast-status-icon-slot" } }, [
-          Show({
-            when: computed(icon_name_, (t) => t === "check"),
-            ok() {
-              return Icon({ name: "check", size: 16 });
-            },
-            else() {
-              return Icon({ name: "loader", size: 16 });
-            },
-          }),
-        ]),
+        View(
+          { dataset: { t: "application-root-tip-toast-status-icon-slot" } },
+          [
+            Show({
+              when: computed(icon_name_, (t) => t === "check"),
+              ok() {
+                return Icon({ name: "check", size: 16 });
+              },
+              else() {
+                return Icon({ name: "loader", size: 16 });
+              },
+            }),
+          ],
+        ),
         View({ dataset: { t: "application-shell-text-list" } }, [
           For({
             each: text,
@@ -120,8 +147,8 @@ function ApplicationRootView() {
         ]),
       ],
     );
-    const method = type && toaster$[type] ? type : "message";
-    toaster$[method](content);
+    // const method = type && toaster$[type] ? type : "message";
+    // toaster$[method](content);
   });
   app.onError((err) => {
     console.error(err);
@@ -227,7 +254,7 @@ function ApplicationRootView() {
         },
       },
       () => [
-        StandardSubViews({
+        Timeless.weui.StandardSubViews({
           view: root_view$,
           views,
           history: history$,
@@ -239,7 +266,7 @@ function ApplicationRootView() {
         }),
       ],
     ),
-    Portal({}, [Toaster({ store: toaster$, position: "top-center" })]),
+    // Portal({}, [Toaster({ store: toaster$, position: "top-center" })]),
   ]);
 }
 

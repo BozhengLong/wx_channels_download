@@ -85,6 +85,7 @@ func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, error) {
 		URL:         strings.TrimSpace(data.Link),
 		SourceURL:   strings.TrimSpace(data.SourceURL),
 		CoverURL:    articleCoverURL(data),
+		ContentHTML: data.ContentNoencode,
 		PublishTime: articlePublishTime(data),
 		Timestamps: model.Timestamps{
 			CreatedAt: now,

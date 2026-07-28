@@ -74,6 +74,58 @@ func installCertificate(cert_data []byte) error {
 	return nil
 }
 
+func checkCertificateTrusted(cert_name string) (bool, error) {
+	// Get SHA1 fingerprint using security find-certificate -c <name> -Z
+	fpCmd := exec.Command("security", "find-certificate", "-c", cert_name, "-Z")
+	fpOutput, err := fpCmd.CombinedOutput()
+	if err != nil {
+		return false, nil
+	}
+	// Parse SHA1 hash from output: lines with "SHA-1 hash:" prefix
+	fingerprint := findSHA1Hash(string(fpOutput), cert_name)
+	if fingerprint == "" {
+		return false, nil
+	}
+
+	// Check trust settings for admin and user domains
+	for _, args := range [][]string{{"dump-trust-settings"}, {"dump-trust-settings", "-d"}} {
+		cmd := exec.Command("security", args...)
+		output, err := cmd.CombinedOutput()
+		text := strings.ToUpper(string(output))
+		if err != nil {
+			if strings.Contains(text, "NO TRUST SETTINGS") || strings.Contains(text, "NO KEYCHAIN IS AVAILABLE") {
+				continue
+			}
+			continue
+		}
+		normalized := strings.NewReplacer(":", "", " ", "", "\n", "", "\t", "").Replace(text)
+		fpUpper := strings.ToUpper(strings.NewReplacer(":", "", " ", "").Replace(fingerprint))
+		if strings.Contains(normalized, fpUpper) &&
+			(strings.Contains(text, "TRUST ROOT") || strings.Contains(text, "TRUSTROOT")) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func findSHA1Hash(output string, certName string) string {
+	lines := strings.Split(output, "\n")
+	for i, line := range lines {
+		if strings.Contains(line, "SHA-1 hash:") {
+			// The hash is on the next line or after the colon
+			hash := strings.TrimSpace(strings.TrimPrefix(line, "SHA-1 hash:"))
+			if hash != "" {
+				return hash
+			}
+			// Try next line
+			if i+1 < len(lines) {
+				return strings.TrimSpace(lines[i+1])
+			}
+		}
+	}
+	return ""
+}
+
 func uninstallCertificate(certificate_name string) error {
 	certificates, err := fetchCertificates()
 	if err != nil {

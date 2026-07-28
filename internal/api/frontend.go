@@ -21,20 +21,20 @@ func (c *APIClient) handleIndex(ctx *gin.Context) {
 }
 
 func (c *APIClient) handleDownloadPage(ctx *gin.Context) {
-	c.renderInjectedRootHTML(ctx, "index.html")
+	c.renderFrontendFile(ctx, "inject/index.html")
 }
 
 func (c *APIClient) handleChannelsPage(ctx *gin.Context) {
 	log.Println("[ROUTE] handleChannelsPage called, rendering channels.html")
-	c.renderInjectedRootHTML(ctx, "channels.html")
+	c.renderFrontendFile(ctx, "inject/channels.html")
 }
 
 // TODO: requires velo/fileserver
 // func (c *APIClient) handleMigrationPage(ctx *gin.Context) {
-// 	c.renderInjectedRootHTML(ctx, "migration.html")
+// 	c.renderFrontendFile(ctx, "migration.html")
 // }
 
-func (c *APIClient) renderInjectedRootHTML(ctx *gin.Context, name string) {
+func (c *APIClient) renderFrontendFile(ctx *gin.Context, name string) {
 	data, err := frontend.Assets.ReadRoot(name)
 	if err != nil {
 		ctx.String(http.StatusInternalServerError, err.Error())
@@ -61,7 +61,8 @@ func (c *APIClient) buildHTTPHandler() http.Handler {
 }
 
 func shouldServeByAPI(path string) bool {
-	if path == "/favicon.ico" ||
+	if path == "/" ||
+		path == "/favicon.ico" ||
 		path == "/filehelper" ||
 		path == "/play" ||
 		path == "/file" ||

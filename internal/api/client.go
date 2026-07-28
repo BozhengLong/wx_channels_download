@@ -301,6 +301,7 @@ func (c *APIClient) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (c *APIClient) setupStaticAssetRoutes() {
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		c.engine.Handle(method, "/__assets/lib/*filepath", c.handleChannelLibAsset)
+		c.engine.Handle(method, "/__assets/public/*filepath", c.handleChannelPublicAsset)
 		c.engine.Handle(method, "/__assets/src/*filepath", c.handleChannelSrcAsset)
 		c.engine.Handle(method, "/__assets/inject/*filepath", c.handleFrontendInjectAsset)
 		c.engine.Handle(method, "/__assets/platform/*filepath", c.handlePlatformStaticAsset)
@@ -310,6 +311,23 @@ func (c *APIClient) setupStaticAssetRoutes() {
 func (c *APIClient) handleChannelLibAsset(ctx *gin.Context) {
 	rel := ctx.Param("filepath")
 	data, err := frontend.Assets.ReadLib(rel)
+	if err != nil {
+		ctx.Status(http.StatusNotFound)
+		return
+	}
+	data = frontend.ChannelStaticAssetResponseData(rel, data)
+	ctx.Header("Content-Type", frontend.ChannelStaticAssetContentType(rel))
+	ctx.Header("Cache-Control", frontend.ChannelLibAssetCacheControl)
+	if ctx.Request.Method == http.MethodHead {
+		ctx.Status(http.StatusOK)
+		return
+	}
+	ctx.Data(http.StatusOK, frontend.ChannelStaticAssetContentType(rel), data)
+}
+
+func (c *APIClient) handleChannelPublicAsset(ctx *gin.Context) {
+	rel := ctx.Param("filepath")
+	data, err := frontend.Assets.ReadPublic(rel)
 	if err != nil {
 		ctx.Status(http.StatusNotFound)
 		return

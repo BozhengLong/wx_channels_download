@@ -108,6 +108,7 @@ func Start(cfg *config.Config) {
 	api_srv.SubscribeEvents(bus)
 	api_srv.APIClient.SubscribeEvents(bus)
 	webchannels.RegisterLifecycleHooks(bus, b.DB, &logger)
+	webmp.RegisterLifecycleHooks(bus, b.DB, &logger)
 	admin_srv := admin.NewAdminServer(cfg, b, bus)
 
 	cleanup := func() {

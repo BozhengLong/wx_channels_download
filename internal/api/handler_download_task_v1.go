@@ -445,8 +445,19 @@ func (c *APIClient) deleteTaskWithFiles(taskID int) error {
 }
 
 // createDownloadTaskV1Single 创建单个平台下载任务，返回结果数据或错误。
-func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (gin.H, error) {
+func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (resp gin.H, retErr error) {
 	c.logger.Debug().Str("platform", body.Platform).Msg("开始处理单个下载任务创建请求")
+
+	var task model.DownloadTaskV1
+	defer func() {
+		if retErr != nil && task.Id > 0 {
+			c.db.Model(&task).Updates(map[string]any{
+				"status":        model.TaskStatusFailed,
+				"error_message": retErr.Error(),
+			})
+			c.logger.Warn().Int("task_id", task.Id).Err(retErr).Msg("任务创建后续步骤失败，已将任务标记为失败")
+		}
+	}()
 
 	// 数据库未初始化
 	if c.db == nil {
@@ -544,6 +555,7 @@ func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (g
 		c.logger.Error().Str("platform", body.Platform).Err(err).Msg("下载任务写入数据库失败")
 		return nil, fmt.Errorf("创建下载任务失败: %w", err)
 	}
+	task = info.Task
 	c.logger.Info().Int("task_id", info.Task.Id).Str("task_name", info.Task.Name).Str("platform", body.Platform).Str("save_path", info.Task.SavePath).Msg("下载任务已写入数据库")
 
 	// 将 Content 关联到下载任务，供后处理管道使用

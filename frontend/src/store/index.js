@@ -6,9 +6,9 @@ import HomeLayoutView from "@/pages/home/layout.js";
 import HomeIndexPageView from "@/pages/home/dashboard.js";
 import DownloadsPageView from "@/pages/home/downloads.js";
 
-ScrollViewPrimitive.setScrollViewProvider(Timeless.web);
-InputPrimitive.setInputProvider(Timeless.web);
-TextareaPrimitive.setTextareaProvider(Timeless.web);
+Timeless.weui.ScrollViewPrimitive.setScrollViewProvider(Timeless.web);
+Timeless.weui.InputPrimitive.setInputProvider(Timeless.web);
+Timeless.weui.TextareaPrimitive.setTextareaProvider(Timeless.web);
 Timeless.NavigatorCore.prefix = "/";
 
 export const routes_configure = /** @type {const} */ ({

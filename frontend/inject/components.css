@@ -332,8 +332,6 @@ body[data-weui-theme=dark] .wx-dl-dark-scroll:active::-webkit-scrollbar-thumb { 
 .wx-dl-status-count-filter:hover, .wx-dl-status-count-active { background: var(--weui-BG-COLOR-ACTIVE); color: var(--weui-FG-0); }
 .wx-dl-status-count-value { color: var(--weui-FG-0); font-weight: 600; }
 .wx-dl-status-count-error .wx-dl-status-count-value { color: #FA5151; }
-.wx-dl-page-body { --weui-BG-0: #202124; --weui-BG-2: #292a2d; --weui-BG-COLOR-ACTIVE: #34363a; --weui-DIALOG-LINE-COLOR: rgba(255, 255, 255, 0.12); --weui-FG-0: #e8eaed; --weui-FG-1: #bdc1c6; --weui-FG-3: rgba(255,255,255,0.2); --weui-FG-6: rgba(255,255,255,0.08); --popup-bg-color: #202124; --popup-content-bg-color: #292a2d; --wx-dl-page-card-width: 928px; --wx-dl-page-blue: #8ab4f8; height: 100vh; min-height: 100vh; margin: 0; overflow: hidden; background: var(--weui-BG-0); color: var(--weui-FG-0); font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-.wx-dl-page-body #app { height: 100%; min-height: 0; }
 .wx-dl-page-root { height: 100%; min-height: 0; box-sizing: border-box; display: flex; flex-direction: column; padding-top: 76px; }
 .wx-dl-page-topbar { position: fixed; top: 0; right: 0; left: 0; z-index: 9999; height: 76px; min-height: 76px; box-sizing: border-box; display: grid; grid-template-columns: minmax(260px, 1fr) minmax(320px, 1fr); align-items: center; gap: 24px; padding: 8px 24px; background: var(--weui-BG-0); box-shadow: 0 1px 0 rgba(255,255,255,0.06); }
 .wx-dl-page-brand { min-width: 0; display: flex; align-items: center; gap: 18px; }

@@ -60,6 +60,11 @@ func CheckHasCertificate(cert_name string) (bool, error) {
 	return false, nil
 }
 
+// 根据名称检查指定证书是否被系统信任
+func CheckCertificateTrusted(cert_name string) (bool, error) {
+	return checkCertificateTrusted(cert_name)
+}
+
 // 安装指定证书
 func InstallCertificate(cert_data []byte) error {
 	return installCertificate(cert_data)

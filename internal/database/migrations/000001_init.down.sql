@@ -8,7 +8,6 @@ DROP TABLE IF EXISTS `platform_workflow_run`;
 DROP TABLE IF EXISTS `browse_history`;
 DROP TABLE IF EXISTS `content_influencer`;
 DROP TABLE IF EXISTS `content_account`;
-DROP TABLE IF EXISTS `content_article`;
 DROP TABLE IF EXISTS `content_audio`;
 DROP TABLE IF EXISTS `content_image`;
 DROP TABLE IF EXISTS `content_video`;

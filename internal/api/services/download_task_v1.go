@@ -385,8 +385,19 @@ func (s *DownloadTaskService) PrepareTaskByURL(body CreateDownloadTaskByURLBody)
 }
 
 // CreateTask 创建单个平台下载任务。
-func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (*CreateTaskResult, error) {
+func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result *CreateTaskResult, retErr error) {
 	s.logger.Debug().Str("platform", body.Platform).Msg("开始处理单个下载任务创建请求")
+
+	var task model.DownloadTaskV1
+	defer func() {
+		if retErr != nil && task.Id > 0 {
+			s.db.Model(&task).Updates(map[string]any{
+				"status":        model.TaskStatusFailed,
+				"error_message": retErr.Error(),
+			})
+			s.logger.Warn().Int("task_id", task.Id).Err(retErr).Msg("任务创建后续步骤失败，已将任务标记为失败")
+		}
+	}()
 
 	if s.db == nil {
 		s.logger.Error().Msg("数据库未初始化，无法创建下载任务")
@@ -477,6 +488,7 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (*Create
 		s.logger.Error().Str("platform", body.Platform).Err(err).Msg("下载任务写入数据库失败")
 		return nil, fmt.Errorf("创建下载任务失败: %w", err)
 	}
+	task = info.Task
 	s.logger.Info().Int("task_id", info.Task.Id).Str("task_name", info.Task.Name).Str("platform", body.Platform).Str("save_path", info.Task.SavePath).Msg("下载任务已写入数据库")
 
 	// 将 Content 关联到下载任务

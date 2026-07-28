@@ -1,19 +1,32 @@
 package wxmp
 
 import (
+	"crypto/md5"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/PuerkitoBio/goquery"
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
 	scraper "wx_channel/pkg/scraper/wxmp"
 )
 
+var wechatHeaders string
+
 func init() {
 	registry.Register(&handler{})
+	h := map[string]string{
+		"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50(0x1800322f) NetType/WIFI Language/zh_CN",
+		"Referer":    "https://mp.weixin.qq.com/",
+	}
+	b, _ := json.Marshal(h)
+	wechatHeaders = string(b)
 }
 
 type handler struct{}
@@ -54,53 +67,50 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 	metadataJSON, _ := json.Marshal(map[string]any{
 		"platform":    PlatformID,
 		"external_id": externalID,
-		"author":      strings.TrimSpace(data.Author),
+		"author":      strings.TrimSpace(data.NickName),
 		"created_at":  articlePublishTimeVal(&data),
 		"download_at": time.Now().Unix(),
+		"biz_type":    data.BizType,
 	})
 
-	extraJSON := buildExtraJSON(externalID, title, strings.TrimSpace(data.Author), articlePublishTimeVal(&data))
+	extraJSON := buildExtraJSON(externalID, title, strings.TrimSpace(data.NickName), articlePublishTimeVal(&data))
 
-	// Resource 1: Cover image
+	// Parse images based on content type
+	var imageResources []registry.DownloadResourceInfo
+	if data.BizType == 2 {
+		// Album: images from PicturePageInfoList
+		imageResources = parseAlbumImages(data.PicturePageInfoList, externalID, extraJSON)
+	} else {
+		// Article: parse images from ContentNoencode HTML
+		imageResources = parseContentImages(data.ContentNoencode, externalID, extraJSON)
+	}
+
+	// Cover image resource (placed after content images in merge order)
 	coverURL := strings.TrimSpace(data.CdnURL)
+	coverMergeOrder := 100 + len(imageResources)
 	coverResource := model.DownloadResource{
-		Name:       title + ".jpg",
+		Name:       title + "_cover.jpg",
 		Kind:       "cover",
 		UniqueID:   externalID + "_cover",
-		MergeOrder: 0,
+		MergeOrder: coverMergeOrder,
 		Extra:      extraJSON,
 	}
 	coverEndpoint := model.DownloadEndpoint{
 		Protocol: "https",
 		URL:      coverURL,
 		Enabled:  1,
+		Headers:  wechatHeaders,
 	}
 
-	// Resource 2: Article page HTML
-	articleURL := strings.TrimSpace(data.Link)
-	articleResource := model.DownloadResource{
-		Name:       title + ".html",
-		Kind:       "html",
-		UniqueID:   externalID + "_html",
-		MergeOrder: 1,
-		Extra:      extraJSON,
+	// Build resources list: content images first, then cover
+	resources := make([]registry.DownloadResourceInfo, 0, len(imageResources)+1)
+	for _, r := range imageResources {
+		resources = append(resources, r)
 	}
-	articleEndpoint := model.DownloadEndpoint{
-		Protocol: "https",
-		URL:      articleURL,
-		Enabled:  1,
-	}
-
-	resources := []registry.DownloadResourceInfo{
-		{
-			Resource:  coverResource,
-			Endpoints: []model.DownloadEndpoint{coverEndpoint},
-		},
-		{
-			Resource:  articleResource,
-			Endpoints: []model.DownloadEndpoint{articleEndpoint},
-		},
-	}
+	resources = append(resources, registry.DownloadResourceInfo{
+		Resource:  coverResource,
+		Endpoints: []model.DownloadEndpoint{coverEndpoint},
+	})
 
 	return &registry.DownloadInfo{
 		Task: model.DownloadTaskV1{
@@ -114,6 +124,113 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		Endpoint:  coverEndpoint,
 		Resources: resources,
 	}, content, account, nil
+}
+
+// parseContentImages 解析 ContentNoencode HTML，为每张内嵌图片创建 DownloadResource
+func parseContentImages(contentHTML, externalID, extraJSON string) []registry.DownloadResourceInfo {
+	if contentHTML == "" {
+		return nil
+	}
+
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(contentHTML))
+	if err != nil {
+		return nil
+	}
+
+	var resources []registry.DownloadResourceInfo
+	mergeBase := 100
+
+	doc.Find("img").Each(func(i int, s *goquery.Selection) {
+		imgURL := s.AttrOr("data-src", "")
+		if imgURL == "" {
+			imgURL = s.AttrOr("src", "")
+		}
+		imgURL = normalizeImageURL(imgURL)
+		if imgURL == "" {
+			return
+		}
+
+		hash := md5.Sum([]byte(imgURL))
+		filename := hex.EncodeToString(hash[:])
+
+		res := model.DownloadResource{
+			Name:       filename,
+			Kind:       "image",
+			UniqueID:   fmt.Sprintf("%s_img_%d", externalID, i),
+			MergeOrder: mergeBase + i,
+			Extra:      extraJSON,
+		}
+		ep := model.DownloadEndpoint{
+			Protocol: "https",
+			URL:      imgURL,
+			Enabled:  1,
+			Headers:  wechatHeaders,
+		}
+		resources = append(resources, registry.DownloadResourceInfo{
+			Resource:  res,
+			Endpoints: []model.DownloadEndpoint{ep},
+		})
+	})
+
+	return resources
+}
+
+// parseAlbumImages 解析 PicturePageInfoList，为图集中每张图片创建 DownloadResource
+func parseAlbumImages(pictureList []scraper.PicturePageInfo, externalID, extraJSON string) []registry.DownloadResourceInfo {
+	if len(pictureList) == 0 {
+		return nil
+	}
+
+	var resources []registry.DownloadResourceInfo
+	mergeBase := 100
+
+	for i, pic := range pictureList {
+		imgURL := normalizeImageURL(pic.CdnUrl)
+		if imgURL == "" {
+			continue
+		}
+
+		hash := md5.Sum([]byte(imgURL))
+		filename := hex.EncodeToString(hash[:])
+
+		res := model.DownloadResource{
+			Name:       filename,
+			Kind:       "image",
+			UniqueID:   fmt.Sprintf("%s_album_%d", externalID, i),
+			MergeOrder: mergeBase + i,
+			Extra:      extraJSON,
+		}
+		ep := model.DownloadEndpoint{
+			Protocol: "https",
+			URL:      imgURL,
+			Enabled:  1,
+			Headers:  wechatHeaders,
+		}
+		resources = append(resources, registry.DownloadResourceInfo{
+			Resource:  res,
+			Endpoints: []model.DownloadEndpoint{ep},
+		})
+	}
+
+	return resources
+}
+
+// normalizeImageURL 清洗图片 URL：处理 HTML 实体、协议前缀、强制 HTTPS
+func normalizeImageURL(raw string) string {
+	u := strings.TrimSpace(raw)
+	if u == "" {
+		return ""
+	}
+	u = strings.ReplaceAll(u, "&amp;amp;", "&")
+	u = strings.ReplaceAll(u, "&amp;", "&")
+	u = html.UnescapeString(u)
+	if strings.HasPrefix(u, "//") {
+		u = "https:" + u
+	}
+	if strings.HasPrefix(u, "http://mmbiz.qpic.cn/") {
+		u = "https://" + strings.TrimPrefix(u, "http://")
+	}
+	return u
 }
 
 // articlePublishTimeVal returns the publish timestamp as int64, or 0 if unavailable.

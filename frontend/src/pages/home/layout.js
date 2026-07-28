@@ -848,7 +848,7 @@ export default function HomeLayoutView(props) {
       {
         size: "auto",
         content() {
-          return KeepAliveSubViews(props);
+          return Timeless.weui.KeepAliveSubViews(props);
         },
       },
     ],

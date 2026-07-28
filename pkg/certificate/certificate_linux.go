@@ -320,6 +320,16 @@ func installCertificate(cert []byte) error {
 	return nil
 }
 
+func checkCertificateTrusted(cert_name string) (bool, error) {
+	// Linux: If the cert is installed via update-ca-certificates,
+	// it's considered trusted.
+	installed, err := CheckHasCertificate(cert_name)
+	if err != nil {
+		return false, err
+	}
+	return installed, nil
+}
+
 func uninstallCertificate(name string) error {
 	store, err := detectLinuxCertStore()
 	if err != nil {

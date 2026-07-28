@@ -65,13 +65,6 @@ function displayTitle(value) {
   return String(value || "");
 }
 
-function mappedClass(value, mapper) {
-  if (isRefLike(value)) {
-    return computed(value, mapper);
-  }
-  return mapper(value);
-}
-
 function statusTone(status) {
   if (status === "running") return "success";
   if (status === "starting" || status === "stopping") return "warning";
@@ -83,13 +76,11 @@ function Pill(props, children) {
   return View(
     {
       dataset: { t: "proxy-page-pill" },
-      class: mappedClass(props.tone, (tone) =>
-        cn([
-          "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium",
-          toneClass(tone),
-          props.class,
-        ]),
-      ),
+      class: cn([
+        "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium",
+        computed(props.tone, toneClass),
+        props.class,
+      ]),
     },
     children,
   );
@@ -150,6 +141,7 @@ function SectionPanel(props, children) {
 }
 
 function InfoItem(label, value, icon, tone = "neutral") {
+  const tone$ = isRefLike(tone) ? tone : ref(tone);
   return View(
     {
       dataset: { t: "proxy-page-info-item" },
@@ -167,16 +159,16 @@ function InfoItem(label, value, icon, tone = "neutral") {
       View(
         {
           dataset: { t: "proxy-page-info-item-value" },
-          class: mappedClass(tone, (t) =>
-            cn([
-              "mt-1 truncate text-sm font-medium",
+          class: cn([
+            "mt-1 truncate text-sm font-medium",
+            computed(tone$, (t) =>
               t === "success"
                 ? "text-emerald-700 dark:text-emerald-300"
                 : t === "danger"
                   ? "text-red-700 dark:text-red-300"
                   : "text-zinc-900 dark:text-zinc-100",
-            ]),
-          ),
+            ),
+          ]),
           title: displayTitle(value),
         },
         [displayValue(value)],
@@ -494,7 +486,7 @@ function ServicePanel(vm$) {
       subtitle: computed(service_, (s) => s.addr || "-"),
       icon: "radio-tower",
       actions: [
-        Button(
+        Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
               variant: "outline",
@@ -515,7 +507,7 @@ function ServicePanel(vm$) {
         InfoItem("地址", computed(service_, (s) => s.addr || "-"), "link"),
       ]),
       View({ dataset: { t: "proxy-page-service-actions" }, class: "mt-4 flex flex-wrap gap-2" }, [
-        Button(
+        Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
               onClick() {
@@ -526,7 +518,7 @@ function ServicePanel(vm$) {
           },
           [Icon({ name: "play", size: 15 }), "启动"],
         ),
-        Button(
+        Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
               variant: "outline",
@@ -538,7 +530,7 @@ function ServicePanel(vm$) {
           },
           [Icon({ name: "square", size: 15 }), "停止"],
         ),
-        Button(
+        Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
               variant: "secondary",
@@ -562,7 +554,7 @@ function ConfigPanel(vm$) {
       subtitle: "HTTP/HTTPS 代理、TUN、TCP Relay",
       icon: "sliders-horizontal",
       actions: [
-        Button(
+        Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
               variant: "outline",
@@ -574,7 +566,7 @@ function ConfigPanel(vm$) {
           },
           [Icon({ name: "save", size: 15 }), "保存"],
         ),
-        Button(
+        Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
               onClick() {
@@ -647,7 +639,7 @@ function SystemProxyPanel(vm$) {
         },
       }),
       View({ dataset: { t: "proxy-page-system-proxy-actions" }, class: "mt-4 flex flex-wrap gap-2" }, [
-        Button(
+        Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
               onClick() {
@@ -658,7 +650,7 @@ function SystemProxyPanel(vm$) {
           },
           [Icon({ name: "power", size: 15 }), "设置系统代理"],
         ),
-        Button(
+        Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
               variant: "outline",
@@ -684,7 +676,7 @@ function CertificatePanel(vm$) {
       subtitle: computed(cert_, (c) => c.name || "-"),
       icon: "shield-check",
       actions: [
-        Button(
+        Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
               variant: "outline",
@@ -696,7 +688,7 @@ function CertificatePanel(vm$) {
           },
           [Icon({ name: "eye", size: 15 }), "查看 PEM"],
         ),
-        Button(
+        Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
               variant: "outline",
@@ -711,7 +703,15 @@ function CertificatePanel(vm$) {
     },
     [
       View({ dataset: { t: "proxy-page-certificate-summary-grid" }, class: "grid gap-3 md:grid-cols-3" }, [
-        InfoItem("信任状态", computed(cert_, (c) => (c.installed ? "已安装/信任" : "未安装")), "badge-check", computed(cert_, (c) => (c.installed ? "success" : "warning"))),
+        InfoItem("信任状态", computed(cert_, (c) => {
+          if (!c.installed) return "未安装";
+          if (c.trusted) return "已安装并信任";
+          return "已安装，未信任";
+        }), "badge-check", computed(cert_, (c) => {
+          if (c.trusted) return "success";
+          if (c.installed) return "warning";
+          return "danger";
+        })),
         InfoItem("有效期至", computed(detail_, (d) => asText(d.not_after)), "calendar"),
         InfoItem("根 CA", computed(detail_, (d) => boolText(d.is_ca)), "shield"),
       ]),
@@ -750,7 +750,7 @@ function CertificatePanel(vm$) {
             FieldBlock("有效年限", NumberInput({ store: vm$.ui.certYears })),
           ]),
           View({ dataset: { t: "proxy-page-certificate-action-buttons" }, class: "mt-4 flex flex-wrap gap-2" }, [
-            Button(
+            Timeless.weui.Button(
               {
                 store: new Timeless.ui.ButtonCore({
                   variant: "outline",
@@ -762,7 +762,7 @@ function CertificatePanel(vm$) {
               },
               [Icon({ name: "key-round", size: 15 }), "生成"],
             ),
-            Button(
+            Timeless.weui.Button(
               {
                 store: new Timeless.ui.ButtonCore({
                   onClick() {
@@ -773,7 +773,7 @@ function CertificatePanel(vm$) {
               },
               [Icon({ name: "badge-check", size: 15 }), "生成并安装"],
             ),
-            Button(
+            Timeless.weui.Button(
               {
                 store: new Timeless.ui.ButtonCore({
                   variant: "secondary",
@@ -785,7 +785,7 @@ function CertificatePanel(vm$) {
               },
               [Icon({ name: "badge-check", size: 15 }), "安装/信任"],
             ),
-            Button(
+            Timeless.weui.Button(
               {
                 store: new Timeless.ui.ButtonCore({
                   variant: "outline",
@@ -874,7 +874,7 @@ export default function ProxyPageView(props) {
                   ),
                 ],
               ),
-              Button(
+              Timeless.weui.Button(
                 {
                   store: new Timeless.ui.ButtonCore({
                     variant: "outline",

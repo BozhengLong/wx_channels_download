@@ -7,7 +7,7 @@ import (
 	"io/fs"
 )
 
-//go:embed lib src inject
+//go:embed lib src inject public
 var injectFS embed.FS
 
 func embeddedRootFS() fs.FS {
@@ -26,5 +26,10 @@ func embeddedSrcFS() fs.FS {
 
 func embeddedInjectFS() fs.FS {
 	sub, _ := fs.Sub(injectFS, "inject")
+	return sub
+}
+
+func embeddedPublicFS() fs.FS {
+	sub, _ := fs.Sub(injectFS, "public")
 	return sub
 }

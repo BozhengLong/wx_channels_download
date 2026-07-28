@@ -7,6 +7,7 @@ package clawreq
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"math/rand"
@@ -183,7 +184,7 @@ func (c *Client) Do(ctx context.Context, method string, rawURL string, body io.R
 		StatusCode: cycleResp.Status,
 		Status:     responseStatus(cycleResp.Status),
 		Header:     responseHeaders(cycleResp.Headers),
-		Body:       []byte(cycleResp.Body),
+		Body:       decodeBody(cycleResp.Body, responseHeaders(cycleResp.Headers)),
 		FinalURL:   cycleResp.FinalUrl,
 	}, nil
 }
@@ -427,6 +428,47 @@ func responseHeaders(headers map[string]string) http.Header {
 		converted.Set(name, value)
 	}
 	return converted
+}
+
+// decodeBody decodes the CycleTLS response body. CycleTLS base64-encodes
+// binary response bodies (image, video, audio, etc.) because its Body field
+// is a string. For text responses the string is used as-is.
+func decodeBody(body string, headers http.Header) []byte {
+	if body == "" {
+		return nil
+	}
+	contentType := headers.Get("Content-Type")
+	if !isBinaryContentType(contentType) {
+		return []byte(body)
+	}
+	trimmed := strings.TrimSpace(body)
+	decoded, err := base64.StdEncoding.DecodeString(trimmed)
+	if err != nil {
+		// Not valid base64 — return raw (shouldn't happen for binary, but be safe)
+		return []byte(body)
+	}
+	return decoded
+}
+
+// isBinaryContentType returns true for content types that are not text-based.
+func isBinaryContentType(contentType string) bool {
+	if contentType == "" {
+		return false
+	}
+	mediaType, _, _ := strings.Cut(contentType, ";")
+	mediaType = strings.TrimSpace(mediaType)
+	// text/* is always text
+	if strings.HasPrefix(mediaType, "text/") {
+		return false
+	}
+	// Common text-based application types
+	switch mediaType {
+	case "application/json", "application/xml", "application/javascript",
+		"application/x-www-form-urlencoded", "application/xhtml+xml":
+		return false
+	}
+	// Everything else (image/*, video/*, audio/*, application/octet-stream, etc.)
+	return true
 }
 
 func readAllBody(body io.Reader) ([]byte, error) {

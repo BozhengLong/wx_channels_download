@@ -10,6 +10,7 @@ if (typeof window.Timeless !== "undefined") {
   window.View = timeless.View;
   window.Button = timeless.Button;
   window.Fragment = timeless.Fragment;
+  window.Input = timeless.Input;
   // Control flow
   window.Show = timeless.Show;
   window.For = timeless.For;
@@ -25,12 +26,6 @@ if (typeof window.Timeless !== "undefined") {
   // Styling
   window.cn = timeless.cn;
   window.classNames = timeless.classNames;
-  // Primitives
-  // window.PopoverPrimitive = timeless.PopoverPrimitive;
-  // window.DropdownMenuPrimitive = timeless.weui.DropdownMenuPrimitive;
-  // window.WaterfallPrimitive = timeless.WaterfallPrimitive;
-  // window.ScrollViewPrimitive = timeless.ScrollViewPrimitive;
-  // window.DialogPrimitive = timeless.DialogPrimitive;
   // SVG helpers
   window.SVG = timeless.SVG;
   window.Circle = timeless.Circle;

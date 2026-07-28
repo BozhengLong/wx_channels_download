@@ -44,6 +44,7 @@ type Content struct {
 	Tags           string `json:"tags"`
 	Category       string `json:"category"`
 	ExtraData      string `json:"extra_data"`
+	ContentHTML    string `gorm:"type:longtext" json:"content_html"`
 	Timestamps
 }
 

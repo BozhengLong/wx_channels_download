@@ -96,10 +96,12 @@ func (d *HTTPDriver) Open(ctx context.Context, endpoint hermes.Endpoint, request
 	return io.NopCloser(bytes.NewReader(resp.Body)), nil
 }
 
-// do 发送带 Accept-Encoding: identity 头的 GET 请求。
+// do 发送 GET 请求。覆盖默认 Accept 头（去掉 image/webp），
+// 避免 WeChat CDN 等服务器将图片转码为 webp 格式。
 func (d *HTTPDriver) do(ctx context.Context, endpoint hermes.Endpoint, opts ...clawreq.RequestOption) (*clawreq.Response, error) {
-	allOpts := make([]clawreq.RequestOption, 0, len(opts)+len(endpoint.Headers)+2)
+	allOpts := make([]clawreq.RequestOption, 0, len(opts)+len(endpoint.Headers)+3)
 	allOpts = append(allOpts, clawreq.WithHeader("Accept-Encoding", "identity"))
+	allOpts = append(allOpts, clawreq.WithHeader("Accept", "*/*"))
 	for key, value := range endpoint.Headers {
 		allOpts = append(allOpts, clawreq.WithHeader(key, value))
 	}

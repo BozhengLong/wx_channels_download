@@ -410,7 +410,8 @@ CREATE TABLE IF NOT EXISTS `content` (
   
   -- 扩展字段
   `extra_data` TEXT, -- 扩展数据 (JSON, 存储平台特定字段)
-  
+  `content_html` TEXT, -- 文章 HTML 正文
+
   `created_at` INTEGER NOT NULL DEFAULT 0,
   `updated_at` INTEGER NOT NULL DEFAULT 0,
   `deleted_at` INTEGER
@@ -466,26 +467,6 @@ CREATE TABLE IF NOT EXISTS `content_audio` (
   `episode_number` INTEGER, -- 集数
   `season_number` INTEGER, -- 季数
   `series_name` TEXT -- 系列名称
-);
-
--- 文章内容扩展表 (ContentArticle) - 小说/博客/文章特定字段
-CREATE TABLE IF NOT EXISTS `content_article` (
-  `content_id` TEXT PRIMARY KEY,
-  `word_count` INTEGER, -- 字数
-  `reading_time` INTEGER, -- 预计阅读时间 (分钟)
-  `content_text` TEXT, -- 文章正文 (纯文本)
-  `content_html` TEXT, -- 文章正文 (HTML)
-  `content_markdown` TEXT, -- 文章正文 (Markdown)
-  
-  -- 小说特定字段
-  `chapter_number` INTEGER, -- 章节号
-  `volume_number` INTEGER, -- 卷数
-  `series_name` TEXT, -- 系列名称
-  `is_finished` INTEGER DEFAULT 0, -- 是否完结
-  
-  -- 博客特定字段
-  `author_name` TEXT, -- 作者名
-  `publish_platform` TEXT -- 发布平台 (如 Medium, 知乎专栏)
 );
 
 -- 内容与帐号关联表 (多对多) - 记录内容归属的帐号
@@ -588,6 +569,7 @@ CREATE TABLE IF NOT EXISTS `download_task_v1` (
   `status` INTEGER NOT NULL DEFAULT 0,
   `save_path` TEXT NOT NULL,
   `config_json` TEXT,
+  `metadata_json` TEXT,
   `error_message` TEXT,
   `created_at` INTEGER NOT NULL DEFAULT 0,
   `updated_at` INTEGER NOT NULL DEFAULT 0,
@@ -608,6 +590,7 @@ CREATE TABLE IF NOT EXISTS `download_resource` (
   `downloaded` INTEGER DEFAULT 0,
   `speed` INTEGER DEFAULT 0,
   `merge_order` INTEGER DEFAULT 0,
+  `extra` TEXT,
   `stream_url` TEXT,
   `record_start` INTEGER,
   `record_end` INTEGER,

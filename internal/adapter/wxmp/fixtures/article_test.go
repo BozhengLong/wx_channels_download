@@ -196,14 +196,11 @@ func TestBuildDownloadTask_FromArticleFixture(t *testing.T) {
 	}
 
 	// verify resources
-	if len(info.Resources) != 2 {
-		t.Fatalf("Resources count = %d, want 2", len(info.Resources))
+	if len(info.Resources) != 1 {
+		t.Fatalf("Resources count = %d, want 1 (cover only, no images in fixture content)", len(info.Resources))
 	}
 	if info.Resources[0].Resource.Kind != "cover" {
 		t.Errorf("Resources[0].Kind = %q, want cover", info.Resources[0].Resource.Kind)
-	}
-	if info.Resources[1].Resource.Kind != "html" {
-		t.Errorf("Resources[1].Kind = %q, want html", info.Resources[1].Resource.Kind)
 	}
 
 	// --- verify content ---

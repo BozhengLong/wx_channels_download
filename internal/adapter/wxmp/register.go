@@ -7,6 +7,7 @@ import (
 	"gorm.io/gorm"
 
 	"wx_channel/internal/config"
+	"wx_channel/internal/events"
 	"wx_channel/internal/interceptor"
 	"wx_channel/internal/webassets"
 	scraper "wx_channel/pkg/scraper/wxmp"
@@ -19,6 +20,7 @@ type Deps struct {
 	Interceptor    *interceptor.Interceptor
 	DB             *gorm.DB
 	Logger         *zerolog.Logger
+	Bus            *events.Bus
 	Config         *config.Config
 }
 
@@ -49,7 +51,8 @@ func Register(d Deps) (*Handle, error) {
 		r.RegisterRoutes(d.RouteRegistrar)
 	}
 
-	// No lifecycle hooks for wxmp
+	// 4. Lifecycle hooks
+	RegisterLifecycleHooks(d.Bus, d.DB, d.Logger)
 
 	return &Handle{routes: r}, nil
 }
