@@ -19,6 +19,7 @@
     --code-bg: #f7f7f7;
     --success-bg: #f0faf4;
     --fail-bg: #fef0ef;
+    --selected-bg: #e8f5e9;
   }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -37,65 +38,60 @@
     height: 100vh;
   }
 
-  /* Header */
   .header {
     background: var(--card-bg);
     border-bottom: 1px solid var(--border);
-    padding: 12px 20px;
+    padding: 10px 16px;
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
     flex-shrink: 0;
   }
   .header h1 {
-    font-size: 18px;
+    font-size: 16px;
     font-weight: 600;
     white-space: nowrap;
   }
   .header .subtitle {
     font-size: 12px;
     color: var(--text-secondary);
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .header .actions {
-    margin-left: auto;
     display: flex;
     gap: 8px;
     align-items: center;
+    flex-shrink: 0;
   }
 
   .search-input {
-    padding: 6px 12px;
+    padding: 5px 10px;
     border: 1px solid var(--border);
     border-radius: 6px;
-    font-size: 14px;
-    width: 220px;
+    font-size: 13px;
+    width: 180px;
     outline: none;
   }
-  .search-input:focus {
-    border-color: var(--primary);
-  }
+  .search-input:focus { border-color: var(--primary); }
 
   .btn {
-    padding: 6px 14px;
+    padding: 5px 12px;
     border: none;
     border-radius: 6px;
-    font-size: 13px;
+    font-size: 12px;
     cursor: pointer;
     transition: background .15s;
     white-space: nowrap;
   }
-  .btn-primary {
-    background: var(--primary);
-    color: #fff;
-  }
+  .btn-primary { background: var(--primary); color: #fff; }
   .btn-primary:hover { background: var(--primary-hover); }
   .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
-  .btn-danger {
-    background: var(--danger);
-    color: #fff;
-  }
+  .btn-danger { background: var(--danger); color: #fff; }
   .btn-danger:hover { background: var(--danger-hover); }
-  .btn-sm { padding: 3px 10px; font-size: 12px; }
+  .btn-sm { padding: 2px 8px; font-size: 11px; }
   .btn-outline {
     background: transparent;
     border: 1px solid var(--border);
@@ -103,99 +99,168 @@
   }
   .btn-outline:hover { background: #eee; }
 
-  /* Main layout */
   .main {
     display: flex;
     flex: 1;
     overflow: hidden;
   }
 
-  /* Left panel: test list */
-  .test-list {
-    width: 45%;
-    min-width: 360px;
+  .file-tree-panel {
+    width: 30%;
+    min-width: 220px;
     overflow-y: auto;
-    padding: 12px 16px;
     background: var(--card-bg);
     border-right: 1px solid var(--border);
   }
 
-  .pkg-group {
-    margin-bottom: 8px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    overflow: hidden;
-  }
-  .pkg-header {
+  .tree-dir { border-bottom: 1px solid #f0f0f0; }
+  .tree-dir-header {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 12px;
-    background: #fafafa;
+    gap: 4px;
+    padding: 7px 10px;
     cursor: pointer;
     user-select: none;
-    transition: background .15s;
+    transition: background .1s;
+    font-size: 13px;
   }
-  .pkg-header:hover { background: #f0f0f0; }
-  .pkg-header .arrow {
-    transition: transform .2s;
-    font-size: 10px;
+  .tree-dir-header:hover { background: #f5f5f5; }
+  .tree-dir-header .arrow {
+    transition: transform .15s;
+    font-size: 9px;
     color: var(--text-secondary);
-    width: 14px;
+    width: 12px;
     text-align: center;
+    flex-shrink: 0;
   }
-  .pkg-header .arrow.open { transform: rotate(90deg); }
-  .pkg-header .pkg-name {
-    flex: 1;
+  .tree-dir-header .arrow.open { transform: rotate(90deg); }
+  .tree-dir-header .dir-icon {
+    color: #f5a623;
     font-size: 14px;
-    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .tree-dir-header .dir-name {
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    font-family: "SF Mono",monospace;
+    font-size: 12px;
   }
-  .pkg-header .pkg-count {
-    font-size: 11px;
+  .tree-dir-header .dir-count {
+    font-size: 10px;
     color: var(--text-secondary);
     background: #eee;
-    padding: 1px 8px;
-    border-radius: 10px;
-  }
-  .pkg-header .pkg-run-all {
-    font-size: 11px;
-    padding: 2px 8px;
+    padding: 0px 6px;
+    border-radius: 8px;
+    flex-shrink: 0;
   }
 
-  .test-body { display: none; }
-  .test-body.open { display: block; }
+  .tree-dir-body { display: none; }
+  .tree-dir-body.open { display: block; }
+
+  .tree-file {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px 5px 28px;
+    cursor: pointer;
+    transition: background .1s;
+    font-size: 12px;
+    border-top: 1px solid #f8f8f8;
+  }
+  .tree-file:hover { background: #f5f5f5; }
+  .tree-file.selected { background: var(--selected-bg); }
+  .tree-file .file-icon {
+    color: #569cd6;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .tree-file .file-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "SF Mono",monospace;
+    font-size: 11px;
+  }
+  .tree-file .file-count {
+    font-size: 10px;
+    background: #e8f5e9;
+    color: #2e7d32;
+    padding: 0px 6px;
+    border-radius: 8px;
+    flex-shrink: 0;
+  }
+  .tree-file .file-badge { font-size: 11px; flex-shrink: 0; }
+
+  .test-cases-panel {
+    width: 25%;
+    min-width: 200px;
+    overflow-y: auto;
+    background: var(--card-bg);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .test-cases-header {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+    background: #fafafa;
+  }
+  .test-cases-header .tc-file {
+    font-size: 12px;
+    font-weight: 500;
+    font-family: "SF Mono",monospace;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-bottom: 2px;
+  }
+  .test-cases-header .tc-meta {
+    font-size: 11px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .test-cases-actions {
+    padding: 6px 12px;
+    border-bottom: 1px solid #f0f0f0;
+    flex-shrink: 0;
+  }
+  .test-cases-body { flex: 1; overflow-y: auto; }
 
   .test-item {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 7px 12px 7px 28px;
-    border-top: 1px solid #f0f0f0;
+    gap: 6px;
+    padding: 6px 12px;
+    border-bottom: 1px solid #f5f5f5;
     transition: background .1s;
   }
   .test-item:hover { background: #fafafa; }
   .test-item .test-name {
     flex: 1;
-    font-size: 13px;
-    font-family: "SF Mono", "Fira Code", "Cascadia Code", monospace;
+    font-size: 12px;
+    font-family: "SF Mono",monospace;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  /* Status badges */
   .badge {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 11px;
-    padding: 1px 8px;
-    border-radius: 10px;
+    font-size: 10px;
+    padding: 1px 6px;
+    border-radius: 8px;
     font-weight: 500;
-    min-width: 48px;
+    min-width: 40px;
+    flex-shrink: 0;
   }
   .badge-idle { background: #eee; color: var(--text-secondary); }
   .badge-running {
@@ -206,9 +271,9 @@
   .badge-running::after {
     content: '';
     display: inline-block;
-    width: 6px;
-    height: 6px;
-    margin-left: 4px;
+    width: 5px;
+    height: 5px;
+    margin-left: 3px;
     border: 2px solid #1565c0;
     border-top-color: transparent;
     border-radius: 50%;
@@ -219,7 +284,6 @@
   .badge-fail { background: var(--fail-bg); color: #c62828; }
   .badge-error { background: #fff3e0; color: #e65100; }
 
-  /* Right panel: output */
   .output-panel {
     flex: 1;
     display: flex;
@@ -227,33 +291,23 @@
     background: var(--card-bg);
   }
   .output-header {
-    padding: 10px 16px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--border);
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     flex-shrink: 0;
   }
-  .output-title {
-    font-size: 14px;
-    font-weight: 500;
-  }
-  .output-meta {
-    font-size: 12px;
-    color: var(--text-secondary);
-  }
-  .output-actions {
-    margin-left: auto;
-    display: flex;
-    gap: 6px;
-  }
+  .output-title { font-size: 13px; font-weight: 500; }
+  .output-meta { font-size: 11px; color: var(--text-secondary); }
+  .output-actions { margin-left: auto; display: flex; gap: 4px; }
 
   .output-body {
     flex: 1;
     overflow-y: auto;
-    padding: 12px 16px;
-    font-family: "SF Mono", "Fira Code", "Cascadia Code", "Consolas", monospace;
-    font-size: 12px;
+    padding: 10px 14px;
+    font-family: "SF Mono",monospace;
+    font-size: 11px;
     line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-all;
@@ -270,49 +324,209 @@
     justify-content: center;
     height: 100%;
     color: #888;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    font-size: 14px;
+    font-family: -apple-system,sans-serif;
+    font-size: 13px;
   }
 
-  /* Empty / loading states */
-  .loading-state, .empty-state {
+  .loading-state, .empty-state, .placeholder-state {
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 60px 20px;
+    padding: 40px 20px;
     color: var(--text-secondary);
-    font-size: 14px;
-    gap: 8px;
+    font-size: 13px;
+    gap: 6px;
   }
   .spinner {
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     border: 3px solid #eee;
     border-top-color: var(--primary);
     border-radius: 50%;
     animation: spin .7s linear infinite;
   }
 
-  /* No tests in package */
-  .no-tests {
-    padding: 12px 12px 12px 28px;
-    border-top: 1px solid #f0f0f0;
-    font-size: 12px;
-    color: var(--text-secondary);
-    font-style: italic;
+  .diff-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .diff-header-cell {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #2d2d2d;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 500;
+    border-bottom: 1px solid #444;
   }
+  .diff-header-cell.exp { color: #f48771; }
+  .diff-header-cell.act { color: #4ec9a0; }
+  .diff-body-cell { vertical-align: top; padding: 0; }
+  .diff-row {
+    display: flex;
+    min-height: 21px;
+    line-height: 21px;
+    font-size: 11px;
+    font-family: "SF Mono",monospace;
+    white-space: pre;
+    overflow-x: auto;
+  }
+  .diff-row .ln { width: 30px; min-width: 30px; color: #555; text-align: right; padding-right: 6px; user-select: none; flex-shrink: 0; }
+  .diff-row .txt { flex: 1; word-break: break-all; }
+  .diff-row.same { color: #d4d4d4; }
+  .diff-row.add  { background: rgba(78,201,160,0.10); color: #4ec9a0; }
+  .diff-row.del  { background: rgba(244,135,113,0.10); color: #f48771; }
+  .diff-row.empty { color: #555; background: rgba(255,255,255,0.015); }
+  .diff-summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 10px;
+    background: #2d2d2d;
+    font-size: 11px;
+    color: #aaa;
+    border-bottom: 1px solid #333;
+  }
+  .diff-scroll { max-height: 600px; overflow: auto; }
+  .diff-container { margin-top: 12px; border: 1px solid #333; border-radius: 6px; overflow: hidden; }
 
-  @media (max-width: 720px) {
+  .view-toggle {
+    display: none;
+    align-items: center;
+    gap: 2px;
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .view-toggle.show { display: inline-flex; }
+  .view-toggle .vt-btn {
+    padding: 2px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    transition: all .15s;
+  }
+  .view-toggle .vt-btn.active { background: var(--primary); color: #fff; }
+  .view-toggle .vt-btn:not(.active):hover { background: #eee; }
+  #diffBody { display: none; flex: 1; overflow-y: auto; padding: 10px 14px; background: #1e1e1e; }
+
+  .assert-card { border: 1px solid #333; border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+  .assert-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    font-size: 12px;
+    border-bottom: 1px solid #333;
+  }
+  .assert-header.pass { background: rgba(78,201,160,0.06); }
+  .assert-header.fail { background: rgba(244,135,113,0.06); }
+  .assert-badge { font-weight: 600; font-size: 11px; padding: 1px 8px; border-radius: 4px; min-width: 36px; text-align: center; }
+  .assert-badge.pass { color: #4ec9a0; }
+  .assert-badge.fail { color: #f48771; }
+  .assert-label {
+    flex: 1;
+    color: #d4d4d4;
+    font-weight: 500;
+    font-family: "SF Mono",monospace;
+    font-size: 12px;
+  }
+  .assert-mismatch-summary { color: #f48771; font-size: 11px; }
+  /* Diff table in assertion cards */
+  .diff-fields {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  .diff-fields thead th {
+    position: sticky;
+    top: 0;
+    background: #2d2d2d;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #aaa;
+    text-align: left;
+    border-bottom: 1px solid #444;
+  }
+  .diff-fields thead th:first-child { width: 30%; }
+  .diff-fields thead th:nth-child(2) { width: 35%; }
+  .diff-fields thead th:nth-child(3) { width: 35%; }
+  .diff-fields td {
+    padding: 5px 10px;
+    font-size: 11px;
+    font-family: "SF Mono","Fira Code",monospace;
+    border-bottom: 1px solid #2a2a2a;
+    white-space: pre-wrap;
+    word-break: break-all;
+    vertical-align: top;
+    line-height: 1.5;
+  }
+  .diff-fields td.field-name { color: #9cdcfe; }
+  .diff-fields tr.changed td { background: rgba(245, 166, 35, 0.08); }
+  .diff-fields tr.changed td.field-val { color: #f5a623; }
+  .diff-fields tr.added td { background: rgba(78, 201, 160, 0.08); }
+  .diff-fields tr.added td.field-val { color: #4ec9a0; }
+  .diff-fields tr.removed td { background: rgba(244, 135, 113, 0.08); }
+  .diff-fields tr.removed td.field-val { color: #f48771; }
+  .diff-fields td.field-empty { color: #555; font-style: italic; }
+  .assert-card .diff-container { margin-top: 0; border-radius: 0; border: none; }
+  .assert-empty { color: #555; font-size: 13px; text-align: center; padding: 40px; }
+
+  /* Vitest-style inline diff */
+  .inline-diff {
+    border: 1px solid #333;
+    border-radius: 0 0 6px 6px;
+    overflow: hidden;
+  }
+  .inline-diff-header {
+    display: flex;
+    gap: 16px;
+    padding: 5px 10px;
+    background: #2d2d2d;
+    font-size: 11px;
+    border-bottom: 1px solid #333;
+  }
+  .inline-diff-header .minus { color: #f48771; }
+  .inline-diff-header .plus { color: #4ec9a0; }
+  .inline-diff-body {
+    max-height: 300px;
+    overflow-y: auto;
+  }
+  .inline-line {
+    font-family: "SF Mono","Fira Code",monospace;
+    font-size: 11px;
+    padding: 1px 10px;
+    line-height: 1.6;
+    white-space: pre;
+    word-break: break-all;
+    border-bottom: 1px solid #2a2a2a;
+  }
+  .inline-line.same { color: #d4d4d4; }
+  .inline-line.del { color: #f48771; background: rgba(244,135,113,0.06); }
+  .inline-line.add { color: #4ec9a0; background: rgba(78,201,160,0.06); }
+  .inline-line.empty { color: transparent; }
+
+  /* Vitest-style output header */
+  .vitest-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .vitest-header .icon-pass { color: #4ec9a0; }
+  .vitest-header .icon-fail { color: #f48771; }
+  .vitest-header .test-name { color: #d4d4d4; }
+  .vitest-header .stats { font-size: 12px; color: #888; font-weight: 400; }
+
+  @media (max-width: 800px) {
     .main { flex-direction: column; }
-    .test-list {
-      width: 100%;
-      min-width: 0;
-      max-height: 40vh;
-      border-right: none;
-      border-bottom: 1px solid var(--border);
-    }
-    .output-panel { flex: 1; min-height: 300px; }
+    .file-tree-panel { width: 100%; min-width: 0; max-height: 30vh; border-right: none; border-bottom: 1px solid var(--border); }
+    .test-cases-panel { width: 100%; min-width: 0; max-height: 30vh; border-right: none; border-bottom: 1px solid var(--border); }
+    .output-panel { flex: 1; min-height: 250px; }
   }
 </style>
 </head>
@@ -322,23 +536,34 @@
     <h1>🧪 单测管理</h1>
     <span class="subtitle" id="modDirDisplay"></span>
     <div class="actions">
-      <input type="text" class="search-input" id="searchInput" placeholder="搜索测试名称..." oninput="filterTests()" />
-      <button class="btn btn-outline btn-sm" onclick="runAllVisible()">运行全部可见</button>
+      <input type="text" class="search-input" id="searchInput" placeholder="搜索文件名..." oninput="onSearch()" />
       <button class="btn btn-outline btn-sm" onclick="refreshTests()">刷新</button>
     </div>
   </div>
   <div class="main">
-    <div class="test-list" id="testList">
-      <div class="loading-state" id="loadingState">
+    <div class="file-tree-panel" id="fileTreePanel">
+      <div class="loading-state">
         <div class="spinner"></div>
         <div>正在扫描项目中的单测...</div>
       </div>
     </div>
+
+    <div class="test-cases-panel" id="testCasesPanel">
+      <div class="placeholder-state">
+        <div style="font-size:32px;opacity:.3;">📄</div>
+        <div>选择左侧文件查看测试用例</div>
+      </div>
+    </div>
+
     <div class="output-panel">
       <div class="output-header">
         <span class="output-title" id="outputTitle">输出</span>
         <span class="output-meta" id="outputMeta"></span>
         <div class="output-actions">
+          <div class="view-toggle" id="viewToggle">
+            <button class="vt-btn active" id="btnStructured" onclick="switchToStructured()">结构化</button>
+            <button class="vt-btn" id="btnRaw" onclick="switchToRaw()">原始</button>
+          </div>
           <button class="btn btn-sm btn-outline" onclick="clearOutput()">清空</button>
         </div>
       </div>
@@ -350,13 +575,13 @@
 </div>
 
 <script>
-// ---- State ----
-let allPackages = [];
+let allFiles = [];
 let searchTerm = '';
-const badgeMap = {}; // "pkg:testName" -> { badge element, status }
+let selectedFilePath = null;
+let selectedFileData = null;
+const badgeMap = {};
 const currentRun = { runId: null, interval: null };
 
-// ---- API ----
 async function api(url, opts = {}) {
   const res = await fetch(url, {
     headers: { 'Content-Type': 'application/json' },
@@ -367,158 +592,184 @@ async function api(url, opts = {}) {
   return body.data;
 }
 
-// ---- Discover Tests ----
 async function refreshTests() {
-  const listEl = document.getElementById('testList');
-  listEl.innerHTML = `<div class="loading-state"><div class="spinner"></div><div>正在扫描...</div></div>`;
+  const panelEl = document.getElementById('fileTreePanel');
+  panelEl.innerHTML = '<div class="loading-state"><div class="spinner"></div><div>正在扫描...</div></div>';
 
   try {
     const data = await api('/api/tests');
-    allPackages = data.packages || [];
+    allFiles = data.files || [];
     document.getElementById('modDirDisplay').textContent = '📁 ' + (data.mod_dir || '');
-    renderTestList();
+    selectedFilePath = null;
+    selectedFileData = null;
+    document.getElementById('testCasesPanel').innerHTML = '<div class="placeholder-state"><div style="font-size:32px;opacity:.3;">📄</div><div>选择左侧文件查看测试用例</div></div>';
+    renderFileTree();
   } catch (err) {
-    listEl.innerHTML = `<div class="empty-state">❌ 扫描失败: ${err.message}</div>`;
+    panelEl.innerHTML = '<div class="empty-state">❌ 扫描失败: ' + escapeHtml(err.message) + '</div>';
   }
 }
 
-// ---- Render ----
-function renderTestList() {
-  const listEl = document.getElementById('testList');
-  const filtered = getFilteredPackages();
+function renderFileTree() {
+  const panelEl = document.getElementById('fileTreePanel');
+  const filtered = searchTerm
+    ? allFiles.filter(function(f) { return f.name.toLowerCase().indexOf(searchTerm) >= 0; })
+    : allFiles;
 
   if (filtered.length === 0) {
-    listEl.innerHTML = `<div class="empty-state">🔍 ${searchTerm ? '没有匹配的单测' : '项目中没有发现单测'}</div>`;
+    panelEl.innerHTML = '<div class="empty-state">🔍 ' + (searchTerm ? '没有匹配的测试文件' : '项目中没有发现测试文件') + '</div>';
     return;
   }
 
-  let html = '';
-  for (const pkg of filtered) {
-    const pkgKey = pkg.import_path;
-    html += `<div class="pkg-group" data-pkg="${escAttr(pkg.import_path)}">`;
-    html += `<div class="pkg-header" onclick="togglePkg(this)">`;
-    html += `<span class="arrow">▶</span>`;
-    html += `<span class="pkg-name">${escHtml(pkg.name)}</span>`;
-    html += `<span class="pkg-count">${pkg.tests.length} 个</span>`;
-    html += `<span class="badge badge-idle" data-badge-pkg="${escAttr(pkgKey)}">待运行</span>`;
-    html += `<button class="btn btn-primary btn-sm pkg-run-all" onclick="event.stopPropagation(); runPkg('${escAttr(pkg.import_path)}')">运行全部</button>`;
-    html += `</div>`;
-    html += `<div class="test-body open">`;
+  var dirs = new Map();
+  for (var i = 0; i < filtered.length; i++) {
+    var f = filtered[i];
+    if (!dirs.has(f.dir)) dirs.set(f.dir, []);
+    dirs.get(f.dir).push(f);
+  }
 
-    if (pkg.tests.length === 0) {
-      html += `<div class="no-tests">无测试</div>`;
-    } else {
-      for (const t of pkg.tests) {
-        const key = `${pkg.import_path}:${t.name}`;
-        html += `<div class="test-item" data-key="${escAttr(key)}">`;
-        html += `<span class="test-name" title="${escAttr(t.name)}">${escHtml(t.name)}</span>`;
-        html += `<span class="badge badge-idle" data-badge="${escAttr(key)}">待运行</span>`;
-        html += `<button class="btn btn-primary btn-sm" onclick="runTest('${escAttr(pkg.import_path)}','${escAttr(t.name)}',this)">运行</button>`;
-        html += `</div>`;
-      }
+  var sortedDirs = Array.from(dirs.keys()).sort();
+
+  var html = '';
+  for (var di = 0; di < sortedDirs.length; di++) {
+    var dir = sortedDirs[di];
+    var files = dirs.get(dir);
+    var totalTests = 0;
+    for (var fi = 0; fi < files.length; fi++) { totalTests += files[fi].tests.length; }
+
+    html += '<div class="tree-dir" data-dir="' + escAttr(dir) + '">';
+    html += '<div class="tree-dir-header" onclick="toggleTreeDir(this)">';
+    html += '<span class="arrow open">▶</span>';
+    html += '<span class="dir-icon">📁</span>';
+    html += '<span class="dir-name" title="' + escAttr(dir) + '">' + escapeHtml(dir) + '</span>';
+    html += '<span class="dir-count">' + files.length + ' 文件 · ' + totalTests + ' 测试</span>';
+    html += '</div>';
+    html += '<div class="tree-dir-body open">';
+
+    for (var fj = 0; fj < files.length; fj++) {
+      var f2 = files[fj];
+      var isSel = selectedFilePath === f2.path;
+      html += '<div class="tree-file' + (isSel ? ' selected' : '') + '" data-file="' + escAttr(f2.path) + '" onclick="selectFile(\'' + escAttr(f2.path) + '\')">';
+      html += '<span class="file-icon">🧪</span>';
+      html += '<span class="file-name" title="' + escAttr(f2.path) + '">' + escapeHtml(f2.name) + '</span>';
+      html += '<span class="file-count">' + f2.tests.length + '</span>';
+      html += '<span class="badge badge-idle file-badge" data-file-badge="' + escAttr(f2.path) + '">待运行</span>';
+      html += '</div>';
     }
 
-    html += `</div></div>`;
+    html += '</div></div>';
   }
-  listEl.innerHTML = html;
+  panelEl.innerHTML = html;
 }
 
-// ---- Filter ----
-function filterTests() {
-  searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
-  renderTestList();
-}
-
-function getFilteredPackages() {
-  if (!searchTerm) return allPackages;
-  return allPackages
-    .map(pkg => ({
-      ...pkg,
-      tests: pkg.tests.filter(t => t.name.toLowerCase().includes(searchTerm)),
-    }))
-    .filter(pkg => pkg.tests.length > 0);
-}
-
-function togglePkg(header) {
-  const body = header.nextElementSibling;
-  const arrow = header.querySelector('.arrow');
+function toggleTreeDir(header) {
+  var body = header.nextElementSibling;
+  var arrow = header.querySelector('.arrow');
   body.classList.toggle('open');
   arrow.classList.toggle('open');
 }
 
-// ---- Test Execution ----
+function selectFile(filePath) {
+  selectedFilePath = filePath;
+  selectedFileData = null;
+  for (var i = 0; i < allFiles.length; i++) {
+    if (allFiles[i].path === filePath) { selectedFileData = allFiles[i]; break; }
+  }
+
+  renderFileTree();
+
+  var panelEl = document.getElementById('testCasesPanel');
+  if (!selectedFileData || selectedFileData.tests.length === 0) {
+    panelEl.innerHTML = '<div class="placeholder-state"><div style="font-size:32px;opacity:.3;">📄</div><div>该文件无测试函数</div></div>';
+    return;
+  }
+
+  var html = '';
+  html += '<div class="test-cases-header">';
+  html += '<div class="tc-file" title="' + escAttr(selectedFileData.path) + '">' + escapeHtml(selectedFileData.name) + '</div>';
+  html += '<div class="tc-meta"><span>' + escapeHtml(selectedFileData.package_path) + '</span><span>' + selectedFileData.tests.length + ' 个测试</span></div>';
+  html += '</div>';
+  html += '<div class="test-cases-actions">';
+  html += '<button class="btn btn-primary btn-sm" onclick="runFileAll(\'' + escAttr(selectedFileData.path) + '\')">运行全部</button>';
+  html += '</div>';
+  html += '<div class="test-cases-body">';
+
+  for (var j = 0; j < selectedFileData.tests.length; j++) {
+    var t = selectedFileData.tests[j];
+    var key = selectedFileData.package_path + ':' + t.name;
+    html += '<div class="test-item" data-key="' + escAttr(key) + '">';
+    html += '<span class="test-name" title="' + escAttr(t.name) + '">' + escapeHtml(t.name) + '</span>';
+    html += '<span class="badge badge-idle" data-badge="' + escAttr(key) + '">待运行</span>';
+    html += '<button class="btn btn-primary btn-sm" onclick="runTest(\'' + escAttr(selectedFileData.package_path) + '\',\'' + escAttr(t.name) + '\',this)">运行</button>';
+    html += '</div>';
+  }
+
+  html += '</div>';
+  panelEl.innerHTML = html;
+}
+
+function onSearch() {
+  searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+  renderFileTree();
+}
+
 async function runTest(pkg, testName, btn) {
   btn.disabled = true;
-  const key = `${pkg}:${testName}`;
+  var key = pkg + ':' + testName;
   setBadge(key, 'running', '运行中');
 
   try {
-    const { run_id } = await api('/api/tests/run', {
+    var data = await api('/api/tests/run', {
       method: 'POST',
-      body: JSON.stringify({ pkg, test: testName }),
+      body: JSON.stringify({ pkg: pkg, test: testName }),
     });
-    pollRun(run_id, key, btn);
+    pollRun(data.run_id, key, btn);
   } catch (err) {
     setBadge(key, 'error', err.message);
     btn.disabled = false;
   }
 }
 
-async function runPkg(pkg) {
-  // set all tests in package to running
-  const pkgData = allPackages.find(p => p.import_path === pkg);
-  if (!pkgData) return;
+async function runFileAll(filePath) {
+  var fileData = null;
+  for (var i = 0; i < allFiles.length; i++) {
+    if (allFiles[i].path === filePath) { fileData = allFiles[i]; break; }
+  }
+  if (!fileData) return;
 
-  const btn = document.querySelector(`[data-pkg="${escAttr(pkg)}"] .pkg-run-all`);
+  var pkg = fileData.package_path;
+  var btn = document.querySelector('.test-cases-actions .btn');
+
   if (btn) btn.disabled = true;
-  setPkgBadge(pkg, 'running', '运行中');
+  setFileBadge(filePath, 'running', '运行中');
 
-  // mark all child tests as running
-  for (const t of pkgData.tests) {
-    setBadge(`${pkg}:${t.name}`, 'running', '运行中');
+  for (var j = 0; j < fileData.tests.length; j++) {
+    setBadge(pkg + ':' + fileData.tests[j].name, 'running', '运行中');
   }
 
   try {
-    const { run_id } = await api('/api/tests/run', {
+    var data = await api('/api/tests/run', {
       method: 'POST',
-      body: JSON.stringify({ pkg, test: '' }),
+      body: JSON.stringify({ pkg: pkg, test: '' }),
     });
-    // poll for completion
-    pollPkgRun(run_id, pkg, pkgData, btn);
+    pollFileRun(data.run_id, filePath, fileData, btn);
   } catch (err) {
-    setPkgBadge(pkg, 'error', err.message);
+    setFileBadge(filePath, 'error', err.message);
     if (btn) btn.disabled = false;
   }
 }
 
-function runAllVisible() {
-  const filtered = getFilteredPackages();
-  for (const pkg of filtered) {
-    // Run each test individually for better progress tracking
-    for (const t of pkg.tests) {
-      const key = `${pkg.import_path}:${t.name}`;
-      const btn = document.querySelector(`[data-key="${escAttr(key)}"] .btn`);
-      if (btn && !btn.disabled) {
-        runTest(pkg.import_path, t.name, btn);
-      }
-    }
-  }
-}
-
-// ---- Polling ----
 function pollRun(runId, key, btn) {
-  const interval = setInterval(async () => {
+  var interval = setInterval(async function() {
     try {
-      const result = await api(`/api/tests/run/${runId}`);
+      var result = await api('/api/tests/run/' + runId);
 
-      // update output panel for the currently selected run
       if (currentRun.runId === runId) {
         displayOutput(result);
       }
 
       if (result.status !== 'running') {
         clearInterval(interval);
-        showOutputForRun(result); // auto-show on completion
+        showOutputForRun(result);
 
         if (result.status === 'passed') {
           setBadge(key, 'pass', '通过');
@@ -538,10 +789,10 @@ function pollRun(runId, key, btn) {
   }, 500);
 }
 
-function pollPkgRun(runId, pkg, pkgData, btn) {
-  const interval = setInterval(async () => {
+function pollFileRun(runId, filePath, fileData, btn) {
+  var interval = setInterval(async function() {
     try {
-      const result = await api(`/api/tests/run/${runId}`);
+      var result = await api('/api/tests/run/' + runId);
 
       if (currentRun.runId === runId) {
         displayOutput(result);
@@ -551,98 +802,261 @@ function pollPkgRun(runId, pkg, pkgData, btn) {
         clearInterval(interval);
         showOutputForRun(result);
 
-        // Determine individual test results from output
-        const output = result.output || '';
-        for (const t of pkgData.tests) {
-          const key = `${pkg}:${t.name}`;
-          const re = new RegExp(`--- (PASS|FAIL):\\s+${escapeRegex(t.name)}\\b`);
-          const m = output.match(re);
+        var output = result.output || '';
+        for (var i = 0; i < fileData.tests.length; i++) {
+          var t = fileData.tests[i];
+          var key = fileData.package_path + ':' + t.name;
+          var re = new RegExp('--- (PASS|FAIL):\\s+' + escapeRegex(t.name) + '\\b');
+          var m = output.match(re);
           if (m) {
             setBadge(key, m[1] === 'PASS' ? 'pass' : 'fail', m[1] === 'PASS' ? '通过' : '失败');
           } else {
-            // Mark as error if no match found
             setBadge(key, 'error', '未知');
           }
         }
 
         if (result.status === 'passed') {
-          setPkgBadge(pkg, 'pass', '通过');
+          setFileBadge(filePath, 'pass', '通过');
         } else if (result.status === 'failed') {
-          setPkgBadge(pkg, 'fail', '失败');
+          setFileBadge(filePath, 'fail', '失败');
         } else {
-          setPkgBadge(pkg, 'error', '错误');
+          setFileBadge(filePath, 'error', '错误');
         }
 
         if (btn) btn.disabled = false;
       }
     } catch (err) {
       clearInterval(interval);
-      setPkgBadge(pkg, 'error', err.message);
+      setFileBadge(filePath, 'error', err.message);
       if (btn) btn.disabled = false;
     }
   }, 500);
 }
 
-// ---- Output Display ----
 function showOutputForRun(result) {
   currentRun.runId = result.run_id;
   displayOutput(result);
 }
 
+var _rawOutput = '';
+var _showingStructured = false;
+
 function displayOutput(result) {
-  const titleEl = document.getElementById('outputTitle');
-  const metaEl = document.getElementById('outputMeta');
-  const bodyEl = document.getElementById('outputBody');
+  var titleEl = document.getElementById('outputTitle');
+  var metaEl = document.getElementById('outputMeta');
+  var bodyEl = document.getElementById('outputBody');
+  var toggleEl = document.getElementById('viewToggle');
 
-  const testLabel = result.test || (result.pkg ? result.pkg.split('/').pop() : '');
-  titleEl.textContent = `🧪 ${testLabel}`;
+  var testLabel = result.test || (result.pkg ? result.pkg.split('/').pop() : '');
+  titleEl.textContent = '🧪 ' + testLabel;
 
-  const duration = result.duration_ms ? `${result.duration_ms}ms` : '-';
-  const statusMap = { running: '运行中', passed: '✅ 通过', failed: '❌ 失败', error: '⚠️ 错误' };
-  metaEl.textContent = `状态: ${statusMap[result.status] || result.status} | 耗时: ${duration}`;
+  var duration = result.duration_ms ? (result.duration_ms + 'ms') : '-';
+  var statusMap = { running: '运行中', passed: '✅ 通过', failed: '❌ 失败', error: '⚠️ 错误' };
+  metaEl.textContent = '状态: ' + (statusMap[result.status] || result.status) + ' | 耗时: ' + duration;
 
-  if (result.output && result.output.trim()) {
-    bodyEl.innerHTML = ansiToHtml(escapeHtml(result.output));
-  } else if (result.status === 'running') {
-    bodyEl.innerHTML = '<span class="info-line">等待测试输出...</span>\n';
-  } else {
-    bodyEl.innerHTML = '(无输出)';
+  var rawOutput = result.output && result.output.trim() ? result.output : null;
+  currentAssertions = result.assertions || [];
+  currentDiffBlocks = rawOutput ? parseDiffBlocks(rawOutput) : [];
+
+  // Store cleaned raw output for toggle
+  _rawOutput = rawOutput ? rawOutput.replace(/<<<ASSERT_START>>>[\s\S]*?<<<ASSERT_END>>>\n?/g, '') : '';
+
+  if (result.status === 'running') {
+    toggleEl.classList.remove('show');
+    bodyEl.innerHTML = '<div class="spinner" style="margin:40px auto"></div><div style="text-align:center;color:#888;margin-top:8px">测试运行中...</div>';
+    return;
   }
 
-  // auto-scroll to bottom
-  bodyEl.scrollTop = bodyEl.scrollHeight;
+  if (currentAssertions.length > 0) {
+    // Default to vitest-style structured view
+    toggleEl.classList.add('show');
+    _showingStructured = true;
+    document.getElementById('btnStructured').classList.add('active');
+    document.getElementById('btnRaw').classList.remove('active');
+    bodyEl.innerHTML = renderVitestView(currentAssertions, result);
+  } else if (_rawOutput) {
+    toggleEl.classList.remove('show');
+    _showingStructured = false;
+    bodyEl.innerHTML = ansiToHtml(escapeHtml(_rawOutput));
+  } else {
+    toggleEl.classList.remove('show');
+    bodyEl.innerHTML = '<div class="output-empty">(无输出)</div>';
+  }
+
+  bodyEl.scrollTop = 0;
+}
+
+function renderVitestView(assertions, result) {
+  var total = assertions.length;
+  var passed = 0;
+  for (var i = 0; i < total; i++) { if (assertions[i].passed) passed++; }
+  var failed = total - passed;
+
+  var html = '';
+
+  // Header
+  var allPassed = failed === 0;
+  html += '<div class="vitest-header">';
+  if (allPassed) {
+    html += '<span class="icon-pass">✓</span>';
+    html += '<span class="test-name">All assertions passed</span>';
+  } else {
+    html += '<span class="icon-fail">✗</span>';
+    html += '<span class="test-name">Assertion failures</span>';
+  }
+  html += '<span class="stats">' + total + ' assertions · ' + passed + ' passed · ' + failed + ' failed</span>';
+  html += '</div>';
+
+  // Assertion cards
+  for (var j = 0; j < assertions.length; j++) {
+    html += renderOneAssertion(assertions[j]);
+  }
+
+  return html;
+}
+
+function renderOneAssertion(a) {
+  var pass = a.passed;
+  var cls = pass ? 'pass' : 'fail';
+  var badge = pass ? '✓' : '✗';
+  var html = '';
+
+  if (pass) {
+    // Compact pass line
+    html += '<div class="assert-header ' + cls + '" style="margin-bottom:4px;border-radius:6px;border:1px solid #333">';
+    html += '<span class="assert-badge ' + cls + '">' + badge + '</span>';
+    html += '<span class="assert-label">' + escapeHtml(a.label) + '</span>';
+    html += '</div>';
+    return html;
+  }
+
+  // Failed: show diff table + inline diff
+  html += '<div class="assert-card" style="margin-bottom:16px">';
+  html += '<div class="assert-header ' + cls + '">';
+  html += '<span class="assert-badge ' + cls + '">' + badge + '</span>';
+  html += '<span class="assert-label">' + escapeHtml(a.label) + '</span>';
+  if (a.diffs && a.diffs.length) {
+    html += '<span class="assert-mismatch-summary">' + a.diffs.length + ' 处不同</span>';
+  }
+  html += '</div>';
+
+  // Field diff table
+  if (a.diffs && a.diffs.length > 0) {
+    html += '<div class="diff-scroll" style="max-height:350px">';
+    html += '<table class="diff-fields"><thead><tr>';
+    html += '<th>Field</th><th>Expected</th><th>Actual</th>';
+    html += '</tr></thead><tbody>';
+
+    for (var k = 0; k < a.diffs.length; k++) {
+      var d = a.diffs[k];
+      var rowCls = d.kind === 'changed' ? 'changed' : (d.kind === 'added' ? 'added' : 'removed');
+      html += '<tr class="' + rowCls + '">';
+      html += '<td class="field-name">' + escapeHtml(d.field) + '</td>';
+      html += '<td class="field-val' + (d.expected == null ? ' field-empty' : '') + '">' + escapeHtml(valStr(d.expected)) + '</td>';
+      html += '<td class="field-val' + (d.actual == null ? ' field-empty' : '') + '">' + escapeHtml(valStr(d.actual)) + '</td>';
+      html += '</tr>';
+    }
+
+    html += '</tbody></table></div>';
+  }
+
+  // Vitest-style inline JSON diff
+  if (a.expected && a.actual) {
+    html += renderInlineDiff(a.expected, a.actual);
+  }
+
+  html += '</div>';
+  return html;
+}
+
+function renderInlineDiff(expected, actual) {
+  var rows = computeLineDiff(expected, actual);
+
+  var html = '<div class="inline-diff">';
+  html += '<div class="inline-diff-header">';
+  html += '<span class="minus">− Expected</span>';
+  html += '<span class="plus">+ Received</span>';
+  html += '</div>';
+  html += '<div class="inline-diff-body">';
+
+  for (var i = 0; i < rows.length; i++) {
+    var r = rows[i];
+    if (r.type === 'same') {
+      html += '<div class="inline-line same">  ' + escapeHtml(r.left) + '</div>';
+    } else if (r.type === 'del') {
+      html += '<div class="inline-line del">− ' + escapeHtml(r.left) + '</div>';
+    } else {
+      html += '<div class="inline-line add">+ ' + escapeHtml(r.right) + '</div>';
+    }
+  }
+
+  html += '</div></div>';
+  return html;
 }
 
 function clearOutput() {
   document.getElementById('outputTitle').textContent = '输出';
   document.getElementById('outputMeta').textContent = '';
-  document.getElementById('outputBody').innerHTML = `<div class="output-empty">选择测试并点击「运行」查看输出</div>`;
+  document.getElementById('outputBody').innerHTML = '<div class="output-empty">选择测试并点击「运行」查看输出</div>';
+  document.getElementById('viewToggle').classList.remove('show');
   currentRun.runId = null;
+  currentAssertions = [];
+  currentDiffBlocks = [];
+  _rawOutput = '';
+  _showingStructured = false;
 }
 
-// ---- Helpers ----
+function switchToStructured() {
+  var metaEl = document.getElementById('outputMeta');
+  var bodyEl = document.getElementById('outputBody');
+  _showingStructured = true;
+  document.getElementById('btnStructured').classList.add('active');
+  document.getElementById('btnRaw').classList.remove('active');
+
+  if (currentAssertions.length > 0) {
+    bodyEl.innerHTML = renderVitestView(currentAssertions, { status: 'done' });
+  } else if (currentDiffBlocks.length > 0) {
+    // Fallback: render inline diff from raw output markers
+    bodyEl.innerHTML = '<div class="vitest-header"><span class="icon-fail">✗</span><span class="test-name">Diff</span></div>';
+    bodyEl.innerHTML += renderInlineDiff(currentDiffBlocks[0].expected, currentDiffBlocks[0].actual);
+  }
+}
+
+function switchToRaw() {
+  var bodyEl = document.getElementById('outputBody');
+  _showingStructured = false;
+  document.getElementById('btnStructured').classList.remove('active');
+  document.getElementById('btnRaw').classList.add('active');
+
+  if (_rawOutput) {
+    bodyEl.innerHTML = ansiToHtml(escapeHtml(_rawOutput));
+  } else {
+    bodyEl.innerHTML = '<div class="output-empty">(无原始输出)</div>';
+  }
+}
+
 function setBadge(key, status, label) {
-  const el = document.querySelector(`[data-badge="${escAttr(key)}"]`);
+  var el = document.querySelector('[data-badge="' + escAttr(key) + '"]');
   if (!el) return;
-  el.className = `badge badge-${status}`;
+  el.className = 'badge badge-' + status;
   el.textContent = label;
 }
 
-function setPkgBadge(pkg, status, label) {
-  const el = document.querySelector(`[data-badge-pkg="${escAttr(pkg)}"]`);
+function setFileBadge(filePath, status, label) {
+  var el = document.querySelector('[data-file-badge="' + escAttr(filePath) + '"]');
   if (!el) return;
-  el.className = `badge badge-${status}`;
+  el.className = 'badge badge-' + status + ' file-badge';
   el.textContent = label;
 }
 
-function escHtml(s) {
+function escapeHtml(s) {
   if (!s) return '';
   return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
 
 function escAttr(s) {
   if (!s) return '';
-  return escHtml(s).replace(/'/g, '&#39;');
+  return escapeHtml(s).replace(/'/g, '&#39;');
 }
 
 function escapeRegex(s) {
@@ -651,26 +1065,74 @@ function escapeRegex(s) {
 }
 
 function ansiToHtml(text) {
-  return text
-    .split('\n')
-    .map(line => {
-      let cls = '';
-      if (/^--- PASS:/i.test(line)) cls = 'pass-line';
-      else if (/^--- FAIL:/i.test(line)) cls = 'fail-line';
-      else if (/^=== RUN/i.test(line)) cls = 'info-line';
-      else if (/^PASS$/i.test(line)) cls = 'pass-line';
-      else if (/^FAIL/i.test(line)) cls = 'fail-line';
-      else if (/TIMEOUT/i.test(line)) cls = 'timeout-line';
-      else if (/^ok\s+/i.test(line)) cls = 'pass-line';
-      else if (/^--- TIMEOUT/i.test(line)) cls = 'timeout-line';
-
-      if (cls) return `<span class="${cls}">${escHtml(line)}</span>`;
-      return escHtml(line);
-    })
-    .join('\n');
+  return text.split('\n').map(function(line) {
+    var cls = '';
+    if (/^--- PASS:/i.test(line)) cls = 'pass-line';
+    else if (/^--- FAIL:/i.test(line)) cls = 'fail-line';
+    else if (/^=== RUN/i.test(line)) cls = 'info-line';
+    else if (/^PASS$/i.test(line)) cls = 'pass-line';
+    else if (/^FAIL/i.test(line)) cls = 'fail-line';
+    else if (/TIMEOUT/i.test(line)) cls = 'timeout-line';
+    else if (/^ok\s+/i.test(line)) cls = 'pass-line';
+    else if (/^--- TIMEOUT/i.test(line)) cls = 'timeout-line';
+    if (cls) return '<span class="' + cls + '">' + escapeHtml(line) + '</span>';
+    return escapeHtml(line);
+  }).join('\n');
 }
 
-// ---- Init ----
+var currentAssertions = [];
+var currentDiffBlocks = [];
+
+function parseDiffBlocks(text) {
+  var blocks = [];
+  var re = /<<<EXPECTED_JSON>>>\n([\s\S]*?)\n<<<ACTUAL_JSON>>>\n([\s\S]*?)\n<<<END_DIFF>>>/g;
+  var m;
+  while ((m = re.exec(text)) !== null) {
+    blocks.push({ expected: m[1], actual: m[2] });
+  }
+  return blocks;
+}
+
+function computeLineDiff(expected, actual) {
+  var eLines = expected.split('\n');
+  var aLines = actual.split('\n');
+  var m = eLines.length, n = aLines.length;
+
+  var dp = Array.from({ length: m + 1 }, function() { return new Uint16Array(n + 1); });
+  for (var i = 1; i <= m; i++)
+    for (var j = 1; j <= n; j++)
+      dp[i][j] = eLines[i - 1] === aLines[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+
+  var rows = [];
+  var i = m, j = n;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && eLines[i - 1] === aLines[j - 1]) {
+      rows.unshift({ type: 'same', left: eLines[i - 1], right: aLines[j - 1], lIdx: 0, rIdx: 0 });
+      i--; j--;
+    } else if (j > 0 && (i === 0 || dp[i][j - 1] >= dp[i - 1][j])) {
+      rows.unshift({ type: 'add', left: null, right: aLines[j - 1], lIdx: 0, rIdx: 0 });
+      j--;
+    } else {
+      rows.unshift({ type: 'del', left: eLines[i - 1], right: null, lIdx: 0, rIdx: 0 });
+      i--;
+    }
+  }
+
+  var li = 0, ri = 0;
+  for (var k = 0; k < rows.length; k++) {
+    var r = rows[k];
+    if (r.left !== null) r.lIdx = ++li;
+    if (r.right !== null) r.rIdx = ++ri;
+  }
+  return rows;
+}
+
+function valStr(v) {
+  if (v === null || v === undefined) return '(空)';
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+
 refreshTests();
 </script>
 </body>

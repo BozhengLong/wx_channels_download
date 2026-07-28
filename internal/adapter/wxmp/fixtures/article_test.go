@@ -7,7 +7,6 @@ import (
 	wxmp "wx_channel/internal/adapter/wxmp"
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
-	scraper "wx_channel/pkg/scraper/wxmp"
 )
 
 const articleFixtureJSON = `{
@@ -45,7 +44,7 @@ const articleFixtureJSON = `{
 }`
 
 func TestToAccount_FromArticleFixture(t *testing.T) {
-	var data scraper.ArticleCgiDataNew
+	var data wxmp.ArticleCgiDataNew
 	if err := json.Unmarshal([]byte(articleFixtureJSON), &data); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
@@ -75,7 +74,7 @@ func TestToAccount_FromArticleFixture(t *testing.T) {
 }
 
 func TestToContent_FromArticleFixture(t *testing.T) {
-	var data scraper.ArticleCgiDataNew
+	var data wxmp.ArticleCgiDataNew
 	if err := json.Unmarshal([]byte(articleFixtureJSON), &data); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}

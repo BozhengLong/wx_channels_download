@@ -2,18 +2,22 @@ package testui
 
 import (
 	"bufio"
-	"bytes"
+	"encoding/json"
+	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
-	"time"
 )
 
-// PackageInfo holds test metadata for a single package.
-type PackageInfo struct {
-	ImportPath string     `json:"import_path"`
-	Name       string     `json:"name"`
-	Tests      []TestInfo `json:"tests"`
+// TestFileInfo holds metadata for a single test file.
+type TestFileInfo struct {
+	Path        string     `json:"path"`         // "internal/testui/server_test.go"
+	Dir         string     `json:"dir"`          // "internal/testui"
+	Name        string     `json:"name"`         // "server_test.go"
+	PackagePath string     `json:"package_path"` // "wx_channel/internal/testui"
+	Tests       []TestInfo `json:"tests"`
 }
 
 // TestInfo holds a single test function's metadata.
@@ -22,18 +26,18 @@ type TestInfo struct {
 }
 
 type discoverer struct {
-	mu      sync.RWMutex
-	cached  []PackageInfo
-	modDir  string
+	mu     sync.RWMutex
+	cached []TestFileInfo
+	modDir string
 }
 
 func newDiscoverer(modDir string) *discoverer {
 	return &discoverer{modDir: modDir}
 }
 
-// Discover runs go list and go test -list to find all test functions.
-// Results are cached; the cache TTL is 30 seconds.
-func (d *discoverer) Discover() ([]PackageInfo, error) {
+// Discover runs go list -json to find all packages, then parses test files
+// with a regex to extract test function names. Results are cached.
+func (d *discoverer) Discover() ([]TestFileInfo, error) {
 	d.mu.RLock()
 	if d.cached != nil {
 		d.mu.RUnlock()
@@ -41,50 +45,61 @@ func (d *discoverer) Discover() ([]PackageInfo, error) {
 	}
 	d.mu.RUnlock()
 
-	packages, err := d.listPackages()
+	cmd := exec.Command("go", "list", "-json", "./...")
+	cmd.Dir = d.modDir
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, err
 	}
 
-	var mu sync.Mutex
-	var all []PackageInfo
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, 4) // limit concurrency
+	var files []TestFileInfo
+	decoder := json.NewDecoder(strings.NewReader(string(out)))
 
-	for _, pkg := range packages {
-		wg.Add(1)
-		go func(p string) {
-			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
+	for decoder.More() {
+		var pkg struct {
+			ImportPath   string
+			Dir          string
+			TestGoFiles  []string
+			XTestGoFiles []string
+		}
+		if err := decoder.Decode(&pkg); err != nil {
+			continue
+		}
+		allTestFiles := append(pkg.TestGoFiles, pkg.XTestGoFiles...)
+		if len(allTestFiles) == 0 {
+			continue
+		}
 
-			tests, err := d.listTests(p)
+		absDir := pkg.Dir
+		relDir, err := filepath.Rel(d.modDir, absDir)
+		if err != nil {
+			relDir = absDir
+		}
+		// Use forward slashes for consistency
+		relDir = filepath.ToSlash(relDir)
+
+		for _, testFile := range allTestFiles {
+			absPath := filepath.Join(absDir, testFile)
+			tests, err := parseTestFunctions(absPath)
 			if err != nil || len(tests) == 0 {
-				return
+				continue
 			}
-			info := PackageInfo{
-				ImportPath: p,
-				Name:       shortName(p),
-				Tests:      tests,
-			}
-			mu.Lock()
-			all = append(all, info)
-			mu.Unlock()
-		}(pkg)
+			relPath := filepath.ToSlash(filepath.Join(relDir, testFile))
+			files = append(files, TestFileInfo{
+				Path:        relPath,
+				Dir:         relDir,
+				Name:        testFile,
+				PackagePath: pkg.ImportPath,
+				Tests:       tests,
+			})
+		}
 	}
-	wg.Wait()
 
 	d.mu.Lock()
-	d.cached = all
-	// auto-clear after 30 seconds
-	time.AfterFunc(30*time.Second, func() {
-		d.mu.Lock()
-		d.cached = nil
-		d.mu.Unlock()
-	})
+	d.cached = files
 	d.mu.Unlock()
 
-	return all, nil
+	return files, nil
 }
 
 // InvalidateCache clears the cached test list so the next call re-discovers.
@@ -94,54 +109,23 @@ func (d *discoverer) InvalidateCache() {
 	d.mu.Unlock()
 }
 
-// listPackages runs go list ./... and returns all package import paths.
-func (d *discoverer) listPackages() ([]string, error) {
-	cmd := exec.Command("go", "list", "./...")
-	cmd.Dir = d.modDir
-	out, err := cmd.Output()
+var testFuncRe = regexp.MustCompile(`func\s+(Test\w+|Benchmark\w+|Fuzz\w+)\s*\(`)
+
+// parseTestFunctions reads a test file and extracts test function names.
+func parseTestFunctions(absPath string) ([]TestInfo, error) {
+	f, err := os.Open(absPath)
 	if err != nil {
 		return nil, err
 	}
-	var pkgs []string
-	scanner := bufio.NewScanner(bytes.NewReader(out))
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line != "" {
-			pkgs = append(pkgs, line)
-		}
-	}
-	return pkgs, nil
-}
+	defer f.Close()
 
-// listTests runs go test -list for a single package.
-func (d *discoverer) listTests(pkg string) ([]TestInfo, error) {
-	cmd := exec.Command("go", "test", "-list", ".*", pkg)
-	cmd.Dir = d.modDir
-	out, err := cmd.Output()
-	if err != nil {
-		// skip packages that have no test files
-		return nil, nil
-	}
 	var tests []TestInfo
-	scanner := bufio.NewScanner(bytes.NewReader(out))
+	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		// Filter out lines that are not test names
-		// go test -list output: test names, then "ok   pkg  0.123s" or "?    pkg [no test files]"
-		if line == "" || strings.HasPrefix(line, "ok") || strings.HasPrefix(line, "?") {
-			continue
-		}
-		if strings.HasPrefix(line, "Test") || strings.HasPrefix(line, "Benchmark") || strings.HasPrefix(line, "Example") {
-			tests = append(tests, TestInfo{Name: line})
+		matches := testFuncRe.FindStringSubmatch(scanner.Text())
+		if len(matches) >= 2 {
+			tests = append(tests, TestInfo{Name: matches[1]})
 		}
 	}
-	return tests, nil
-}
-
-// shortName returns the short package display name (last component after last "/").
-func shortName(importPath string) string {
-	if idx := strings.LastIndex(importPath, "/"); idx >= 0 {
-		return importPath[idx+1:]
-	}
-	return importPath
+	return tests, scanner.Err()
 }

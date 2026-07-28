@@ -3,12 +3,15 @@ package wxchannels_test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 
 	wxchannels "wx_channel/internal/adapter/wxchannels"
 	"wx_channel/internal/database/model"
+	"wx_channel/internal/download/registry"
+	"wx_channel/internal/testui"
 )
 
 const videoFeedJSON = `{
@@ -603,32 +606,96 @@ func assertStrictEqual(t *testing.T, label string, expected, actual any) {
 		av = av.Elem()
 	}
 
+	result := testui.AssertResult{Label: label, Passed: true}
+
 	if ev.Kind() != reflect.Struct || av.Kind() != reflect.Struct {
 		expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
 		actualJSON, _ := json.MarshalIndent(actual, "", "  ")
 		if string(expectedJSON) != string(actualJSON) {
-			t.Errorf("%s:\n--- expected\n+++ actual\n%s\n%s",
-				label, string(expectedJSON), string(actualJSON))
+			result.Passed = false
+			result.Expected = string(expectedJSON)
+			result.Actual = string(actualJSON)
 		}
-		return
+	} else {
+		diffs := compareStructFields(ev, av)
+		if len(diffs) > 0 {
+			result.Passed = false
+			result.Diffs = diffs
+			eJSON, _ := json.MarshalIndent(expected, "", "  ")
+			aJSON, _ := json.MarshalIndent(actual, "", "  ")
+			result.Expected = string(eJSON)
+			result.Actual = string(aJSON)
+		}
 	}
 
-	var mismatches []string
+	// Emit structured assertion result for the runner to parse
+	emitAssert(t, result)
+
+	if !result.Passed {
+		// Human-readable summary for raw output
+		var lines []string
+		if len(result.Diffs) > 0 {
+			for _, d := range result.Diffs {
+				switch d.Kind {
+				case testui.DiffChanged:
+					lines = append(lines, fmt.Sprintf("  %s: expected %v, got %v", d.Field, d.Expected, d.Actual))
+				case testui.DiffRemoved:
+					lines = append(lines, fmt.Sprintf("  %s: expected %v, missing", d.Field, d.Expected))
+				case testui.DiffAdded:
+					lines = append(lines, fmt.Sprintf("  %s: unexpected %v", d.Field, d.Actual))
+				}
+			}
+		}
+		t.Errorf("%s:\n%s\n<<<EXPECTED_JSON>>>\n%s\n<<<ACTUAL_JSON>>>\n%s\n<<<END_DIFF>>>",
+			label, strings.Join(lines, "\n"), result.Expected, result.Actual)
+	}
+}
+
+// compareStructFields compares two reflected structs field-by-field,
+// classifying each difference as changed, added, or removed.
+func compareStructFields(ev, av reflect.Value) []testui.FieldDiff {
 	et := ev.Type()
+	var diffs []testui.FieldDiff
+
 	for i := 0; i < et.NumField(); i++ {
-		expectedVal := ev.Field(i)
-		if expectedVal.IsZero() {
+		name := et.Field(i).Name
+		ev := ev.Field(i)
+		av := av.Field(i)
+
+		evZero := ev.IsZero()
+		avZero := av.IsZero()
+
+		if evZero && avZero {
 			continue
 		}
-		actualVal := av.Field(i)
-		if !reflect.DeepEqual(expectedVal.Interface(), actualVal.Interface()) {
-			mismatches = append(mismatches, fmt.Sprintf("  %s: expected %v, got %v",
-				et.Field(i).Name, expectedVal.Interface(), actualVal.Interface()))
+		if !evZero && avZero {
+			diffs = append(diffs, testui.FieldDiff{
+				Field:    name,
+				Kind:     testui.DiffRemoved,
+				Expected: ev.Interface(),
+			})
+		} else if evZero && !avZero {
+			diffs = append(diffs, testui.FieldDiff{
+				Field:  name,
+				Kind:   testui.DiffAdded,
+				Actual: av.Interface(),
+			})
+		} else if !reflect.DeepEqual(ev.Interface(), av.Interface()) {
+			diffs = append(diffs, testui.FieldDiff{
+				Field:    name,
+				Kind:     testui.DiffChanged,
+				Expected: ev.Interface(),
+				Actual:   av.Interface(),
+			})
 		}
 	}
-	if len(mismatches) > 0 {
-		t.Errorf("%s:\n%s", label, strings.Join(mismatches, "\n"))
-	}
+	return diffs
+}
+
+func emitAssert(t testing.TB, r testui.AssertResult) {
+	t.Helper()
+	b, _ := json.Marshal(r)
+	fmt.Fprintf(os.Stderr, "<<<ASSERT_START>>>\n%s\n<<<ASSERT_END>>>\n", string(b))
 }
 
 func TestBuildBrowseRecord_FromVideoFeedJSON(t *testing.T) {
@@ -675,6 +742,9 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		SavePath: "/downloads/wx_mp",
 	}
 	info, content, account, err := h.BuildDownloadTask(contentJSON, config)
+	if err != nil {
+		t.Fatalf("build download task failed: %v", err)
+	}
 
 	assertStrictEqual(t, "Account", model.Account{
 		Id:         "wx_channels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
@@ -752,11 +822,11 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 					MergeOrder: 0,
 					Extra:      extraJSON,
 				},
-				Endpoints: []model.DownloadEndpoint{
+				Endpoints: []model.DownloadEndpoint{{
 					Protocol:   "https",
 					URL:         "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
 					Enabled:    1,
-				},
+				}},
 			},
 			{
 				Resource: model.DownloadResource{

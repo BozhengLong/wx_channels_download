@@ -72,12 +72,12 @@ func (s *Server) handleIndex(ctx *gin.Context) {
 }
 
 type listTestsResponse struct {
-	Packages []PackageInfo `json:"packages"`
-	ModDir   string        `json:"mod_dir"`
+	Files  []TestFileInfo `json:"files"`
+	ModDir string         `json:"mod_dir"`
 }
 
 func (s *Server) handleListTests(ctx *gin.Context) {
-	packages, err := s.disc.Discover()
+	files, err := s.disc.Discover()
 	if err != nil {
 		ctx.JSON(http.StatusOK, gin.H{
 			"code": 1,
@@ -85,14 +85,14 @@ func (s *Server) handleListTests(ctx *gin.Context) {
 		})
 		return
 	}
-	if packages == nil {
-		packages = []PackageInfo{}
+	if files == nil {
+		files = []TestFileInfo{}
 	}
 	ctx.JSON(http.StatusOK, gin.H{
 		"code": 0,
 		"data": listTestsResponse{
-			Packages: packages,
-			ModDir:   s.modDir,
+			Files:  files,
+			ModDir: s.modDir,
 		},
 	})
 }

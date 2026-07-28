@@ -109,7 +109,7 @@ func TestIntegration_FullFlow(t *testing.T) {
 	listReq := httptest.NewRequest("GET", "/api/tests", nil)
 
 	// Poll for discovery completion (up to 90 seconds)
-	var discoveredPkgs []PackageInfo
+	var discoveredFiles []TestFileInfo
 	deadline := time.Now().Add(90 * time.Second)
 	for time.Now().Before(deadline) {
 		listW := httptest.NewRecorder()
@@ -118,7 +118,7 @@ func TestIntegration_FullFlow(t *testing.T) {
 		var listResp struct {
 			Code int `json:"code"`
 			Data struct {
-				Packages []PackageInfo `json:"packages"`
+				Files []TestFileInfo `json:"files"`
 			} `json:"data"`
 		}
 		if err := json.Unmarshal(listW.Body.Bytes(), &listResp); err != nil {
@@ -127,23 +127,23 @@ func TestIntegration_FullFlow(t *testing.T) {
 		if listResp.Code != 0 {
 			t.Fatalf("list API code=%d", listResp.Code)
 		}
-		if len(listResp.Data.Packages) > 0 {
-			discoveredPkgs = listResp.Data.Packages
+		if len(listResp.Data.Files) > 0 {
+			discoveredFiles = listResp.Data.Files
 			break
 		}
 		time.Sleep(2 * time.Second)
 	}
 
-	if len(discoveredPkgs) == 0 {
+	if len(discoveredFiles) == 0 {
 		t.Fatal("no tests discovered within deadline")
 	}
 
-	// Find first package with tests
+	// Find first file with tests
 	var targetPkg, targetTest string
-	for _, pkg := range discoveredPkgs {
-		if len(pkg.Tests) > 0 {
-			targetPkg = pkg.ImportPath
-			targetTest = pkg.Tests[0].Name
+	for _, f := range discoveredFiles {
+		if len(f.Tests) > 0 {
+			targetPkg = f.PackagePath
+			targetTest = f.Tests[0].Name
 			break
 		}
 	}

@@ -1,12 +1,15 @@
 package testui
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 )
@@ -21,15 +24,42 @@ const (
 	StatusError   RunStatus = "error"
 )
 
+// DiffKind classifies the type of field-level difference.
+type DiffKind string
+
+const (
+	DiffChanged DiffKind = "changed" // field exists in both, values differ
+	DiffAdded   DiffKind = "added"   // non-zero in actual, zero in expected
+	DiffRemoved DiffKind = "removed" // non-zero in expected, zero in actual
+)
+
+// FieldDiff describes a single field-level difference.
+type FieldDiff struct {
+	Field    string      `json:"field"`
+	Kind     DiffKind    `json:"kind"`
+	Expected interface{} `json:"expected,omitempty"`
+	Actual   interface{} `json:"actual,omitempty"`
+}
+
+// AssertResult holds the structured result of a single assertStrictEqual call.
+type AssertResult struct {
+	Label    string      `json:"label"`
+	Passed   bool        `json:"passed"`
+	Expected string      `json:"expected,omitempty"`
+	Actual   string      `json:"actual,omitempty"`
+	Diffs    []FieldDiff `json:"diffs,omitempty"`
+}
+
 // RunResult holds the output and metadata for a single test execution.
 type RunResult struct {
-	RunID      string    `json:"run_id"`
-	Pkg        string    `json:"pkg"`
-	Test       string    `json:"test"` // empty means all tests in the package
-	Status     RunStatus `json:"status"`
-	Output     string    `json:"output"`
-	DurationMs int64     `json:"duration_ms"`
-	StartedAt  time.Time `json:"started_at"`
+	RunID      string         `json:"run_id"`
+	Pkg        string         `json:"pkg"`
+	Test       string         `json:"test"` // empty means all tests in the package
+	Status     RunStatus      `json:"status"`
+	Output     string         `json:"output"`
+	DurationMs int64          `json:"duration_ms"`
+	StartedAt  time.Time      `json:"started_at"`
+	Assertions []AssertResult `json:"assertions,omitempty"`
 }
 
 type runner struct {
@@ -130,7 +160,37 @@ func (r *runner) execute(runID, pkg, testName string) {
 	}
 
 	result.Output = output
+	result.Assertions = parseAssertions(output)
 	result.DurationMs = elapsed
+}
+
+// parseAssertions extracts <<<ASSERT_START>>> ... <<<ASSERT_END>>> blocks from test output.
+func parseAssertions(output string) []AssertResult {
+	var results []AssertResult
+	scanner := bufio.NewScanner(strings.NewReader(output))
+	inBlock := false
+	var buf strings.Builder
+
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.Contains(line, "<<<ASSERT_START>>>") {
+			inBlock = true
+			buf.Reset()
+			continue
+		}
+		if strings.Contains(line, "<<<ASSERT_END>>>") {
+			inBlock = false
+			var r AssertResult
+			if err := json.Unmarshal([]byte(buf.String()), &r); err == nil {
+				results = append(results, r)
+			}
+			continue
+		}
+		if inBlock {
+			buf.WriteString(line)
+		}
+	}
+	return results
 }
 
 // cleanup removes runs older than 5 minutes.
