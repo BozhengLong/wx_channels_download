@@ -162,7 +162,6 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, any, error) {
 	c.ContentType = "video"
 	c.Title = obj.ObjectDesc.Description
 	c.Description = obj.ObjectDesc.Description
-	c.ContentURL = cleanMediaURL(media.URL) + media.URLToken
 	c.URL = cleanMediaURL(media.URL) + media.URLToken
 	c.CoverURL = media.ThumbUrl
 	if c.SourceURL == "" {
@@ -186,7 +185,7 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, any, error) {
 		Size:        int64(media.FileSize),
 		DecodeKey:   media.DecodeKey,
 		URL:         c.URL,
-		ContentURL:  c.ContentURL,
+		ContentURL:  c.URL,
 		Metadata:    string(md),
 		NonceId:     obj.ObjectNonceId,
 	}

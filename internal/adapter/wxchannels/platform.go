@@ -10,6 +10,7 @@ import (
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/types"
 	scraper "wx_channel/pkg/scraper/wxchannels"
 )
 
@@ -51,7 +52,7 @@ type joinLivePayload struct {
 	Contact         *scraper.ChannelsContact `json:"contact"`
 }
 
-func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*types.DownloadTaskResult, error) {
 	var config DownloadConfig
 	if err := json.Unmarshal(configRaw, &config); err != nil {
 		return nil, fmt.Errorf("解析下载配置失败: %w", err)
@@ -143,21 +144,21 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			URL:      coverURL,
 			Enabled:  1,
 		}
-		info := &registry.DownloadInfo{
-			Task: model.DownloadTaskV1{
+		info := &types.DownloadTaskResult{
+			Task: &model.DownloadTaskV1{
 				Name:         title,
+				UniqueID:     content.ExternalId,
+				PlatformId:   PlatformID,
 				Status:       model.TaskStatusWaiting,
 				SavePath:     savePath,
 				ConfigJSON:   string(configJSON),
 				MetadataJSON: string(metadataJSON),
 			},
-			Resource:  coverResource,
-			Endpoint:  coverEndpoint,
-			Resources: []registry.DownloadResourceInfo{{
-				Resource:  coverResource,
+			Resources: []*types.ResourceInfo{{
+				DownloadResource: coverResource,
 				Endpoints: []model.DownloadEndpoint{coverEndpoint},
 			}},
-			Extension: ext,
+			ContentDetail: ext,
 			Account:   account,
 			Content:   content,
 		}
@@ -174,7 +175,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			return nil, fmt.Errorf("图片类型缺少文件数据")
 		}
 
-		resources := make([]registry.DownloadResourceInfo, 0, len(files)+1)
+		resources := make([]*types.ResourceInfo, 0, len(files)+1)
 		for i, file := range files {
 			mediaURL := getMediaURL(file)
 			if mediaURL == "" {
@@ -184,8 +185,8 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			if len(files) > 1 {
 				imageName = fmt.Sprintf("%s_%d", title, i+1)
 			}
-			resources = append(resources, registry.DownloadResourceInfo{
-				Resource: model.DownloadResource{
+			resources = append(resources, &types.ResourceInfo{
+				DownloadResource: model.DownloadResource{
 					Name:     sanitizeFilename(imageName, mediaURL),
 					Kind:     "picture",
 					Size:     int64(file.FileSize),
@@ -203,8 +204,8 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		// 背景音乐
 		bgm := formatBGM(&obj)
 		if bgm != nil {
-			resources = append(resources, registry.DownloadResourceInfo{
-				Resource: model.DownloadResource{
+			resources = append(resources, &types.ResourceInfo{
+				DownloadResource: model.DownloadResource{
 					Name:     bgm.Name,
 					Kind:     "audio",
 					UniqueID: content.ExternalId + "_bgm",
@@ -231,18 +232,18 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			"decode_key":   content.ExternalId3,
 		})
 
-		return &registry.DownloadInfo{
-			Task: model.DownloadTaskV1{
+		return &types.DownloadTaskResult{
+			Task: &model.DownloadTaskV1{
 				Name:         title,
+				UniqueID:     content.ExternalId,
+				PlatformId:   PlatformID,
 				Status:       model.TaskStatusWaiting,
 				SavePath:     savePath,
 				ConfigJSON:   string(configJSON),
 				MetadataJSON: string(metadataJSON),
 			},
-			Resource:  resources[0].Resource,
-			Endpoint:  resources[0].Endpoints[0],
 			Resources: resources,
-			Extension: ext,
+			ContentDetail: ext,
 			Account:   account,
 			Content:   content,
 		}, nil
@@ -262,7 +263,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		"spec":        spec,
 		"source_url":  content.SourceURL,
 		"url":         content.URL,
-		"content_url": content.ContentURL,
+		"content_url": content.URL,
 	})
 
 	videoResource := model.DownloadResource{
@@ -279,13 +280,13 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		URL:      downloadURL,
 		Enabled:  1,
 	}
-	resources := []registry.DownloadResourceInfo{{
-		Resource:  videoResource,
+	resources := []*types.ResourceInfo{{
+		DownloadResource: videoResource,
 		Endpoints: []model.DownloadEndpoint{videoEndpoint},
 	}}
 	if config.DownloadCover && coverURL != "" {
-		resources = append(resources, registry.DownloadResourceInfo{
-			Resource: model.DownloadResource{
+		resources = append(resources, &types.ResourceInfo{
+			DownloadResource: model.DownloadResource{
 				Name:       title + ".jpg",
 				Kind:       "cover",
 				UniqueID:   content.ExternalId + "_cover",
@@ -300,18 +301,18 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		})
 	}
 
-	return &registry.DownloadInfo{
-		Task: model.DownloadTaskV1{
+	return &types.DownloadTaskResult{
+		Task: &model.DownloadTaskV1{
 			Name:         title,
+			UniqueID:     content.ExternalId,
+			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
 			SavePath:     savePath,
 			ConfigJSON:   string(configJSON),
 			MetadataJSON: string(metadataJSON),
 		},
-		Resource:  videoResource,
-		Endpoint:  videoEndpoint,
 		Resources: resources,
-		Extension: ext,
+		ContentDetail: ext,
 		Account:   account,
 		Content:   content,
 	}, nil
@@ -322,7 +323,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 //
 // UniqueID 使用 liveId + sessionStartTime 组合，以区分同一直播的不同直播场次
 // （例如直播中断后又重新开播，每次开播的 startTime 不同）。
-func buildLiveDownloadTask(jl *joinLivePayload, config DownloadConfig) (*registry.DownloadInfo, error) {
+func buildLiveDownloadTask(jl *joinLivePayload, config DownloadConfig) (*types.DownloadTaskResult, error) {
 	liveId := ""
 	sessionStartTime := int64(0)
 	if jl.LiveInfo != nil {
@@ -426,21 +427,21 @@ func buildLiveDownloadTask(jl *joinLivePayload, config DownloadConfig) (*registr
 		Enabled:  1,
 	}
 
-	return &registry.DownloadInfo{
-		Task: model.DownloadTaskV1{
+	return &types.DownloadTaskResult{
+		Task: &model.DownloadTaskV1{
 			Name:         title,
+			UniqueID:     uniqueID,
+			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
 			SavePath:     savePath,
 			ConfigJSON:   string(configJSON),
 			MetadataJSON: string(metadataJSON),
 		},
-		Resource:  streamResource,
-		Endpoint:  streamEndpoint,
-		Resources: []registry.DownloadResourceInfo{{
-			Resource:  streamResource,
+		Resources: []*types.ResourceInfo{{
+			DownloadResource: streamResource,
 			Endpoints: []model.DownloadEndpoint{streamEndpoint},
 		}},
-		Extension: nil,
+		ContentDetail: nil,
 		Account:   account,
 		Content:   content,
 	}, nil

@@ -18,6 +18,7 @@ import (
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/types"
 	"wx_channel/pkg/hermes"
 )
 
@@ -268,19 +269,11 @@ func (s *DownloadTaskService) PrepareTask(body CreateDownloadTaskV1Body) (*Prepa
 	}
 
 	resourceInfos := info.Resources
-	if len(resourceInfos) == 0 {
-		resourceInfos = []registry.DownloadResourceInfo{{
-			Resource:  info.Resource,
-			Endpoints: []model.DownloadEndpoint{info.Endpoint},
-		}}
-	}
 	for _, ri := range resourceInfos {
 		if len(ri.Endpoints) == 0 {
-			return nil, fmt.Errorf("资源 %s 没有下载端点", ri.Resource.Name)
+			return nil, fmt.Errorf("资源 %s 没有下载端点", ri.Name)
 		}
 	}
-
-	info.Task.SavePath = saveDir
 
 	resources := make([]ResourceDetail, 0, len(resourceInfos))
 	totalEndpoints := 0
@@ -295,8 +288,8 @@ func (s *DownloadTaskService) PrepareTask(body CreateDownloadTaskV1Body) (*Prepa
 		}
 		resources = append(resources, ResourceDetail{
 			Index:     i,
-			Name:      ri.Resource.Name,
-			Kind:      ri.Resource.Kind,
+			Name:      ri.Name,
+			Kind:      ri.Kind,
 			Endpoints: eps,
 		})
 		totalEndpoints += len(ri.Endpoints)
@@ -306,7 +299,7 @@ func (s *DownloadTaskService) PrepareTask(body CreateDownloadTaskV1Body) (*Prepa
 	return &PrepareTaskResult{
 		Platform:      body.Platform,
 		TaskName:      info.Task.Name,
-		SavePath:      info.Task.SavePath,
+		SavePath:      saveDir,
 		Resources:     resources,
 		Tree:          tree,
 		ResourceCount: len(resourceInfos),
@@ -440,57 +433,52 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 
 	resourceInfos := info.Resources
 	s.logger.Debug().Str("platform", body.Platform).Str("task_name", info.Task.Name).Int("resource_count", len(resourceInfos)).Msg("平台下载任务构建成功")
-	if len(resourceInfos) == 0 {
-		resourceInfos = []registry.DownloadResourceInfo{{
-			Resource:  info.Resource,
-			Endpoints: []model.DownloadEndpoint{info.Endpoint},
-		}}
-	}
 	for _, ri := range resourceInfos {
 		if len(ri.Endpoints) == 0 {
-			return nil, fmt.Errorf("资源 %s 没有下载端点", ri.Resource.Name)
+			return nil, fmt.Errorf("资源 %s 没有下载端点", ri.Name)
 		}
 	}
 
-	info.Task.SavePath = saveDir
+	taskName := info.Task.Name
 
 	// 检查重复
 	resourceKeys := make([]string, 0, len(resourceInfos))
 	resourceNames := make([]string, 0, len(resourceInfos))
 	for _, ri := range resourceInfos {
-		resourceKeys = append(resourceKeys, ri.Resource.UniqueID)
-		resourceNames = append(resourceNames, ri.Resource.Name)
+		resourceKeys = append(resourceKeys, ri.UniqueID)
+		resourceNames = append(resourceNames, ri.Name)
 	}
-	if err := s.checkDuplicateV1(info.Task.SavePath, resourceKeys, resourceNames, body.Config.Duplicate, body.Config.Overwrite); err != nil {
+	if err := s.checkDuplicateV1(saveDir, info.Task.UniqueID, resourceKeys, resourceNames, body.Config.Duplicate, body.Config.Overwrite); err != nil {
 		return nil, err
 	}
 
 	// onTaskCreate hook
 	if s.hookManager != nil && s.hookManager.HasCreateHook() {
-		taskInput := s.buildTaskInput(info, body.Config)
+		taskInput := s.buildTaskInput(info, taskName, saveDir, body.Config)
 		modified, err := s.hookManager.InvokeCreateHook(taskInput)
 		if err != nil {
 			return nil, fmt.Errorf("onTaskCreate hook 执行失败: %w", err)
 		}
-		s.applyTaskInputModifications(info, modified)
+		taskName, saveDir = s.applyTaskInputModifications(info, taskName, saveDir, modified)
 	}
 
 	// 写入数据库
 	now := time.Now().UnixMilli()
-	if info.Task.CreatedAt == 0 {
-		info.Task.CreatedAt = now
-	}
-	info.Task.UpdatedAt = now
-	if err := s.db.Create(&info.Task).Error; err != nil {
+	task = *info.Task
+	task.Name = taskName
+	task.Status = model.TaskStatusWaiting
+	task.SavePath = saveDir
+	task.CreatedAt = now
+	task.UpdatedAt = now
+	if err := s.db.Create(&task).Error; err != nil {
 		s.logger.Error().Str("platform", body.Platform).Err(err).Msg("下载任务写入数据库失败")
 		return nil, fmt.Errorf("创建下载任务失败: %w", err)
 	}
-	task = info.Task
-	s.logger.Info().Int("task_id", info.Task.Id).Str("task_name", info.Task.Name).Str("platform", body.Platform).Str("save_path", info.Task.SavePath).Msg("下载任务已写入数据库")
+	s.logger.Info().Int("task_id", task.Id).Str("task_name", task.Name).Str("platform", body.Platform).Str("save_path", task.SavePath).Msg("下载任务已写入数据库")
 
 	// 将 Content 关联到下载任务
 	if content != nil {
-		taskID := info.Task.Id
+		taskID := task.Id
 		content.DownloadTaskId = &taskID
 		content.UpdatedAt = now
 		if err := s.db.Save(content).Error; err != nil {
@@ -513,8 +501,8 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 	}
 
 	// 保存扩展表
-	if info.Extension != nil {
-		if err := s.db.Save(info.Extension).Error; err != nil {
+	if info.ContentDetail != nil {
+		if err := s.db.Save(info.ContentDetail).Error; err != nil {
 			return nil, fmt.Errorf("保存扩展数据失败: %w", err)
 		}
 	}
@@ -522,8 +510,8 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 	resources := make([]model.DownloadResource, 0, len(resourceInfos))
 	endpoints := make([]model.DownloadEndpoint, 0, len(resourceInfos))
 	for i := range resourceInfos {
-		resource := resourceInfos[i].Resource
-		resource.TaskId = info.Task.Id
+		resource := resourceInfos[i].DownloadResource
+		resource.TaskId = task.Id
 		if resource.CreatedAt == 0 {
 			resource.CreatedAt = now
 		}
@@ -548,18 +536,18 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 	if len(resources) == 0 || len(endpoints) == 0 {
 		return nil, fmt.Errorf("平台未返回可下载资源或端点")
 	}
-	info.Resource = resources[0]
-	info.Endpoint = endpoints[0]
+	firstResource := resources[0]
+	firstEndpoint := endpoints[0]
 
-	if err := s.startCreatedDownloadTask(info.Task.Id); err != nil {
+	if err := s.startCreatedDownloadTask(task.Id); err != nil {
 		return nil, fmt.Errorf("启动下载任务失败: %w", err)
 	}
-	info.Task.Status = model.TaskStatusPreparing
+	task.Status = model.TaskStatusPreparing
 
 	return &CreateTaskResult{
-		Task:      info.Task,
-		Resource:  info.Resource,
-		Endpoint:  info.Endpoint,
+		Task:      task,
+		Resource:  firstResource,
+		Endpoint:  firstEndpoint,
 		Resources: resources,
 		Endpoints: endpoints,
 		Content:   content,
@@ -1222,13 +1210,28 @@ func (s *DownloadTaskService) resolveSaveDir(requested string) (string, error) {
 	return savePath, nil
 }
 
-func (s *DownloadTaskService) checkDuplicateV1(saveDir string, resourceKeys []string, resourceNames []string, duplicate bool, overwrite bool) error {
+func (s *DownloadTaskService) checkDuplicateV1(saveDir string, taskUniqueID string, resourceKeys []string, resourceNames []string, duplicate bool, overwrite bool) error {
 	if duplicate {
 		return nil
 	}
 
 	var conflicts []duplicateConflict
 	var existingTaskID int
+
+	// 任务级重复检查：通过 task.unique_id 查找未完成任务
+	if taskUniqueID != "" {
+		var existingTask model.DownloadTaskV1
+		err := s.db.Where("unique_id = ? AND status NOT IN (?, ?, ?) AND deleted_at IS NULL",
+			taskUniqueID, model.TaskStatusFinished, model.TaskStatusFailed, model.TaskStatusCancelled).First(&existingTask).Error
+		if err == nil {
+			existingTaskID = existingTask.Id
+			conflicts = append(conflicts, duplicateConflict{
+				Type:        "task",
+				TaskID:      existingTask.Id,
+				ResourceKey: taskUniqueID,
+			})
+		}
+	}
 
 	for i, key := range resourceKeys {
 		if key == "" {
@@ -1268,7 +1271,7 @@ func (s *DownloadTaskService) checkDuplicateV1(saveDir string, resourceKeys []st
 	if overwrite {
 		for _, conflict := range conflicts {
 			switch conflict.Type {
-			case "resource":
+			case "task", "resource":
 				if err := s.deleteTaskWithFiles(conflict.TaskID); err != nil {
 					return fmt.Errorf("覆盖已存在任务失败: %w", err)
 				}
@@ -1328,10 +1331,10 @@ func (s *DownloadTaskService) hasStreamResources(taskID int) bool {
 	return count > 0
 }
 
-func (s *DownloadTaskService) buildTaskInput(info *registry.DownloadInfo, bodyCfg DownloadConfig) *hermes.TaskInput {
+func (s *DownloadTaskService) buildTaskInput(info *types.DownloadTaskResult, taskName, taskSavePath string, bodyCfg DownloadConfig) *hermes.TaskInput {
 	taskInfo := hermes.TaskInfo{
-		Name:     info.Task.Name,
-		SavePath: info.Task.SavePath,
+		Name:     taskName,
+		SavePath: taskSavePath,
 	}
 
 	resources := make([]hermes.ResourceInfo, 0, len(info.Resources))
@@ -1344,11 +1347,11 @@ func (s *DownloadTaskService) buildTaskInput(info *registry.DownloadInfo, bodyCf
 			})
 		}
 		resources = append(resources, hermes.ResourceInfo{
-			ID:        ri.Resource.Id,
-			Name:      ri.Resource.Name,
-			Kind:      ri.Resource.Kind,
-			Size:      ri.Resource.Size,
-			UniqueID:  ri.Resource.UniqueID,
+			ID:        ri.Id,
+			Name:      ri.Name,
+			Kind:      ri.Kind,
+			Size:      ri.Size,
+			UniqueID:  ri.UniqueID,
 			Endpoints: endpoints,
 		})
 	}
@@ -1396,16 +1399,16 @@ func (s *DownloadTaskService) buildTaskInput(info *registry.DownloadInfo, bodyCf
 	}
 }
 
-func (s *DownloadTaskService) applyTaskInputModifications(info *registry.DownloadInfo, modified *hermes.TaskInput) {
+func (s *DownloadTaskService) applyTaskInputModifications(info *types.DownloadTaskResult, taskName, taskSavePath string, modified *hermes.TaskInput) (string, string) {
 	if modified == nil {
-		return
+		return taskName, taskSavePath
 	}
 
 	if modified.Task.Name != "" {
-		info.Task.Name = modified.Task.Name
+		taskName = modified.Task.Name
 	}
 	if modified.Task.SavePath != "" {
-		info.Task.SavePath = modified.Task.SavePath
+		taskSavePath = modified.Task.SavePath
 	}
 
 	for i, modRes := range modified.Resources {
@@ -1413,9 +1416,11 @@ func (s *DownloadTaskService) applyTaskInputModifications(info *registry.Downloa
 			break
 		}
 		if modRes.Name != "" {
-			info.Resources[i].Resource.Name = modRes.Name
+			info.Resources[i].Name = modRes.Name
 		}
 	}
+
+	return taskName, taskSavePath
 }
 
 // ---------------------------------------------------------------------------
@@ -1484,4 +1489,3 @@ func mapResourceTaskStatus(status int) int {
 	}
 	return model.TaskStatusDownloading
 }
-

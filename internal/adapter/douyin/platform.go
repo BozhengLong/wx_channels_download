@@ -7,6 +7,7 @@ import (
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/types"
 	scraper "wx_channel/pkg/scraper/douyin"
 	"wx_channel/pkg/util"
 )
@@ -40,7 +41,7 @@ type douyinContentJSON struct {
 	URL string `json:"url"`
 }
 
-func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*types.DownloadTaskResult, error) {
 	var config DownloadConfig
 	if err := json.Unmarshal(configRaw, &config); err != nil {
 		return nil, fmt.Errorf("解析下载配置失败: %w", err)
@@ -75,9 +76,8 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		PlatformId:  platformIDDouyin,
 		ExternalId:  videoInfo.VideoID,
 		ContentType: "video",
-		Title:       videoInfo.Title,
-		ContentURL:  videoInfo.URL,
-		URL:         videoInfo.URL,
+		Title:     videoInfo.Title,
+		URL:       videoInfo.URL,
 		CoverURL:    videoInfo.CoverURL,
 		SourceURL:   input.URL,
 		Timestamps: model.Timestamps{
@@ -122,7 +122,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	extraJSON := buildExtraJSON(videoInfo.VideoID, videoInfo.Title)
 
 	// 封面资源
-	var resources []registry.DownloadResourceInfo
+	var resources []*types.ResourceInfo
 
 	if config.DownloadCover && videoInfo.CoverURL != "" {
 		coverResource := model.DownloadResource{
@@ -136,8 +136,8 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			URL:      videoInfo.CoverURL,
 			Enabled:  1,
 		}
-		resources = append(resources, registry.DownloadResourceInfo{
-			Resource:  coverResource,
+		resources = append(resources, &types.ResourceInfo{
+			DownloadResource: coverResource,
 			Endpoints: []model.DownloadEndpoint{coverEndpoint},
 		})
 	}
@@ -154,23 +154,23 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		URL:      videoInfo.URL,
 		Enabled:  1,
 	}
-	resources = append(resources, registry.DownloadResourceInfo{
-		Resource:  videoResource,
+	resources = append(resources, &types.ResourceInfo{
+		DownloadResource: videoResource,
 		Endpoints: []model.DownloadEndpoint{videoEndpoint},
 	})
 
-	return &registry.DownloadInfo{
-		Task: model.DownloadTaskV1{
+	return &types.DownloadTaskResult{
+		Task: &model.DownloadTaskV1{
 			Name:         title,
+			UniqueID:     videoInfo.VideoID,
+			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
 			SavePath:     savePath,
 			ConfigJSON:   string(configJSON),
 			MetadataJSON: string(metadataJSON),
 		},
-		Resource:  videoResource,
-		Endpoint:  videoEndpoint,
 		Resources: resources,
-		Extension: &model.ContentVideo{
+		ContentDetail: &model.ContentVideo{
 			ContentId:  content.Id,
 			URL:        videoInfo.URL,
 			ContentURL: videoInfo.URL,

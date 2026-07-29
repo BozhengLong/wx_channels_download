@@ -21,6 +21,7 @@ import (
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/types"
 	"wx_channel/pkg/hermes"
 	"wx_channel/pkg/hermes/protocol"
 )
@@ -39,7 +40,7 @@ func (h *savePathTestPlatformHandler) PlatformID() string {
 	return "api_test_save_path"
 }
 
-func (h *savePathTestPlatformHandler) BuildDownloadTask(_ json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
+func (h *savePathTestPlatformHandler) BuildDownloadTask(_ json.RawMessage, configRaw json.RawMessage) (*types.DownloadTaskResult, error) {
 	h.config = configRaw
 	var cfg struct {
 		DownloadCover bool `json:"download_cover"`
@@ -47,22 +48,22 @@ func (h *savePathTestPlatformHandler) BuildDownloadTask(_ json.RawMessage, confi
 	json.Unmarshal(configRaw, &cfg)
 	videoResource := model.DownloadResource{Name: "platform-file.bin", Kind: "video"}
 	videoEndpoint := model.DownloadEndpoint{Protocol: "HTTP", URL: h.endpointURL + "/video", Enabled: 1}
-	info := &registry.DownloadInfo{
-		Task: model.DownloadTaskV1{
-			Name:     "platform-file.bin",
-			Status:   model.TaskStatusWaiting,
-			SavePath: "/platform/hard-coded/path",
+	info := &types.DownloadTaskResult{
+		Task: &model.DownloadTaskV1{
+			Name:       "platform-file.bin",
+			UniqueID:   "api_test_platform_file",
+			PlatformId: "api_test_save_path",
+			Status:     model.TaskStatusWaiting,
+			SavePath:   "/platform/hard-coded/path",
 		},
-		Resource: videoResource,
-		Endpoint: videoEndpoint,
-		Resources: []registry.DownloadResourceInfo{{
-			Resource:  videoResource,
-			Endpoints: []model.DownloadEndpoint{videoEndpoint},
+		Resources: []*types.ResourceInfo{{
+			DownloadResource: videoResource,
+			Endpoints:        []model.DownloadEndpoint{videoEndpoint},
 		}},
 	}
 	if cfg.DownloadCover {
-		info.Resources = append(info.Resources, registry.DownloadResourceInfo{
-			Resource:  model.DownloadResource{Name: "platform-file.jpg", Kind: "cover", MergeOrder: 1},
+		info.Resources = append(info.Resources, &types.ResourceInfo{
+			DownloadResource: model.DownloadResource{Name: "platform-file.jpg", Kind: "cover", MergeOrder: 1},
 			Endpoints: []model.DownloadEndpoint{{Protocol: "HTTP", URL: h.endpointURL + "/cover", Enabled: 1}},
 		})
 	}

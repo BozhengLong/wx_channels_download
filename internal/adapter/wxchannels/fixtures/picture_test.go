@@ -859,9 +859,6 @@ func TestToContent_FromPictureFeedJSON(t *testing.T) {
 		t.Errorf("ExternalId3 = %q, want empty", content.ExternalId3)
 	}
 	_ = content.ContentType // content.Id is set by ToContent as string
-	if content.ContentURL != "" {
-		t.Errorf("ContentURL = %q, want empty", content.ContentURL)
-	}
 	if content.URL != "" {
 		t.Errorf("URL = %q, want empty", content.URL)
 	}

@@ -26,7 +26,6 @@ func TestHandleChannelsFeedUpsert(t *testing.T) {
 		ExternalId:  "object_a",
 		ContentType: "video",
 		Title:       "video A",
-		ContentURL:  "https://example.com/a.mp4",
 		URL:         "https://example.com/a.mp4",
 		Timestamps:  model.Timestamps{CreatedAt: 1, UpdatedAt: 1},
 	}
@@ -47,7 +46,6 @@ func TestHandleChannelsFeedUpsert(t *testing.T) {
 		ExternalId:  "object_b",
 		ContentType: "video",
 		Title:       "video B",
-		ContentURL:  "https://example.com/b.mp4",
 		URL:         "https://example.com/b.mp4",
 		Timestamps:  model.Timestamps{CreatedAt: 2, UpdatedAt: 2},
 	}

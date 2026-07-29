@@ -7,6 +7,7 @@ import (
 	wxmp "wx_channel/internal/adapter/wxmp"
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/types"
 )
 
 const articleFixtureJSON = `{
@@ -93,7 +94,6 @@ func TestToContent_FromArticleFixture(t *testing.T) {
 		ExternalId2: "4622646753560035337",
 		Title:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
 		Description: "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景",
-		ContentURL:  "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 		URL:         "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 		CoverURL:    "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
 		PublishTime: &publishTime,
@@ -158,7 +158,6 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		ExternalId2: "4622646753560035337",
 		Title:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
 		Description: "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景",
-		ContentURL:  "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 		URL:         "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 		CoverURL:    "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
 		PublishTime: &publishTime,
@@ -179,32 +178,20 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 	metadataJSON := `{"author":"猫猫的理想国度","biz_type":0,"created_at":1785123529,"external_id":"MzkyNjQ2NjI2NA==","platform":"wxmp"}`
 	coverName := "fingerprintjs/fingerprintjs，我用了两周，说说真实感受_cover.jpg"
 
-	expectedInfo := registry.DownloadInfo{
-		Task: model.DownloadTaskV1{
+	expectedInfo := types.DownloadTaskResult{
+		Task: &model.DownloadTaskV1{
 			Name:         "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
+			UniqueID:     "MzkyNjQ2NjI2NA==",
+			PlatformId:   "wxmp",
 			Status:       model.TaskStatusWaiting,
 			SavePath:     "/downloads/wx_mp",
 			ConfigJSON:   "{}",
 			MetadataJSON: metadataJSON,
 			Timestamps:   info.Task.Timestamps,
 		},
-		Resource: model.DownloadResource{
-			Name:       coverName,
-			Kind:       "cover",
-			UniqueID:   "MzkyNjQ2NjI2NA==_cover",
-			MergeOrder: 101,
-			Extra:      extraJSON,
-		},
-		Endpoint: model.DownloadEndpoint{
-			Protocol:   "https",
-			URL:        coverURL,
-			Enabled:    1,
-			Headers:    wechatHeaderJSON,
-			Timestamps: info.Endpoint.Timestamps,
-		},
-		Resources: []registry.DownloadResourceInfo{
+		Resources: []*types.ResourceInfo{
 			{
-				Resource: model.DownloadResource{
+				DownloadResource: model.DownloadResource{
 					Name:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受.html",
 					Kind:       "html",
 					UniqueID:   "MzkyNjQ2NjI2NA==_html",
@@ -213,7 +200,7 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 				},
 			},
 			{
-				Resource: model.DownloadResource{
+				DownloadResource: model.DownloadResource{
 					Name:       "ddab01c616c40d6512a2ac0fec54b2fc",
 					Kind:       "image",
 					UniqueID:   "MzkyNjQ2NjI2NA==_img_0",
@@ -228,7 +215,7 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 				}},
 			},
 			{
-				Resource: model.DownloadResource{
+				DownloadResource: model.DownloadResource{
 					Name:       coverName,
 					Kind:       "cover",
 					UniqueID:   "MzkyNjQ2NjI2NA==_cover",
@@ -244,6 +231,9 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 			},
 		},
 	}
+	expectedInfo.ContentDetail = info.ContentDetail
+	expectedInfo.Account = info.Account
+	expectedInfo.Content = info.Content
 	expectedJSON, _ = json.MarshalIndent(expectedInfo, "", "  ")
 	actualJSON, _ = json.MarshalIndent(info, "", "  ")
 	if string(expectedJSON) != string(actualJSON) {
@@ -280,32 +270,21 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 	imageURL := `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg`
 	coverURL := `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg`
 
-	expectedInfo := registry.DownloadInfo{
-		Task: model.DownloadTaskV1{
+	expectedInfo := types.DownloadTaskResult{
+		Task: &model.DownloadTaskV1{
 			Name:         "自定义文件名",
+			UniqueID:     "MzkyNjQ2NjI2NA==",
+			PlatformId:   "wxmp",
 			Status:       model.TaskStatusWaiting,
 			SavePath:     "/custom/path",
 			ConfigJSON:   `{"download_cover":true,"filename":"自定义文件名","overwrite":true}`,
 			MetadataJSON: `{"author":"猫猫的理想国度","biz_type":0,"created_at":1785123529,"external_id":"MzkyNjQ2NjI2NA==","platform":"wxmp"}`,
 			Timestamps:   info.Task.Timestamps,
 		},
-		Resource: model.DownloadResource{
-			Name:       "自定义文件名_cover.jpg",
-			Kind:       "cover",
-			UniqueID:   "MzkyNjQ2NjI2NA==_cover",
-			MergeOrder: 101,
-			Extra:      extraJSON,
-		},
-		Endpoint: model.DownloadEndpoint{
-			Protocol: "https",
-			URL:      coverURL,
-			Enabled:  1,
-			Headers:  wechatHeaderJSON,
-		},
-		Resources: []registry.DownloadResourceInfo{
+		Resources: []*types.ResourceInfo{
 			{
 				// 1. content_noencode 保存为 html 文件
-				Resource: model.DownloadResource{
+				DownloadResource: model.DownloadResource{
 					Name:       "自定义文件名.html",
 					Kind:       "html",
 					UniqueID:   "MzkyNjQ2NjI2NA==_html",
@@ -315,7 +294,7 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 			},
 			{
 				// 2. content_noencode 中的图片
-				Resource: model.DownloadResource{
+				DownloadResource: model.DownloadResource{
 					Name:       "ddab01c616c40d6512a2ac0fec54b2fc",
 					Kind:       "image",
 					UniqueID:   "MzkyNjQ2NjI2NA==_img_0",
@@ -331,7 +310,7 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 			},
 			{
 				// 3. 封面图片
-				Resource: model.DownloadResource{
+				DownloadResource: model.DownloadResource{
 					Name:       "自定义文件名_cover.jpg",
 					Kind:       "cover",
 					UniqueID:   "MzkyNjQ2NjI2NA==_cover",
@@ -347,6 +326,9 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 			},
 		},
 	}
+	expectedInfo.ContentDetail = info.ContentDetail
+	expectedInfo.Account = info.Account
+	expectedInfo.Content = info.Content
 
 	expectedJSON, _ := json.MarshalIndent(expectedInfo, "", "  ")
 	actualJSON, _ := json.MarshalIndent(info, "", "  ")

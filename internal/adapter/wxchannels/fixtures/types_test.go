@@ -219,8 +219,8 @@ func TestToContent_Video(t *testing.T) {
 	if got.ContentType != "video" {
 		t.Errorf("ContentType = %q", got.ContentType)
 	}
-	if got.ContentURL != "https://video.example.com/video.mp4?encfilekey=filekey&token=token" {
-		t.Errorf("ContentURL = %q", got.ContentURL)
+	if got.URL != "https://video.example.com/video.mp4?encfilekey=filekey&token=token" {
+		t.Errorf("URL = %q", got.URL)
 	}
 }
 
@@ -370,8 +370,8 @@ func TestToContent_FullConversion(t *testing.T) {
 	if got.ExternalId != wantExternalId {
 		t.Errorf("ExternalId = %q, want %q", got.ExternalId, wantExternalId)
 	}
-	if got.ContentURL != wantURL {
-		t.Errorf("ContentURL = %q, want %q", got.ContentURL, wantURL)
+	if got.URL != wantURL {
+		t.Errorf("ContentURL = %q, want %q", got.URL, wantURL)
 	}
 
 	// Verify ID building

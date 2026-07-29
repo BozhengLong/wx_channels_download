@@ -13,7 +13,6 @@ type Content struct {
 	ExternalId3    string `json:"external_id3"`
 	Title          string `json:"title"`
 	Description    string `json:"description"`
-	ContentURL     string `json:"content_url"`
 	URL            string `json:"url"`
 	SourceURL      string `json:"source_url"`
 	CoverURL       string `json:"cover_url"`

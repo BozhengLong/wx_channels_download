@@ -42,11 +42,11 @@ func TestBuildDownloadTaskWithCoverCreatesMultipleResources(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, info)
 	require.Len(t, info.Resources, 2)
-	assert.Equal(t, "video", info.Resources[0].Resource.Kind)
-	assert.Equal(t, "自定义名称", info.Resources[0].Resource.Name)
+	assert.Equal(t, "video", info.Resources[0].DownloadResource.Kind)
+	assert.Equal(t, "自定义名称", info.Resources[0].DownloadResource.Name)
 	assert.Equal(t, "https://video.example.com/video.mp4?token=video", info.Resources[0].Endpoints[0].URL)
-	assert.Equal(t, "cover", info.Resources[1].Resource.Kind)
-	assert.Equal(t, "自定义名称.jpg", info.Resources[1].Resource.Name)
+	assert.Equal(t, "cover", info.Resources[1].DownloadResource.Kind)
+	assert.Equal(t, "自定义名称.jpg", info.Resources[1].DownloadResource.Name)
 	assert.Equal(t, "https://image.example.com/cover.jpg?token=cover", info.Resources[1].Endpoints[0].URL)
 }
 
@@ -124,7 +124,7 @@ func TestBuildDownloadTask_LiveStream_DetectsJoinLiveContent(t *testing.T) {
 
 	// ---- Verify DownloadResource (STREAM type) ----
 	t.Run("DownloadResource", func(t *testing.T) {
-		r := info.Resource
+		r := info.Resources[0].DownloadResource
 		assert.Equal(t, "谁可以无缘无故给我刷个岛.mkv", r.Name)
 		assert.Equal(t, "stream", r.Kind)
 		assert.Equal(t, model.ResourceTypeStream, r.ResourceType)
@@ -136,16 +136,14 @@ func TestBuildDownloadTask_LiveStream_DetectsJoinLiveContent(t *testing.T) {
 
 	// ---- Verify DownloadEndpoint ----
 	t.Run("DownloadEndpoint", func(t *testing.T) {
-		assert.Equal(t, "livestream", info.Endpoint.Protocol)
-		assert.Equal(t, "http://pull-m1.wxlivecdn.com/trtc_1400419933/orig_live_stream.flv?token=abc123", info.Endpoint.URL)
-		assert.Equal(t, 1, info.Endpoint.Enabled)
+		assert.Equal(t, "livestream", info.Resources[0].Endpoints[0].Protocol)
+		assert.Equal(t, "http://pull-m1.wxlivecdn.com/trtc_1400419933/orig_live_stream.flv?token=abc123", info.Resources[0].Endpoints[0].URL)
+		assert.Equal(t, 1, info.Resources[0].Endpoints[0].Enabled)
 	})
 
 	// ---- Verify Resources list ----
 	require.Len(t, info.Resources, 1)
-	assert.Equal(t, info.Resource, info.Resources[0].Resource)
-	assert.Len(t, info.Resources[0].Endpoints, 1)
-	assert.Equal(t, info.Endpoint, info.Resources[0].Endpoints[0])
+	require.Len(t, info.Resources[0].Endpoints, 1)
 }
 
 func TestBuildDownloadTask_LiveStream_ContactFallback(t *testing.T) {
@@ -221,7 +219,7 @@ func TestBuildDownloadTask_LiveStream_NoLiveDescription(t *testing.T) {
 	require.NotNil(t, content)
 
 	assert.Equal(t, "直播", content.Title)
-	assert.Equal(t, "直播.mkv", info.Resource.Name)
+	assert.Equal(t, "直播.mkv", info.Resources[0].DownloadResource.Name)
 }
 
 func TestBuildDownloadTask_LiveStream_CustomFilename(t *testing.T) {
@@ -234,7 +232,7 @@ func TestBuildDownloadTask_LiveStream_CustomFilename(t *testing.T) {
 	require.NotNil(t, info)
 
 	assert.Equal(t, "我的直播录制", info.Task.Name)
-	assert.Equal(t, "我的直播录制.mkv", info.Resource.Name)
+	assert.Equal(t, "我的直播录制.mkv", info.Resources[0].DownloadResource.Name)
 	assert.Equal(t, "/downloads/live", info.Task.SavePath)
 }
 
@@ -255,8 +253,8 @@ func TestBuildDownloadTask_LiveStream_NoLiveId(t *testing.T) {
 
 	assert.Equal(t, "wxchannels:", content.Id)
 	assert.Equal(t, "", content.ExternalId)
-	assert.NotEmpty(t, info.Resource.UniqueID)
-	assert.Contains(t, info.Resource.UniqueID, "_")
+	assert.NotEmpty(t, info.Resources[0].DownloadResource.UniqueID)
+	assert.Contains(t, info.Resources[0].DownloadResource.UniqueID, "_")
 	assert.NotNil(t, account)
 }
 
@@ -324,7 +322,7 @@ func TestBuildDownloadTask_NotLive_NotJoinLive(t *testing.T) {
 
 	// Should be video type, NOT live/stream
 	assert.Equal(t, "video", content.ContentType)
-	assert.NotEqual(t, "stream", info.Resource.Kind)
+	assert.NotEqual(t, "stream", info.Resources[0].DownloadResource.Kind)
 }
 
 func TestJoinLivePayload_Detection_NoLiveSdkInfo(t *testing.T) {

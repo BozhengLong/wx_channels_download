@@ -23,8 +23,11 @@ const (
 type DownloadTaskV1 struct {
 	Id           int    `gorm:"primaryKey;autoIncrement" json:"id"`
 	Name         string `gorm:"not null" json:"name"`
+	PlatformId   string `gorm:"not null" json:"platform_id"`
+	UniqueID     string `gorm:"column:unique_id;index:idx_task_unique_id" json:"unique_id"`
 	Status       int    `gorm:"not null;default:0" json:"status"`
 	SavePath     string `gorm:"not null" json:"save_path"`
+	SourceURL    string `json:"source_url"`
 	ConfigJSON   string `gorm:"column:config_json" json:"config_json"`
 	MetadataJSON string `gorm:"column:metadata_json" json:"metadata_json"`
 	ErrorMessage string `gorm:"column:error_message" json:"error_message"`

@@ -86,7 +86,6 @@ func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, *model.ContentArti
 		ExternalId2: data.CommentID,
 		Title:       strings.TrimSpace(data.Title),
 		Description: strings.TrimSpace(data.Desc),
-		ContentURL:  strings.TrimSpace(data.Link),
 		URL:         strings.TrimSpace(data.Link),
 		SourceURL:   strings.TrimSpace(data.SourceURL),
 		CoverURL:    articleCoverURL(data),

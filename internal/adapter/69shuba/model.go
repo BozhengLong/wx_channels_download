@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"wx_channel/internal/database/model"
-	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/types"
 )
 
 // NovelChapter represents a single chapter in a novel.
@@ -46,7 +46,7 @@ func MockNovel() *NovelDetail {
 // BuildDownloadTask builds a COLLECTION download task from a NovelDetail.
 // It creates resources for profile.html, cover.jpg, and each chapter
 // (saved under chapters/0001.html etc.).
-func BuildDownloadTask(novel *NovelDetail, configJSON json.RawMessage) (*registry.DownloadInfo, error) {
+func BuildDownloadTask(novel *NovelDetail, configJSON json.RawMessage) (*types.DownloadTaskResult, error) {
 	var config DownloadConfig
 	if err := json.Unmarshal(configJSON, &config); err != nil {
 		return nil, fmt.Errorf("解析下载配置失败: %w", err)
@@ -60,13 +60,13 @@ func BuildDownloadTask(novel *NovelDetail, configJSON json.RawMessage) (*registr
 		savePath = "/downloads/69shuba"
 	}
 
-	var resources []registry.DownloadResourceInfo
+	var resources []*types.ResourceInfo
 
 	// profile page resource
-	resources = append(resources, registry.DownloadResourceInfo{
-		Resource: model.DownloadResource{
-			Name: "profile.html",
-			Kind: "profile",
+	resources = append(resources, &types.ResourceInfo{
+		DownloadResource: model.DownloadResource{
+			Name: "profile",
+			Kind: "html",
 		},
 		Endpoints: []model.DownloadEndpoint{{
 			Protocol: "http",
@@ -77,10 +77,10 @@ func BuildDownloadTask(novel *NovelDetail, configJSON json.RawMessage) (*registr
 
 	// cover image resource (optional)
 	if novel.CoverURL != "" {
-		resources = append(resources, registry.DownloadResourceInfo{
-			Resource: model.DownloadResource{
-				Name: "cover.jpg",
-				Kind: "cover",
+		resources = append(resources, &types.ResourceInfo{
+			DownloadResource: model.DownloadResource{
+				Name: "cover",
+				Kind: "image",
 			},
 			Endpoints: []model.DownloadEndpoint{{
 				Protocol: "http",
@@ -92,10 +92,10 @@ func BuildDownloadTask(novel *NovelDetail, configJSON json.RawMessage) (*registr
 
 	// chapter resources (under chapters/ subdirectory)
 	for _, ch := range novel.Chapters {
-		resources = append(resources, registry.DownloadResourceInfo{
-			Resource: model.DownloadResource{
-				Name: fmt.Sprintf("chapters/%04d.html", ch.Index),
-				Kind: "chapter",
+		resources = append(resources, &types.ResourceInfo{
+			DownloadResource: model.DownloadResource{
+				Name: fmt.Sprintf("chapters/%04d", ch.Index),
+				Kind: "html",
 			},
 			Endpoints: []model.DownloadEndpoint{{
 				Protocol: "http",
@@ -105,17 +105,13 @@ func BuildDownloadTask(novel *NovelDetail, configJSON json.RawMessage) (*registr
 		})
 	}
 
-	// Use profile resource as the primary resource/endpoint
-	primary := resources[0]
-
-	return &registry.DownloadInfo{
-		Task: model.DownloadTaskV1{
-			Name:     title,
-			Status:   model.TaskStatusWaiting,
-			SavePath: savePath,
+	return &types.DownloadTaskResult{
+		Task: &model.DownloadTaskV1{
+			Name:       title,
+			PlatformId: platformID,
+			Status:     model.TaskStatusWaiting,
+			SavePath:   savePath,
 		},
-		Resource:  primary.Resource,
-		Endpoint:  primary.Endpoints[0],
 		Resources: resources,
 	}, nil
 }

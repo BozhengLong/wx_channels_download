@@ -167,9 +167,6 @@ func TestToContent_Media(t *testing.T) {
 	if got.SourceURL != "https://channels.weixin.qq.com/web/pages/feed?oid=feed123" {
 		t.Errorf("SourceURL = %q", got.SourceURL)
 	}
-	if got.ContentURL != "https://video.example.com/v.mp4&token=t" {
-		t.Errorf("ContentURL = %q", got.ContentURL)
-	}
 	if got.URL != "https://video.example.com/v.mp4&token=t" {
 		t.Errorf("URL = %q", got.URL)
 	}
@@ -219,9 +216,6 @@ func TestToContent_Live(t *testing.T) {
 	if got.CoverURL != "https://example.com/live_cover.jpg" {
 		t.Errorf("CoverURL = %q", got.CoverURL)
 	}
-	if got.ContentURL != "" {
-		t.Errorf("ContentURL = %q, want empty", got.ContentURL)
-	}
 	if got.URL != "" {
 		t.Errorf("URL = %q, want empty", got.URL)
 	}
@@ -253,9 +247,6 @@ func TestToContent_Picture(t *testing.T) {
 	}
 	if got.ContentType != "picture" {
 		t.Errorf("ContentType = %q, want %q", got.ContentType, "picture")
-	}
-	if got.ContentURL != "" {
-		t.Errorf("ContentURL = %q, want empty", got.ContentURL)
 	}
 	if got.URL != "" {
 		t.Errorf("URL = %q, want empty", got.URL)

@@ -5,6 +5,7 @@ import (
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/types"
 	"wx_channel/pkg/util"
 )
 
@@ -24,7 +25,7 @@ type DownloadConfig struct {
 	Filename string `json:"filename"`
 }
 
-func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*types.DownloadTaskResult, error) {
 	// 使用 mock 数据，用于前端测试
 	novel := MockNovel()
 
@@ -60,7 +61,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		}
 	}
 
-	info.Extension = &model.ContentNovel{
+	info.ContentDetail = &model.ContentNovel{
 		ContentId:    content.Id,
 		AuthorName:   novel.Author,
 		ChapterCount: len(novel.Chapters),

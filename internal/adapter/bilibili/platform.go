@@ -7,6 +7,7 @@ import (
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/types"
 	scraper "wx_channel/pkg/scraper/bilibili"
 	"wx_channel/pkg/util"
 )
@@ -41,7 +42,7 @@ type bilibiliContentJSON struct {
 	PageNum int    `json:"page_num"`
 }
 
-func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*types.DownloadTaskResult, error) {
 	var config DownloadConfig
 	if err := json.Unmarshal(configRaw, &config); err != nil {
 		return nil, fmt.Errorf("解析下载配置失败: %w", err)
@@ -73,7 +74,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	return buildTaskFromVideoInfo(videoInfos[0], input.URL, config)
 }
 
-func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config DownloadConfig) (*registry.DownloadInfo, error) {
+func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config DownloadConfig) (*types.DownloadTaskResult, error) {
 	now := util.NowMillis()
 
 	content := &model.Content{
@@ -81,9 +82,8 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 		PlatformId:  platformIDBilibili,
 		ExternalId:  info.VideoID,
 		ContentType: "video",
-		Title:       info.Title,
-		ContentURL:  info.URL,
-		URL:         info.URL,
+		Title:     info.Title,
+		URL:       info.URL,
 		CoverURL:    info.CoverURL,
 		SourceURL:   sourceURL,
 		Timestamps: model.Timestamps{
@@ -123,7 +123,7 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 
 	extraJSON := buildExtraJSON(info.VideoID, info.Title)
 
-	var resources []registry.DownloadResourceInfo
+	var resources []*types.ResourceInfo
 
 	// 封面资源（可选）
 	if config.DownloadCover && info.CoverURL != "" {
@@ -133,8 +133,8 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 			UniqueID: info.VideoID + "_cover",
 			Extra:    extraJSON,
 		}
-		resources = append(resources, registry.DownloadResourceInfo{
-			Resource: coverResource,
+		resources = append(resources, &types.ResourceInfo{
+			DownloadResource: coverResource,
 			Endpoints: []model.DownloadEndpoint{{
 				Protocol: "https",
 				URL:      info.CoverURL,
@@ -155,8 +155,8 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 		URL:      info.URL,
 		Enabled:  1,
 	}
-	resources = append(resources, registry.DownloadResourceInfo{
-		Resource:  videoResource,
+	resources = append(resources, &types.ResourceInfo{
+		DownloadResource: videoResource,
 		Endpoints: []model.DownloadEndpoint{videoEndpoint},
 	})
 
@@ -169,8 +169,8 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 			MergeOrder: 1,
 			Extra:      extraJSON,
 		}
-		resources = append(resources, registry.DownloadResourceInfo{
-			Resource: audioResource,
+		resources = append(resources, &types.ResourceInfo{
+			DownloadResource: audioResource,
 			Endpoints: []model.DownloadEndpoint{{
 				Protocol: "https",
 				URL:      info.AudioURL,
@@ -179,18 +179,18 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 		})
 	}
 
-	return &registry.DownloadInfo{
-		Task: model.DownloadTaskV1{
+	return &types.DownloadTaskResult{
+		Task: &model.DownloadTaskV1{
 			Name:         title,
+			UniqueID:     info.VideoID,
+			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
 			SavePath:     savePath,
 			ConfigJSON:   string(configJSON),
 			MetadataJSON: string(metadataJSON),
 		},
-		Resource:  videoResource,
-		Endpoint:  videoEndpoint,
 		Resources: resources,
-		Extension: &model.ContentVideo{
+		ContentDetail: &model.ContentVideo{
 			ContentId:  content.Id,
 			URL:        info.URL,
 			ContentURL: info.URL,

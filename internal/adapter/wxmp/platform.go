@@ -13,6 +13,7 @@ import (
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/types"
 	scraper "wx_channel/pkg/scraper/wxmp"
 )
 
@@ -44,7 +45,7 @@ type DownloadConfig struct {
 	UploadCloud   bool   `json:"upload_cloud"`
 }
 
-func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*types.DownloadTaskResult, error) {
 	var config DownloadConfig
 	if err := json.Unmarshal(configRaw, &config); err != nil {
 		return nil, fmt.Errorf("解析下载配置失败: %w", err)
@@ -91,7 +92,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	extraJSON := buildExtraJSON(externalID, title, strings.TrimSpace(data.NickName), articlePublishTimeVal(&data))
 
 	// Parse images based on content type
-	var imageResources []registry.DownloadResourceInfo
+	var imageResources []*types.ResourceInfo
 	if data.BizType == 2 {
 		// Album: images from PicturePageInfoList
 		imageResources = parseAlbumImages(data.PicturePageInfoList, externalID, extraJSON)
@@ -127,38 +128,38 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	}
 
 	// Build resources list: html first, then content images, then cover
-	resources := make([]registry.DownloadResourceInfo, 0, len(imageResources)+2)
-	resources = append(resources, registry.DownloadResourceInfo{
-		Resource:  htmlResource,
+	resources := make([]*types.ResourceInfo, 0, len(imageResources)+2)
+	resources = append(resources, &types.ResourceInfo{
+		DownloadResource: htmlResource,
 		Endpoints: nil,
 	})
 	for _, r := range imageResources {
 		resources = append(resources, r)
 	}
-	resources = append(resources, registry.DownloadResourceInfo{
-		Resource:  coverResource,
+	resources = append(resources, &types.ResourceInfo{
+		DownloadResource: coverResource,
 		Endpoints: []model.DownloadEndpoint{coverEndpoint},
 	})
 
-	return &registry.DownloadInfo{
-		Task: model.DownloadTaskV1{
+	return &types.DownloadTaskResult{
+		Task: &model.DownloadTaskV1{
 			Name:         title,
+			UniqueID:     externalID,
+			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
 			SavePath:     savePath,
 			ConfigJSON:   string(configJSON),
 			MetadataJSON: string(metadataJSON),
 		},
-		Resource:  coverResource,
-		Endpoint:  coverEndpoint,
 		Resources: resources,
-		Extension: ext,
+		ContentDetail: ext,
 		Account:   account,
 		Content:   content,
 	}, nil
 }
 
 // parseContentImages 解析 ContentNoencode HTML，为每张内嵌图片创建 DownloadResource
-func parseContentImages(contentHTML, externalID, extraJSON string) []registry.DownloadResourceInfo {
+func parseContentImages(contentHTML, externalID, extraJSON string) []*types.ResourceInfo {
 	if contentHTML == "" {
 		return nil
 	}
@@ -168,7 +169,7 @@ func parseContentImages(contentHTML, externalID, extraJSON string) []registry.Do
 		return nil
 	}
 
-	var resources []registry.DownloadResourceInfo
+	var resources []*types.ResourceInfo
 	mergeBase := 100
 
 	doc.Find("img").Each(func(i int, s *goquery.Selection) {
@@ -197,8 +198,8 @@ func parseContentImages(contentHTML, externalID, extraJSON string) []registry.Do
 			Enabled:  1,
 			Headers:  wechatHeaders,
 		}
-		resources = append(resources, registry.DownloadResourceInfo{
-			Resource:  res,
+		resources = append(resources, &types.ResourceInfo{
+			DownloadResource: res,
 			Endpoints: []model.DownloadEndpoint{ep},
 		})
 	})
@@ -207,12 +208,12 @@ func parseContentImages(contentHTML, externalID, extraJSON string) []registry.Do
 }
 
 // parseAlbumImages 解析 PicturePageInfoList，为图集中每张图片创建 DownloadResource
-func parseAlbumImages(pictureList []scraper.PicturePageInfo, externalID, extraJSON string) []registry.DownloadResourceInfo {
+func parseAlbumImages(pictureList []scraper.PicturePageInfo, externalID, extraJSON string) []*types.ResourceInfo {
 	if len(pictureList) == 0 {
 		return nil
 	}
 
-	var resources []registry.DownloadResourceInfo
+	var resources []*types.ResourceInfo
 	mergeBase := 100
 
 	for i, pic := range pictureList {
@@ -237,8 +238,8 @@ func parseAlbumImages(pictureList []scraper.PicturePageInfo, externalID, extraJS
 			Enabled:  1,
 			Headers:  wechatHeaders,
 		}
-		resources = append(resources, registry.DownloadResourceInfo{
-			Resource:  res,
+		resources = append(resources, &types.ResourceInfo{
+			DownloadResource: res,
 			Endpoints: []model.DownloadEndpoint{ep},
 		})
 	}
