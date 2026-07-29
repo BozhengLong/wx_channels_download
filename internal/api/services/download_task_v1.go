@@ -252,17 +252,14 @@ func (s *DownloadTaskService) PrepareTask(body CreateDownloadTaskV1Body) (*Prepa
 
 	convertMP3 := body.Config.ConvertMP3 || strings.EqualFold(body.Config.Suffix, ".mp3")
 
-	info, content, account, err := h.BuildDownloadTask(body.Content, registry.DownloadConfig{
-		SavePath:      saveDir,
-		Filename:      body.Config.Filename,
-		Spec:          SpecFromJSON(body.Config.Spec),
-		Suffix:        body.Config.Suffix,
-		DownloadCover: body.Config.DownloadCover,
-		Overwrite:     body.Config.Overwrite,
-		Duplicate:     body.Config.Duplicate,
-		ConvertMP3:    convertMP3,
-		UploadCloud:   body.Config.UploadCloud,
-	})
+	body.Config.SavePath = saveDir
+	body.Config.ConvertMP3 = convertMP3
+	configJSON, err := json.Marshal(body.Config)
+	if err != nil {
+		return nil, fmt.Errorf("构建下载配置失败: %w", err)
+	}
+
+	info, err := h.BuildDownloadTask(body.Content, json.RawMessage(configJSON))
 	if err != nil {
 		return nil, fmt.Errorf("构建下载任务失败: %w", err)
 	}
@@ -314,8 +311,8 @@ func (s *DownloadTaskService) PrepareTask(body CreateDownloadTaskV1Body) (*Prepa
 		Tree:          tree,
 		ResourceCount: len(resourceInfos),
 		EndpointCount: totalEndpoints,
-		Content:       content,
-		Account:       account,
+		Content:       info.Content,
+		Account:       info.Account,
 	}, nil
 }
 
@@ -421,17 +418,14 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 
 	convertMP3 := body.Config.ConvertMP3 || strings.EqualFold(body.Config.Suffix, ".mp3")
 
-	info, content, account, err := h.BuildDownloadTask(body.Content, registry.DownloadConfig{
-		SavePath:      saveDir,
-		Filename:      body.Config.Filename,
-		Spec:          SpecFromJSON(body.Config.Spec),
-		Suffix:        body.Config.Suffix,
-		DownloadCover: body.Config.DownloadCover,
-		Overwrite:     body.Config.Overwrite,
-		Duplicate:     body.Config.Duplicate,
-		ConvertMP3:    convertMP3,
-		UploadCloud:   body.Config.UploadCloud,
-	})
+	body.Config.SavePath = saveDir
+	body.Config.ConvertMP3 = convertMP3
+	configJSON, err := json.Marshal(body.Config)
+	if err != nil {
+		return nil, fmt.Errorf("构建下载配置失败: %w", err)
+	}
+
+	info, err := h.BuildDownloadTask(body.Content, json.RawMessage(configJSON))
 	if err != nil {
 		s.logger.Error().Str("platform", body.Platform).Err(err).Msg("平台构建下载任务失败")
 		return nil, fmt.Errorf("构建下载任务失败: %w", err)
@@ -440,6 +434,9 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 		s.logger.Warn().Str("platform", body.Platform).Msg("平台未返回下载任务信息")
 		return nil, fmt.Errorf("构建下载任务失败: 平台未返回下载任务")
 	}
+
+	content := info.Content
+	account := info.Account
 
 	resourceInfos := info.Resources
 	s.logger.Debug().Str("platform", body.Platform).Str("task_name", info.Task.Name).Int("resource_count", len(resourceInfos)).Msg("平台下载任务构建成功")
@@ -498,6 +495,27 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 		content.UpdatedAt = now
 		if err := s.db.Save(content).Error; err != nil {
 			return nil, fmt.Errorf("保存 Content 关联失败: %w", err)
+		}
+	}
+
+	// 保存账号
+	if account != nil && account.ExternalId != "" {
+		var existing model.Account
+		err := s.db.Where("platform_id = ? AND external_id = ?", account.PlatformId, account.ExternalId).First(&existing).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("查询账号失败: %w", err)
+		}
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			if err := s.db.Create(account).Error; err != nil {
+				return nil, fmt.Errorf("保存账号失败: %w", err)
+			}
+		}
+	}
+
+	// 保存扩展表
+	if info.Extension != nil {
+		if err := s.db.Save(info.Extension).Error; err != nil {
+			return nil, fmt.Errorf("保存扩展数据失败: %w", err)
 		}
 	}
 
@@ -1338,7 +1356,7 @@ func (s *DownloadTaskService) buildTaskInput(info *registry.DownloadInfo, bodyCf
 	config := map[string]any{
 		"save_path":      bodyCfg.SavePath,
 		"filename":       bodyCfg.Filename,
-		"spec":           SpecFromJSON(bodyCfg.Spec),
+		"spec":           bodyCfg.Spec,
 		"download_cover": bodyCfg.DownloadCover,
 		"overwrite":      bodyCfg.Overwrite,
 		"duplicate":      bodyCfg.Duplicate,
@@ -1403,22 +1421,6 @@ func (s *DownloadTaskService) applyTaskInputModifications(info *registry.Downloa
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
-
-// SpecFromJSON 将请求中的 spec 字段转换为 *string。
-func SpecFromJSON(raw json.RawMessage) *string {
-	if len(raw) == 0 {
-		return nil
-	}
-	if string(raw) == "null" {
-		s := ""
-		return &s
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return nil
-	}
-	return &s
-}
 
 // buildResourceTree 将扁平的资源列表按路径拆分为目录树。
 func buildResourceTree(resources []ResourceDetail) *ResourceTreeNode {

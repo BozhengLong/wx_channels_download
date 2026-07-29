@@ -25,10 +25,11 @@ func TestArticleConversions(t *testing.T) {
 		Author:          "作者",
 	}
 
-	content, err := ToContent(data)
+	content, ext, err := ToContent(data)
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
 	}
+	_ = ext
 	if content.Id != "wxmp:biz-id" || content.PlatformId != PlatformID {
 		t.Fatalf("content identity = (%q, %q)", content.Id, content.PlatformId)
 	}
@@ -65,7 +66,7 @@ func TestArticleExternalIDRejectsMissingIdentity(t *testing.T) {
 	if got := ArticleExternalID(&scraper.ArticleCgiDataNew{Bizuin: ""}); got != "" {
 		t.Fatalf("ArticleExternalID = %q, want empty", got)
 	}
-	if _, err := ToContent(&scraper.ArticleCgiDataNew{Bizuin: ""}); err == nil {
+	if _, _, err := ToContent(&scraper.ArticleCgiDataNew{Bizuin: ""}); err == nil {
 		t.Fatal("ToContent accepted incomplete article identity")
 	}
 }

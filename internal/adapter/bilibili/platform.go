@@ -20,6 +20,18 @@ func init() {
 	registry.Register(&handler{})
 }
 
+// DownloadConfig B站下载配置
+type DownloadConfig struct {
+	SavePath      string `json:"save_path"`
+	Filename      string `json:"filename"`
+	Suffix        string `json:"suffix"`
+	DownloadCover bool   `json:"download_cover"`
+	Overwrite     bool   `json:"overwrite"`
+	Duplicate     bool   `json:"duplicate"`
+	ConvertMP3    bool   `json:"convert_mp3"`
+	UploadCloud   bool   `json:"upload_cloud"`
+}
+
 type handler struct{}
 
 func (h *handler) PlatformID() string { return PlatformID }
@@ -29,13 +41,18 @@ type bilibiliContentJSON struct {
 	PageNum int    `json:"page_num"`
 }
 
-func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
+	var config DownloadConfig
+	if err := json.Unmarshal(configRaw, &config); err != nil {
+		return nil, fmt.Errorf("解析下载配置失败: %w", err)
+	}
+
 	var input bilibiliContentJSON
 	if err := json.Unmarshal(contentJSON, &input); err != nil {
-		return nil, nil, nil, fmt.Errorf("解析B站URL失败: %w", err)
+		return nil, fmt.Errorf("解析B站URL失败: %w", err)
 	}
 	if input.URL == "" {
-		return nil, nil, nil, fmt.Errorf("B站URL不能为空")
+		return nil, fmt.Errorf("B站URL不能为空")
 	}
 
 	cookie := ""
@@ -47,16 +64,16 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 	client := scraper.NewClient(cookie)
 	videoInfos, err := client.GetVideoInfo(input.URL, input.PageNum)
 	if err != nil {
-		return nil, nil, nil, fmt.Errorf("获取B站视频信息失败: %w", err)
+		return nil, fmt.Errorf("获取B站视频信息失败: %w", err)
 	}
 	if len(videoInfos) == 0 {
-		return nil, nil, nil, fmt.Errorf("未获取到B站视频")
+		return nil, fmt.Errorf("未获取到B站视频")
 	}
 
 	return buildTaskFromVideoInfo(videoInfos[0], input.URL, config)
 }
 
-func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
+func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config DownloadConfig) (*registry.DownloadInfo, error) {
 	now := util.NowMillis()
 
 	content := &model.Content{
@@ -173,7 +190,15 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config re
 		Resource:  videoResource,
 		Endpoint:  videoEndpoint,
 		Resources: resources,
-	}, content, account, nil
+		Extension: &model.ContentVideo{
+			ContentId:  content.Id,
+			URL:        info.URL,
+			ContentURL: info.URL,
+			Format:     "mp4",
+		},
+		Account: account,
+		Content: content,
+	}, nil
 }
 
 func BuildContentID(externalID string) string {
@@ -192,7 +217,7 @@ func buildExtraJSON(id, title string) string {
 	return string(data)
 }
 
-func buildConfigJSON(config registry.DownloadConfig) map[string]any {
+func buildConfigJSON(config DownloadConfig) map[string]any {
 	m := make(map[string]any)
 	if config.Filename != "" {
 		m["filename"] = config.Filename

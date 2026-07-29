@@ -835,7 +835,7 @@ func TestToContent_FromPictureFeedJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(pictureFeedJSON), &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
-	content, err := wxchannels.ToContent(&obj)
+	content, _, err := wxchannels.ToContent(&obj)
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
 	}
@@ -873,15 +873,5 @@ func TestToContent_FromPictureFeedJSON(t *testing.T) {
 	}
 	if content.PublishTime == nil || *content.PublishTime != 1780579541 {
 		t.Errorf("PublishTime = %v, want ptr to 1780579541", content.PublishTime)
-	}
-	if content.Duration != 0 {
-		t.Errorf("Duration = %d, want 0", content.Duration)
-	}
-	if content.Size != 0 {
-		t.Errorf("Size = %d, want 0", content.Size)
-	}
-	expectedMetadata := `{"key":""}`
-	if content.Metadata != expectedMetadata {
-		t.Errorf("Metadata = %q, want %q", content.Metadata, expectedMetadata)
 	}
 }

@@ -17,6 +17,19 @@ func init() {
 	registry.Register(&handler{})
 }
 
+// DownloadConfig 微信视频号下载配置
+type DownloadConfig struct {
+	SavePath      string  `json:"save_path"`
+	Filename      string  `json:"filename"`
+	Spec          *string `json:"spec"`
+	Suffix        string  `json:"suffix"`
+	DownloadCover bool    `json:"download_cover"`
+	Overwrite     bool    `json:"overwrite"`
+	Duplicate     bool    `json:"duplicate"`
+	ConvertMP3    bool    `json:"convert_mp3"`
+	UploadCloud   bool    `json:"upload_cloud"`
+}
+
 type handler struct{}
 
 func (h *handler) PlatformID() string { return PlatformID }
@@ -38,7 +51,12 @@ type joinLivePayload struct {
 	Contact         *scraper.ChannelsContact `json:"contact"`
 }
 
-func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
+	var config DownloadConfig
+	if err := json.Unmarshal(configRaw, &config); err != nil {
+		return nil, fmt.Errorf("解析下载配置失败: %w", err)
+	}
+
 	// 直播流检测：joinLive 响应包含 liveSdkInfo
 	var jl joinLivePayload
 	if json.Unmarshal(contentJSON, &jl) == nil && jl.LiveSdkInfo != nil && jl.LiveSdkInfo.LiveCdnUrl != "" {
@@ -47,16 +65,16 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 
 	var obj scraper.ChannelsObject
 	if err := json.Unmarshal(contentJSON, &obj); err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 
-	content, err := ToContent(&obj)
+	content, ext, err := ToContent(&obj)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 	account, err := ToAccount(&obj)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 
 	title := config.Filename
@@ -86,7 +104,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 	}
 
 	contact, _ := pickAccountContact(&obj)
-	decryptKey := content.ExternalId3
+	decryptKey := parseKeyFromExtension(ext)
 	if decryptKey == "" && obj.Type == "picture" {
 		// 图片类型的 decode_key 从 files 中获取
 		files := obj.Files
@@ -116,7 +134,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		coverResource := model.DownloadResource{
 			Name:       title + ".jpg",
 			Kind:       "cover",
-			Size:       content.Size,
 			UniqueID:   content.ExternalId + "_cover",
 			MergeOrder: 0,
 			Extra:      baseExtraJSON,
@@ -126,7 +143,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 			URL:      coverURL,
 			Enabled:  1,
 		}
-		return &registry.DownloadInfo{
+		info := &registry.DownloadInfo{
 			Task: model.DownloadTaskV1{
 				Name:         title,
 				Status:       model.TaskStatusWaiting,
@@ -140,7 +157,11 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 				Resource:  coverResource,
 				Endpoints: []model.DownloadEndpoint{coverEndpoint},
 			}},
-		}, content, account, nil
+			Extension: ext,
+			Account:   account,
+			Content:   content,
+		}
+		return info, nil
 	}
 
 	// 图片类型：每个 media 项创建一个下载资源，同时包含背景音乐
@@ -150,14 +171,14 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 			files = obj.ObjectDesc.Media
 		}
 		if len(files) == 0 {
-			return nil, nil, nil, fmt.Errorf("图片类型缺少文件数据")
+			return nil, fmt.Errorf("图片类型缺少文件数据")
 		}
 
 		resources := make([]registry.DownloadResourceInfo, 0, len(files)+1)
 		for i, file := range files {
 			mediaURL := getMediaURL(file)
 			if mediaURL == "" {
-				return nil, nil, nil, fmt.Errorf("图片 %d 下载地址为空", i+1)
+				return nil, fmt.Errorf("图片 %d 下载地址为空", i+1)
 			}
 			imageName := title
 			if len(files) > 1 {
@@ -221,34 +242,37 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 			Resource:  resources[0].Resource,
 			Endpoint:  resources[0].Endpoints[0],
 			Resources: resources,
-		}, content, account, nil
+			Extension: ext,
+			Account:   account,
+			Content:   content,
+		}, nil
 	}
 
 	// 视频类型
 	downloadURL := BuildDownloadURLWithSpec(&obj, spec)
 	if downloadURL == "" {
-		return nil, nil, nil, fmt.Errorf("无法获取视频下载地址")
+		return nil, fmt.Errorf("无法获取视频下载地址")
 	}
 
 	configJSON, _ := json.Marshal(buildConfigJSON(config))
 	metadataJSON, _ := json.Marshal(map[string]any{
 		"platform":    PlatformID,
-		"id":          content.ExternalId,
 		"external_id": content.ExternalId,
 		"nonce_id":    content.ExternalId2,
 		"spec":        spec,
-		"created_at":  obj.CreateTime,
-		"author":      contact.Nickname,
-		"download_at": time.Now().Unix(),
-		"decode_key":  content.ExternalId3,
+		"source_url":  content.SourceURL,
+		"url":         content.URL,
+		"content_url": content.ContentURL,
 	})
 
 	videoResource := model.DownloadResource{
-		Name:     title + ".mp4",
+		Name:     title,
 		Kind:     "video",
-		Size:     content.Size,
-		UniqueID: content.ExternalId + "_" + spec,
+		UniqueID: content.ExternalId,
 		Extra:    decryptExtraJSON,
+	}
+	if ve, ok := ext.(*model.ContentVideo); ok {
+		videoResource.Size = ve.Size
 	}
 	videoEndpoint := model.DownloadEndpoint{
 		Protocol: "https",
@@ -287,7 +311,10 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		Resource:  videoResource,
 		Endpoint:  videoEndpoint,
 		Resources: resources,
-	}, content, account, nil
+		Extension: ext,
+		Account:   account,
+		Content:   content,
+	}, nil
 }
 
 // buildLiveDownloadTask 根据 joinLive 响应构建直播流下载任务。
@@ -295,7 +322,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 //
 // UniqueID 使用 liveId + sessionStartTime 组合，以区分同一直播的不同直播场次
 // （例如直播中断后又重新开播，每次开播的 startTime 不同）。
-func buildLiveDownloadTask(jl *joinLivePayload, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
+func buildLiveDownloadTask(jl *joinLivePayload, config DownloadConfig) (*registry.DownloadInfo, error) {
 	liveId := ""
 	sessionStartTime := int64(0)
 	if jl.LiveInfo != nil {
@@ -413,7 +440,10 @@ func buildLiveDownloadTask(jl *joinLivePayload, config registry.DownloadConfig) 
 			Resource:  streamResource,
 			Endpoints: []model.DownloadEndpoint{streamEndpoint},
 		}},
-	}, content, account, nil
+		Extension: nil,
+		Account:   account,
+		Content:   content,
+	}, nil
 }
 
 // getMediaURL returns the combined download URL for a media item (url + urlToken).
@@ -454,23 +484,26 @@ func sanitizeBGMName(name string) string {
 // buildExtraJSON 构建 resource.Extra JSON 字符串。
 // decodeKey 非空时表示该资源需要解密，会记录在 Extra 中供后处理管线判断。
 func buildExtraJSON(id, title, spec string, createdAt int64, author string, decodeKey string) string {
-	m := map[string]string{
-		"id":         id,
-		"title":      title,
-		"spec":       spec,
-		"created_at": strconv.FormatInt(createdAt, 10),
-		"author":     author,
+	type extra struct {
+		ID        string `json:"id"`
+		Title     string `json:"title"`
+		CreatedAt string `json:"created_at"`
+		Author    string `json:"author"`
+		Key       string `json:"key,omitempty"`
 	}
-	if decodeKey != "" {
-		m["decode_key"] = decodeKey
-	}
-	data, _ := json.Marshal(m)
+	data, _ := json.Marshal(extra{
+		ID:        id,
+		Title:     title,
+		CreatedAt: strconv.FormatInt(createdAt, 10),
+		Author:    author,
+		Key:       decodeKey,
+	})
 	return string(data)
 }
 
 // buildConfigJSON returns a map containing only the config fields whose value is true.
 // This keeps config_json compact by omitting empty/false fields.
-func buildConfigJSON(config registry.DownloadConfig) map[string]any {
+func buildConfigJSON(config DownloadConfig) map[string]any {
 	m := make(map[string]any)
 	if config.Suffix != "" {
 		m["suffix"] = config.Suffix
@@ -491,6 +524,27 @@ func buildConfigJSON(config registry.DownloadConfig) map[string]any {
 		m["upload_cloud"] = true
 	}
 	return m
+}
+
+// parseKeyFromExtension extracts the decrypt key from a content extension struct.
+func parseKeyFromExtension(ext any) string {
+	if ext == nil {
+		return ""
+	}
+	switch e := ext.(type) {
+	case *model.ContentVideo:
+		if e.DecodeKey != "" {
+			return e.DecodeKey
+		}
+	case *model.ContentImage:
+		var kv struct {
+			Key string `json:"key"`
+		}
+		if e.Metadata != "" && json.Unmarshal([]byte(e.Metadata), &kv) == nil {
+			return kv.Key
+		}
+	}
+	return ""
 }
 
 // sanitizeFilename ensures the filename has an extension, extracting from the URL if needed.

@@ -1,6 +1,7 @@
 package shuba69
 
 import (
+	"encoding/json"
 	"fmt"
 
 	"wx_channel/internal/database/model"
@@ -45,7 +46,11 @@ func MockNovel() *NovelDetail {
 // BuildDownloadTask builds a COLLECTION download task from a NovelDetail.
 // It creates resources for profile.html, cover.jpg, and each chapter
 // (saved under chapters/0001.html etc.).
-func BuildDownloadTask(novel *NovelDetail, config registry.DownloadConfig) (*registry.DownloadInfo, error) {
+func BuildDownloadTask(novel *NovelDetail, configJSON json.RawMessage) (*registry.DownloadInfo, error) {
+	var config DownloadConfig
+	if err := json.Unmarshal(configJSON, &config); err != nil {
+		return nil, fmt.Errorf("解析下载配置失败: %w", err)
+	}
 	title := config.Filename
 	if title == "" {
 		title = novel.Name

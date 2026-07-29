@@ -139,7 +139,7 @@ func TestToContent_Media(t *testing.T) {
 			},
 		},
 	}
-	got, err := ToContent(obj)
+	got, _, err := ToContent(obj)
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestToContent_Media(t *testing.T) {
 	if got.ExternalId2 != "nonce123" {
 		t.Errorf("ExternalId2 = %q", got.ExternalId2)
 	}
-	if got.ExternalId3 != "key123" {
+	if got.ExternalId3 != "" {
 		t.Errorf("ExternalId3 = %q", got.ExternalId3)
 	}
 	if got.SourceURL != "https://channels.weixin.qq.com/web/pages/feed?oid=feed123" {
@@ -176,23 +176,8 @@ func TestToContent_Media(t *testing.T) {
 	if got.CoverURL != "https://example.com/cover.jpg" {
 		t.Errorf("CoverURL = %q", got.CoverURL)
 	}
-	if got.CoverWidth != "1920" {
-		t.Errorf("CoverWidth = %q", got.CoverWidth)
-	}
-	if got.CoverHeight != "1080" {
-		t.Errorf("CoverHeight = %q", got.CoverHeight)
-	}
-	if got.Duration != 10 {
-		t.Errorf("Duration = %d", got.Duration)
-	}
-	if got.Size != 100 {
-		t.Errorf("Size = %d", got.Size)
-	}
 	if got.PublishTime == nil || *got.PublishTime != 1701234567 {
 		t.Errorf("PublishTime = %v", got.PublishTime)
-	}
-	if got.Metadata != `{"key":"key123"}` {
-		t.Errorf("Metadata = %q", got.Metadata)
 	}
 	if got.CreatedAt == 0 {
 		t.Error("CreatedAt should not be 0")
@@ -221,7 +206,7 @@ func TestToContent_Live(t *testing.T) {
 		},
 		LiveInfo: &scraper.ChannelsLiveInfo{AnchorStatusFlag: "live"},
 	}
-	got, err := ToContent(obj)
+	got, _, err := ToContent(obj)
 	if err != nil {
 		t.Fatalf("ToContent live: %v", err)
 	}
@@ -262,7 +247,7 @@ func TestToContent_Picture(t *testing.T) {
 			MediaType:   scraper.MediaTypePicture,
 		},
 	}
-	got, err := ToContent(obj)
+	got, _, err := ToContent(obj)
 	if err != nil {
 		t.Fatalf("ToContent picture: %v", err)
 	}
@@ -290,7 +275,7 @@ func TestToContent_MediaType9(t *testing.T) {
 			Media:     []scraper.ChannelsMediaItem{{URL: "https://example.com/replay.mp4"}},
 		},
 	}
-	_, err := ToContent(obj)
+	_, _, err := ToContent(obj)
 	if err == nil {
 		t.Fatal("expected error for mediaType=9, got nil")
 	}

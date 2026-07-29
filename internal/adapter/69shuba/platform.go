@@ -18,13 +18,19 @@ type handler struct{}
 
 func (h *handler) PlatformID() string { return platformID }
 
-func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
+// DownloadConfig 69书吧下载配置
+type DownloadConfig struct {
+	SavePath string `json:"save_path"`
+	Filename string `json:"filename"`
+}
+
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
 	// 使用 mock 数据，用于前端测试
 	novel := MockNovel()
 
-	info, err := BuildDownloadTask(novel, config)
+	info, err := BuildDownloadTask(novel, configRaw)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 
 	now := util.NowMillis()
@@ -54,5 +60,12 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		}
 	}
 
-	return info, content, account, nil
+	info.Extension = &model.ContentNovel{
+		ContentId:    content.Id,
+		AuthorName:   novel.Author,
+		ChapterCount: len(novel.Chapters),
+	}
+	info.Account = account
+	info.Content = content
+	return info, nil
 }

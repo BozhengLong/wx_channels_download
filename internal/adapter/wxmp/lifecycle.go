@@ -59,22 +59,22 @@ func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, taskID int) {
 		return
 	}
 
-	// 4. Load Content by content ID to get ContentHTML
+	// 4. Load ContentArticle by content ID to get ContentHTML
 	contentID := BuildContentID(meta.ExternalID)
-	var content model.Content
-	if err := db.Where("id = ?", contentID).First(&content).Error; err != nil {
-		logger.Warn().Err(err).Str("content_id", contentID).Msg("postprocess: load Content failed")
+	var article model.ContentArticle
+	if err := db.Where("content_id = ?", contentID).First(&article).Error; err != nil {
+		logger.Warn().Err(err).Str("content_id", contentID).Msg("postprocess: load ContentArticle failed")
 		return
 	}
 
-	if content.ContentHTML == "" {
+	if article.ContentHTML == "" {
 		logger.Info().Int("task_id", taskID).Msg("postprocess: ContentHTML is empty, skipping")
 		return
 	}
 
 	// 5. Build pipeline context
 	pc := pipeline.NewContext()
-	pc.Values["content_html"] = content.ContentHTML
+	pc.Values["content_html"] = article.ContentHTML
 	pc.Values["save_path"] = task.SavePath
 	pc.Values["task_id"] = taskID
 	pc.Values["task_name"] = task.Name

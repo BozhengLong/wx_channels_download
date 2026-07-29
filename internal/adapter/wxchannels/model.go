@@ -81,13 +81,14 @@ func pickAccountContact(obj *scraper.ChannelsObject) (scraper.ChannelsContact, s
 	return obj.Contact, obj.Contact.Username
 }
 
-// ToContent converts a ChannelsObject into a model.Content.
-func ToContent(obj *scraper.ChannelsObject) (*model.Content, error) {
+// ToContent converts a ChannelsObject into a slim model.Content and an extension struct.
+// Returns (content, extension, error). extension is nil for live content, *ContentVideo for video, *ContentImage for picture.
+func ToContent(obj *scraper.ChannelsObject) (*model.Content, any, error) {
 	if obj == nil {
-		return nil, errors.New("channels object is nil")
+		return nil, nil, errors.New("channels object is nil")
 	}
 	if obj.ID == "" {
-		return nil, errors.New("缺少 id 字段")
+		return nil, nil, errors.New("缺少 id 字段")
 	}
 
 	now := util.NowMillis()
@@ -117,7 +118,7 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, error) {
 			publishTime := int64(obj.CreateTime)
 			c.PublishTime = &publishTime
 		}
-		return c, nil
+		return c, nil, nil
 	}
 
 	// Picture
@@ -127,7 +128,7 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, error) {
 			files = obj.ObjectDesc.Media
 		}
 		if len(files) == 0 {
-			return nil, errors.New("picture 类型缺少 files 数据")
+			return nil, nil, errors.New("picture 类型缺少 files 数据")
 		}
 		c.ContentType = "picture"
 		c.Title = obj.ObjectDesc.Description
@@ -139,17 +140,22 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, error) {
 		}
 
 		md, _ := json.Marshal(metadataKV{Key: files[0].DecodeKey})
-		c.Metadata = string(md)
-		return c, nil
+		ext := &model.ContentImage{
+			ImageCount: len(files),
+			Width:      int(files[0].Width),
+			Height:     int(files[0].Height),
+			Metadata:   string(md),
+		}
+		return c, ext, nil
 	}
 
 	// Media (video)
 	if obj.ObjectDesc.MediaType == scraper.MediaTypeLive {
-		return nil, errors.New("不支持直播回放（mediaType=9）")
+		return nil, nil, errors.New("不支持直播回放（mediaType=9）")
 	}
 
 	if len(obj.ObjectDesc.Media) == 0 {
-		return nil, errors.New("objectDesc.media 为空")
+		return nil, nil, errors.New("objectDesc.media 为空")
 	}
 	media := obj.ObjectDesc.Media[0]
 
@@ -163,11 +169,6 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, error) {
 		_, contactUsername := pickAccountContact(obj)
 		c.SourceURL = BuildJumpURLFromParts(obj.ID, obj.ObjectNonceId, "", contactUsername)
 	}
-	c.CoverWidth = strconv.Itoa(int(media.Width))
-	c.CoverHeight = strconv.Itoa(int(media.Height))
-	c.Duration = int64(media.VideoPlayLen)
-	c.Size = int64(media.FileSize)
-	c.ExternalId3 = media.DecodeKey
 
 	if obj.CreateTime > 0 {
 		publishTime := int64(obj.CreateTime)
@@ -175,9 +176,22 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, error) {
 	}
 
 	md, _ := json.Marshal(metadataKV{Key: media.DecodeKey})
-	c.Metadata = string(md)
+	ext := &model.ContentVideo{
+		ContentId:   c.Id,
+		Duration:    int64(media.VideoPlayLen),
+		Width:       int(media.Width),
+		Height:      int(media.Height),
+		CoverWidth:  strconv.Itoa(int(media.Width)),
+		CoverHeight: strconv.Itoa(int(media.Height)),
+		Size:        int64(media.FileSize),
+		DecodeKey:   media.DecodeKey,
+		URL:         c.URL,
+		ContentURL:  c.ContentURL,
+		Metadata:    string(md),
+		NonceId:     obj.ObjectNonceId,
+	}
 
-	return c, nil
+	return c, ext, nil
 }
 
 // PickSpec returns the first h264 spec's FileFormat from the object, or "original" if none.

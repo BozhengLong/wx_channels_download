@@ -189,8 +189,6 @@ func (c *APIClient) handleCompatContentListWithType(ctx *gin.Context, forceConte
 			"source_url":           content.SourceURL,
 			"cover_url":            content.CoverURL,
 			"file_size":            content.FileSize,
-			"size":                 content.Size,
-			"duration":             content.Duration,
 			"publish_time":         publishTime,
 			"download_task_id":     content.DownloadTaskId,
 			"download_status":      content.DownloadStatus,

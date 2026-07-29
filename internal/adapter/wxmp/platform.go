@@ -32,24 +32,41 @@ type handler struct{}
 
 func (h *handler) PlatformID() string { return PlatformID }
 
-func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
-	var data scraper.ArticleCgiDataNew
-	if err := json.Unmarshal(contentJSON, &data); err != nil {
-		return nil, nil, nil, fmt.Errorf("解析文章数据失败: %w", err)
+// DownloadConfig 微信公众号下载配置
+type DownloadConfig struct {
+	SavePath      string `json:"save_path"`
+	Filename      string `json:"filename"`
+	Suffix        string `json:"suffix"`
+	DownloadCover bool   `json:"download_cover"`
+	Overwrite     bool   `json:"overwrite"`
+	Duplicate     bool   `json:"duplicate"`
+	ConvertMP3    bool   `json:"convert_mp3"`
+	UploadCloud   bool   `json:"upload_cloud"`
+}
+
+func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
+	var config DownloadConfig
+	if err := json.Unmarshal(configRaw, &config); err != nil {
+		return nil, fmt.Errorf("解析下载配置失败: %w", err)
 	}
 
-	content, err := ToContent(&data)
+	var data scraper.ArticleCgiDataNew
+	if err := json.Unmarshal(contentJSON, &data); err != nil {
+		return nil, fmt.Errorf("解析文章数据失败: %w", err)
+	}
+
+	content, ext, err := ToContent(&data)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 	account, err := ToAccount(&data)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, err
 	}
 
 	externalID := ArticleExternalID(&data)
 	if externalID == "" {
-		return nil, nil, nil, fmt.Errorf("无法生成文章唯一标识")
+		return nil, fmt.Errorf("无法生成文章唯一标识")
 	}
 
 	title := config.Filename
@@ -134,7 +151,10 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, config registry
 		Resource:  coverResource,
 		Endpoint:  coverEndpoint,
 		Resources: resources,
-	}, content, account, nil
+		Extension: ext,
+		Account:   account,
+		Content:   content,
+	}, nil
 }
 
 // parseContentImages 解析 ContentNoencode HTML，为每张内嵌图片创建 DownloadResource
@@ -269,7 +289,7 @@ func buildExtraJSON(id, title, author string, createdAt int64) string {
 }
 
 // buildConfigJSON returns a map containing only the non-empty config fields.
-func buildConfigJSON(config registry.DownloadConfig) map[string]any {
+func buildConfigJSON(config DownloadConfig) map[string]any {
 	m := make(map[string]any)
 	if config.Filename != "" {
 		m["filename"] = config.Filename

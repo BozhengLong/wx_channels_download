@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"wx_channel/internal/database/model"
-	"wx_channel/internal/download/registry"
 	scraper "wx_channel/pkg/scraper/wxchannels"
 )
 
@@ -35,16 +34,16 @@ func TestBuildDownloadTaskWithCoverCreatesMultipleResources(t *testing.T) {
 	raw, err := json.Marshal(obj)
 	require.NoError(t, err)
 
-	info, _, _, err := (&handler{}).BuildDownloadTask(raw, registry.DownloadConfig{
+	info, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{
 		SavePath:      "/downloads",
 		Filename:      "自定义名称",
 		DownloadCover: true,
-	})
+	}))
 	require.NoError(t, err)
 	require.NotNil(t, info)
 	require.Len(t, info.Resources, 2)
 	assert.Equal(t, "video", info.Resources[0].Resource.Kind)
-	assert.Equal(t, "自定义名称.mp4", info.Resources[0].Resource.Name)
+	assert.Equal(t, "自定义名称", info.Resources[0].Resource.Name)
 	assert.Equal(t, "https://video.example.com/video.mp4?token=video", info.Resources[0].Endpoints[0].URL)
 	assert.Equal(t, "cover", info.Resources[1].Resource.Kind)
 	assert.Equal(t, "自定义名称.jpg", info.Resources[1].Resource.Name)
@@ -81,9 +80,11 @@ const mergedLiveContentJSON = `{
 
 func TestBuildDownloadTask_LiveStream_DetectsJoinLiveContent(t *testing.T) {
 	raw := json.RawMessage(mergedLiveContentJSON)
-	info, content, account, err := (&handler{}).BuildDownloadTask(raw, registry.DownloadConfig{})
+	info, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{}))
 	require.NoError(t, err)
 	require.NotNil(t, info)
+	content := info.Content
+	account := info.Account
 	require.NotNil(t, content)
 	require.NotNil(t, account)
 
@@ -160,9 +161,10 @@ func TestBuildDownloadTask_LiveStream_ContactFallback(t *testing.T) {
 		}
 	}`)
 
-	info, _, account, err := (&handler{}).BuildDownloadTask(raw, registry.DownloadConfig{})
+	info, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{}))
 	require.NoError(t, err)
 	require.NotNil(t, info)
+	account := info.Account
 	require.NotNil(t, account)
 
 	assert.Equal(t, "wxchannels:contact_user", account.Id)
@@ -186,9 +188,10 @@ func TestBuildDownloadTask_LiveStream_NicknameFallback(t *testing.T) {
 		"username": "top_level_user"
 	}`)
 
-	info, _, account, err := (&handler{}).BuildDownloadTask(raw, registry.DownloadConfig{})
+	info, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{}))
 	require.NoError(t, err)
 	require.NotNil(t, info)
+	account := info.Account
 	require.NotNil(t, account)
 
 	assert.Equal(t, "wxchannels:top_level_user", account.Id)
@@ -211,9 +214,10 @@ func TestBuildDownloadTask_LiveStream_NoLiveDescription(t *testing.T) {
 		"username": "aqiang"
 	}`)
 
-	info, content, _, err := (&handler{}).BuildDownloadTask(raw, registry.DownloadConfig{})
+	info, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{}))
 	require.NoError(t, err)
 	require.NotNil(t, info)
+	content := info.Content
 	require.NotNil(t, content)
 
 	assert.Equal(t, "直播", content.Title)
@@ -222,10 +226,10 @@ func TestBuildDownloadTask_LiveStream_NoLiveDescription(t *testing.T) {
 
 func TestBuildDownloadTask_LiveStream_CustomFilename(t *testing.T) {
 	raw := json.RawMessage(mergedLiveContentJSON)
-	info, _, _, err := (&handler{}).BuildDownloadTask(raw, registry.DownloadConfig{
+	info, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{
 		Filename: "我的直播录制",
 		SavePath: "/downloads/live",
-	})
+	}))
 	require.NoError(t, err)
 	require.NotNil(t, info)
 
@@ -243,9 +247,11 @@ func TestBuildDownloadTask_LiveStream_NoLiveId(t *testing.T) {
 		"username": "test_user"
 	}`)
 
-	info, content, account, err := (&handler{}).BuildDownloadTask(raw, registry.DownloadConfig{})
+	info, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{}))
 	require.NoError(t, err)
 	require.NotNil(t, info)
+	content := info.Content
+	account := info.Account
 
 	assert.Equal(t, "wxchannels:", content.Id)
 	assert.Equal(t, "", content.ExternalId)
@@ -310,9 +316,10 @@ func TestBuildDownloadTask_NotLive_NotJoinLive(t *testing.T) {
 	raw, err := json.Marshal(obj)
 	require.NoError(t, err)
 
-	info, content, _, err := (&handler{}).BuildDownloadTask(raw, registry.DownloadConfig{})
+	info, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{}))
 	require.NoError(t, err)
 	require.NotNil(t, info)
+	content := info.Content
 	require.NotNil(t, content)
 
 	// Should be video type, NOT live/stream
@@ -331,6 +338,11 @@ func TestJoinLivePayload_Detection_NoLiveSdkInfo(t *testing.T) {
 
 	// This should fail since there's no liveSdkInfo (falls through to ChannelsObject,
 	// which will fail because it's not valid ChannelsObject format)
-	_, _, _, err := (&handler{}).BuildDownloadTask(raw, registry.DownloadConfig{})
+	_, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{}))
 	assert.Error(t, err)
+}
+
+func toConfigJSON(cfg DownloadConfig) json.RawMessage {
+	data, _ := json.Marshal(cfg)
+	return json.RawMessage(data)
 }

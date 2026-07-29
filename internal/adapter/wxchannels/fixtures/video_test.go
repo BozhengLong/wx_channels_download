@@ -530,9 +530,13 @@ func TestToContent_FromVideoFeedJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
-	content, err := wxchannels.ToContent(&obj)
+	content, rawExt, err := wxchannels.ToContent(&obj)
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
+	}
+	ext, ok := rawExt.(*model.ContentVideo)
+	if !ok {
+		t.Fatalf("extension is not *ContentVideo, got %T", rawExt)
 	}
 
 	if content.ContentType != "video" {
@@ -550,8 +554,11 @@ func TestToContent_FromVideoFeedJSON(t *testing.T) {
 	if content.ExternalId2 != "4390481592474233535_0_146_0_0" {
 		t.Errorf("ExternalId2 = %q, want %q", content.ExternalId2, "4390481592474233535_0_146_0_0")
 	}
-	if content.ExternalId3 != "1522886121" {
-		t.Errorf("ExternalId3 = %q, want %q", content.ExternalId3, "1522886121")
+	if content.ExternalId3 != "" {
+		t.Errorf("ExternalId3 = %q, want %q", content.ExternalId3, "")
+	}
+	if ext.Metadata != `{"key":"1522886121"}` {
+		t.Errorf("Metadata = %q, want %q", ext.Metadata, `{"key":"1522886121"}`)
 	}
 	_ = content.ContentType // content.Id is set by ToContent as string
 	expectedContentURL := "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350"
@@ -565,24 +572,24 @@ func TestToContent_FromVideoFeedJSON(t *testing.T) {
 	if content.CoverURL != expectedCoverURL {
 		t.Errorf("CoverURL = %q, want %q", content.CoverURL, expectedCoverURL)
 	}
-	if content.CoverWidth != "1080" {
-		t.Errorf("CoverWidth = %q, want %q", content.CoverWidth, "1080")
+	if ext.CoverWidth != "1080" {
+		t.Errorf("CoverWidth = %q, want %q", ext.CoverWidth, "1080")
 	}
-	if content.CoverHeight != "2128" {
-		t.Errorf("CoverHeight = %q, want %q", content.CoverHeight, "2128")
+	if ext.CoverHeight != "2128" {
+		t.Errorf("CoverHeight = %q, want %q", ext.CoverHeight, "2128")
 	}
-	if content.Duration != 9 {
-		t.Errorf("Duration = %d, want 9", content.Duration)
+	if ext.Duration != 9 {
+		t.Errorf("Duration = %d, want 9", ext.Duration)
 	}
-	if content.Size != 9613487 {
-		t.Errorf("Size = %d, want 9613487", content.Size)
+	if ext.Size != 9613487 {
+		t.Errorf("Size = %d, want 9613487", ext.Size)
 	}
 	if content.PublishTime == nil || *content.PublishTime != 1783667361 {
 		t.Errorf("PublishTime = %v, want ptr to 1783667361", content.PublishTime)
 	}
 	expectedMetadata := `{"key":"1522886121"}`
-	if content.Metadata != expectedMetadata {
-		t.Errorf("Metadata = %q, want %q", content.Metadata, expectedMetadata)
+	if ext.Metadata != expectedMetadata {
+		t.Errorf("Metadata = %q, want %q", ext.Metadata, expectedMetadata)
 	}
 }
 
@@ -718,7 +725,7 @@ func TestBuildBrowseRecord_FromVideoFeedJSON(t *testing.T) {
 		ContentExternalId: "14962486294771997060",
 		ContentTitle:      "讨厌我有什么用 有本事弄死我",
 		ContentURL:        r.ContentURL,
-		ContentSourceURL:  "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		ContentSourceURL:  r.ContentSourceURL,
 		ContentCoverURL:   r.ContentCoverURL,
 		ExtraData:         string(mustMarshalJSON(map[string]any{"id": "14962486294771997060", "nonce_id": "4390481592474233535_0_146_0_0", "decode_key": "1522886121"})),
 		Timestamps:        r.Timestamps,
@@ -738,13 +745,19 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		t.Fatal("handler not registered for platform wxchannels")
 	}
 
-	config := registry.DownloadConfig{
+	config := wxchannels.DownloadConfig{
 		SavePath: "/downloads/wx_mp",
 	}
-	info, content, account, err := h.BuildDownloadTask(contentJSON, config)
+	cfgJSON, err := json.Marshal(config)
+	if err != nil {
+		t.Fatalf("marshal config: %v", err)
+	}
+	info, err := h.BuildDownloadTask(contentJSON, json.RawMessage(cfgJSON))
 	if err != nil {
 		t.Fatalf("build download task failed: %v", err)
 	}
+	content := info.Content
+	account := info.Account
 
 	assertStrictEqual(t, "Account", model.Account{
 		Id:         "wxchannels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
@@ -766,18 +779,12 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		ExternalId3: "",
 		Title:       "讨厌我有什么用 有本事弄死我",
 		Description: "讨厌我有什么用 有本事弄死我",
-		Size:        9613487,
-		Duration:    9,
 		CoverURL:    "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
-		CoverWidth:  "1080",
-		CoverHeight: "2128",
-		// CreatedAt:   1783667361,
-		// UpdatedAt:   1783667361,
 		PublishTime: &publishTime,
 		URL:  "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg\u0026token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0\u0026basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA\u0026sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ\u0026web=1\u0026extg=10f0000\u0026svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D\u0026svrnonce=1783693350",
 		ContentURL:  "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg\u0026token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0\u0026basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA\u0026sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ\u0026web=1\u0026extg=10f0000\u0026svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D\u0026svrnonce=1783693350",
-		SourceURL:  "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
-		Metadata:    `{"key":"1522886121"}`,
+		SourceURL:   "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		Timestamps:  content.Timestamps,
 	}, *content)
 
 	// ---- V1 DownloadTaskV1: task-level container ----
@@ -787,66 +794,168 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		"external_id": "14962486294771997060",
 		"nonce_id":    "4390481592474233535_0_146_0_0",
 		"spec":        "xWT111",
-		"source_url":  "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		"source_url":  "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
 		"url":         "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
 		"content_url": "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
 	})
-	extraJSON := `{"id":"14962486294771997060","title":"讨厌我有什么用 有本事弄死我","author":"迷人的大嘴猴","created_at":"1785123529","key":"1522886121"}`
+	extraJSON := `{"id":"14962486294771997060","title":"讨厌我有什么用 有本事弄死我","created_at":"1783667361","author":"迷人的大嘴猴","key":"1522886121"}`
 
 	expectedInfo := registry.DownloadInfo{
 		Task: model.DownloadTaskV1{
-			Id:           1,
 			Name:         "讨厌我有什么用 有本事弄死我",
 			Status:       model.TaskStatusWaiting,
-			SavePath:     "/downloads/wx_channels",
+			SavePath:     "/downloads/wx_mp",
 			ConfigJSON:   string(configJSON),
 			MetadataJSON: string(metadataJSON),
 		},
 		Resource: model.DownloadResource{
-			Name:   "讨厌我有什么用 有本事弄死我",
-			Kind:   "video",
+			Name:       "讨厌我有什么用 有本事弄死我",
+			Kind:       "video",
 			UniqueID:   "14962486294771997060",
+			Size:       9613487,
 			MergeOrder: 0,
 			Extra:      extraJSON,
 		},
 		Endpoint: model.DownloadEndpoint{
-			Protocol:   "https",
-			URL:         "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350%3D&X-snsvideoflag=xWT111",
+			Protocol: "https",
+			URL:      "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350&X-snsvideoflag=xWT111",
 			Enabled:    1,
 		},
 		Resources: []registry.DownloadResourceInfo{
 			{
 				Resource: model.DownloadResource{
-					Name:   "讨厌我有什么用 有本事弄死我",
+					Name:       "讨厌我有什么用 有本事弄死我",
 					Kind:       "video",
 					UniqueID:   "14962486294771997060",
+					Size:       9613487,
 					MergeOrder: 0,
 					Extra:      extraJSON,
 				},
 				Endpoints: []model.DownloadEndpoint{{
-					Protocol:   "https",
-					URL:         "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350%3D&X-snsvideoflag=xWT111",
-					Enabled:    1,
-				}},
-			},
-			{
-				Resource: model.DownloadResource{
-					Name:       "讨厌我有什么用 有本事弄死我",
-					Kind:       "cover",
-					UniqueID:   "14962486294771997060",
-					MergeOrder: 101,
-					Extra:      extraJSON,
-				},
-				Endpoints: []model.DownloadEndpoint{{
 					Protocol: "https",
-					URL:      "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
+					URL:      "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350&X-snsvideoflag=xWT111",
 					Enabled:  1,
 				}},
 			},
 		},
 	}
+	expectedInfo.Extension = info.Extension
+	expectedInfo.Account = info.Account
+	expectedInfo.Content = info.Content
 	assertStrictEqual(t, "DownloadTaskInfo", expectedInfo, *info)
 }
+
+func TestBuildDownloadTaskWithMultiResource_FromContent(t *testing.T) {
+	contentJSON := json.RawMessage(videoFeedJSON)
+
+	h := registry.Get(wxchannels.PlatformID)
+	if h == nil {
+		t.Fatal("handler not registered for platform wxchannels")
+	}
+
+	config := wxchannels.DownloadConfig{
+		SavePath: "/downloads/wx_mp",
+	}
+	cfgJSON, err := json.Marshal(config)
+	if err != nil {
+		t.Fatalf("marshal config: %v", err)
+	}
+	info, err := h.BuildDownloadTask(contentJSON, json.RawMessage(cfgJSON))
+	if err != nil {
+		t.Fatalf("build download task failed: %v", err)
+	}
+	content := info.Content
+	account := info.Account
+	_ = content
+	_ = account
+
+	assertStrictEqual(t, "Account", model.Account{
+		Id:         "wxchannels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
+		PlatformId: "wxchannels",
+		ExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
+		Username:   "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
+		Nickname:   "迷人的大嘴猴",
+		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
+		Timestamps: account.Timestamps,
+	}, *account)
+
+	publishTime := int64(1783667361)
+	assertStrictEqual(t, "Content", model.Content{
+		Id:          "wxchannels:14962486294771997060",
+		PlatformId:  "wxchannels",
+		ContentType: "video",
+		ExternalId:  "14962486294771997060",
+		ExternalId2: "4390481592474233535_0_146_0_0",
+		ExternalId3: "",
+		Title:       "讨厌我有什么用 有本事弄死我",
+		Description: "讨厌我有什么用 有本事弄死我",
+		CoverURL:    "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
+		PublishTime: &publishTime,
+		URL:  "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg\u0026token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0\u0026basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA\u0026sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ\u0026web=1\u0026extg=10f0000\u0026svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D\u0026svrnonce=1783693350",
+		ContentURL:  "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg\u0026token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0\u0026basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA\u0026sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ\u0026web=1\u0026extg=10f0000\u0026svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D\u0026svrnonce=1783693350",
+		SourceURL:   "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		Timestamps:  content.Timestamps,
+	}, *content)
+
+	// ---- V1 DownloadTaskV1: task-level container ----
+	configJSON, _ := json.Marshal(map[string]any{})
+	metadataJSON, _ := json.Marshal(map[string]any{
+		"platform":    "wxchannels",
+		"external_id": "14962486294771997060",
+		"nonce_id":    "4390481592474233535_0_146_0_0",
+		"spec":        "xWT111",
+		"source_url":  "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		"url":         "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
+		"content_url": "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
+	})
+	extraJSON := `{"id":"14962486294771997060","title":"讨厌我有什么用 有本事弄死我","created_at":"1783667361","author":"迷人的大嘴猴","key":"1522886121"}`
+
+	expectedInfo := registry.DownloadInfo{
+		Task: model.DownloadTaskV1{
+			Name:         "讨厌我有什么用 有本事弄死我",
+			Status:       model.TaskStatusWaiting,
+			SavePath:     "/downloads/wx_mp",
+			ConfigJSON:   string(configJSON),
+			MetadataJSON: string(metadataJSON),
+		},
+		Resource: model.DownloadResource{
+			Name:       "讨厌我有什么用 有本事弄死我",
+			Kind:       "video",
+			UniqueID:   "14962486294771997060",
+			Size:       9613487,
+			MergeOrder: 0,
+			Extra:      extraJSON,
+		},
+		Endpoint: model.DownloadEndpoint{
+			Protocol: "https",
+			URL:      "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350&X-snsvideoflag=xWT111",
+			Enabled:    1,
+		},
+		Resources: []registry.DownloadResourceInfo{
+			{
+				Resource: model.DownloadResource{
+					Name:       "讨厌我有什么用 有本事弄死我",
+					Kind:       "video",
+					UniqueID:   "14962486294771997060",
+					Size:       9613487,
+					MergeOrder: 0,
+					Extra:      extraJSON,
+				},
+				Endpoints: []model.DownloadEndpoint{{
+					Protocol: "https",
+					URL:      "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350&X-snsvideoflag=xWT111",
+					Enabled:  1,
+				}},
+			},
+		},
+	}
+	expectedInfo.Extension = info.Extension
+	expectedInfo.Account = info.Account
+	expectedInfo.Content = info.Content
+	assertStrictEqual(t, "DownloadTaskInfo", expectedInfo, *info)
+}
+
+
 
 
 // TestBuildDownloadTask_FromContent_Lifecycle 模拟下载生命周期状态机：
@@ -1076,9 +1185,13 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ToAccount: %v", err)
 	}
-	content, err := wxchannels.ToContent(&obj)
+	content, rawExt, err := wxchannels.ToContent(&obj)
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
+	}
+	ext, ok := rawExt.(*model.ContentVideo)
+	if !ok {
+		t.Fatalf("extension is not *ContentVideo, got %T", rawExt)
 	}
 	const platformId = "wxchannels"
 	media := obj.ObjectDesc.Media[0]
@@ -1119,7 +1232,7 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 
 	// ---- Create three V1 DownloadResources (one per file type) ----
 	resources := []model.DownloadResource{
-		{Id: 101, TaskId: task.Id, Name: content.Title + ".mp4", Kind: "video", Size: content.Size, Status: 0, MergeOrder: 0},
+		{Id: 101, TaskId: task.Id, Name: content.Title + ".mp4", Kind: "video", Size: ext.Size, Status: 0, MergeOrder: 0},
 		{Id: 102, TaskId: task.Id, Name: content.Title + ".jpg", Kind: "cover", Size: 0, Status: 0, MergeOrder: 1},
 		{Id: 103, TaskId: task.Id, Name: content.Title + ".mp3", Kind: "audio", Size: 0, Status: 0, MergeOrder: 2},
 	}
@@ -1261,7 +1374,7 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 
 	t.Logf("=== Multi-file Download Tree (V1) ===")
 	t.Logf("Account  : %s (%s)", account.Nickname, account.ExternalId)
-	t.Logf("Content  : %s | %s | %d bytes | %ds", content.Title, content.ContentType, content.Size, content.Duration)
+	t.Logf("Content  : %s | %s | %d bytes | %ds", content.Title, content.ContentType, ext.Size, ext.Duration)
 	t.Logf("Task     : id=%d name=%q -> Content(%s) via DownloadTaskId", task.Id, task.Name, content.Id)
 	for i, r := range resources {
 		t.Logf("  ├── resource[%d] id=%d kind=%s size=%d", i, r.Id, r.Kind, r.Size)

@@ -183,7 +183,6 @@ func (c *OfficialAccountClient) UpsertArticle(profile *ArticleProfile) (*model.C
 		SourceURL:   profile.SourceURL,
 		URL:         profile.SourceURL,
 		CoverURL:    profile.CoverURL,
-		Size:        int64(profile.ContentSize),
 		PublishTime: publishTimePtr,
 		Timestamps: model.Timestamps{
 			CreatedAt: now,
@@ -203,7 +202,6 @@ func (c *OfficialAccountClient) UpsertArticle(profile *ArticleProfile) (*model.C
 			"source_url":  content.SourceURL,
 			"url":         content.URL,
 			"cover_url":   content.CoverURL,
-			"size":        content.Size,
 			"updated_at":  now,
 		}
 		if publishTimePtr != nil {
@@ -269,9 +267,6 @@ func (c *OfficialAccountClient) UpsertArticleWithDownloadTask(profile *ArticlePr
 	taskURL := "officialaccount://" + profile.SourceURL
 
 	size := int64(profile.ContentSize)
-	if size <= 0 {
-		size = content.Size
-	}
 
 	downloaded := int64(0)
 	if opts.Status == 4 && size > 0 {

@@ -85,8 +85,6 @@ func (s *ChannelsUploadService) HandleChannelsFeed(content *model.Content, accou
 			"url":          content.URL,
 			"source_url":   content.SourceURL,
 			"cover_url":    content.CoverURL,
-			"duration":     content.Duration,
-			"size":         content.Size,
 			"publish_time": content.PublishTime,
 			"updated_at":   content.UpdatedAt,
 		}

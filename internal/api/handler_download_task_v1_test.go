@@ -26,7 +26,7 @@ import (
 )
 
 type savePathTestPlatformHandler struct {
-	config      registry.DownloadConfig
+	config      json.RawMessage
 	endpointURL string
 }
 
@@ -39,8 +39,12 @@ func (h *savePathTestPlatformHandler) PlatformID() string {
 	return "api_test_save_path"
 }
 
-func (h *savePathTestPlatformHandler) BuildDownloadTask(_ json.RawMessage, config registry.DownloadConfig) (*registry.DownloadInfo, *model.Content, *model.Account, error) {
-	h.config = config
+func (h *savePathTestPlatformHandler) BuildDownloadTask(_ json.RawMessage, configRaw json.RawMessage) (*registry.DownloadInfo, error) {
+	h.config = configRaw
+	var cfg struct {
+		DownloadCover bool `json:"download_cover"`
+	}
+	json.Unmarshal(configRaw, &cfg)
 	videoResource := model.DownloadResource{Name: "platform-file.bin", Kind: "video"}
 	videoEndpoint := model.DownloadEndpoint{Protocol: "HTTP", URL: h.endpointURL + "/video", Enabled: 1}
 	info := &registry.DownloadInfo{
@@ -56,13 +60,13 @@ func (h *savePathTestPlatformHandler) BuildDownloadTask(_ json.RawMessage, confi
 			Endpoints: []model.DownloadEndpoint{videoEndpoint},
 		}},
 	}
-	if config.DownloadCover {
+	if cfg.DownloadCover {
 		info.Resources = append(info.Resources, registry.DownloadResourceInfo{
 			Resource:  model.DownloadResource{Name: "platform-file.jpg", Kind: "cover", MergeOrder: 1},
 			Endpoints: []model.DownloadEndpoint{{Protocol: "HTTP", URL: h.endpointURL + "/cover", Enabled: 1}},
 		})
 	}
-	return info, nil, nil, nil
+	return info, nil
 }
 
 func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
@@ -134,8 +138,10 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 
 	result := response.Data.Tasks[0].Data
 	assert.Equal(t, model.TaskStatusPreparing, result.Task.Status)
-	assert.True(t, savePathTestHandler.config.DownloadCover)
-	assert.Equal(t, expectedSaveDir, savePathTestHandler.config.SavePath)
+	var cfg map[string]any
+	require.NoError(t, json.Unmarshal(savePathTestHandler.config, &cfg))
+	assert.True(t, cfg["download_cover"].(bool))
+	assert.Equal(t, expectedSaveDir, cfg["save_path"].(string))
 	assert.Equal(t, expectedSaveDir, result.Task.SavePath)
 	require.Len(t, result.Resources, 2)
 	require.Len(t, result.Endpoints, 2)

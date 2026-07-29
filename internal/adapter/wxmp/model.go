@@ -67,14 +67,14 @@ func articlePublishTime(data *wxmp.ArticleCgiDataNew) *int64 {
 	return nil
 }
 
-// ToContent converts an ArticleCgiData into a model.Content for an official account article.
-func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, error) {
+// ToContent converts an ArticleCgiData into a slim model.Content and a ContentArticle extension.
+func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, *model.ContentArticle, error) {
 	if data == nil {
-		return nil, errors.New("article data is nil")
+		return nil, nil, errors.New("article data is nil")
 	}
 	externalID := ArticleExternalID(data)
 	if externalID == "" {
-		return nil, errors.New("missing bizuin/mid/idx in article data")
+		return nil, nil, errors.New("missing bizuin/mid/idx in article data")
 	}
 
 	now := util.NowMillis()
@@ -90,7 +90,6 @@ func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, error) {
 		URL:         strings.TrimSpace(data.Link),
 		SourceURL:   strings.TrimSpace(data.SourceURL),
 		CoverURL:    articleCoverURL(data),
-		ContentHTML: data.ContentNoencode,
 		PublishTime: articlePublishTime(data),
 		Timestamps: model.Timestamps{
 			CreatedAt: now,
@@ -103,15 +102,19 @@ func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, error) {
 		Title:  strings.TrimSpace(data.Title),
 		Author: strings.TrimSpace(data.Author),
 	}
-	if b, err := json.Marshal(extra); err == nil {
-		c.ExtraData = string(b)
-	}
+	extraBytes, _ := json.Marshal(extra)
 
+	ext := &model.ContentArticle{
+		ContentId:   c.Id,
+		ContentHTML: data.ContentNoencode,
+		AuthorName:  strings.TrimSpace(data.Author),
+		ExtraData:   string(extraBytes),
+	}
 	if data.CopyrightInfo.CopyrightStat > 0 {
-		c.IsOriginal = 1
+		ext.IsOriginal = 1
 	}
 
-	return c, nil
+	return c, ext, nil
 }
 
 // ToAccount converts an ArticleCgiData publisher into a model.Account.

@@ -13,6 +13,7 @@ import (
 
 	"github.com/adrg/xdg"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
@@ -140,17 +141,14 @@ func (c *APIClient) prepareDownloadTaskV1Single(body CreateDownloadTaskV1Body) (
 
 	convertMP3 := body.Config.ConvertMP3 || strings.EqualFold(body.Config.Suffix, ".mp3")
 
-	info, content, account, err := h.BuildDownloadTask(body.Content, registry.DownloadConfig{
-		SavePath:      saveDir,
-		Filename:      body.Config.Filename,
-		Spec:          specFromJSON(body.Config.Spec),
-		Suffix:        body.Config.Suffix,
-		DownloadCover: body.Config.DownloadCover,
-		Overwrite:     body.Config.Overwrite,
-		Duplicate:     body.Config.Duplicate,
-		ConvertMP3:    convertMP3,
-		UploadCloud:   body.Config.UploadCloud,
-	})
+	body.Config.SavePath = saveDir
+	body.Config.ConvertMP3 = convertMP3
+	configJSON, err := json.Marshal(body.Config)
+	if err != nil {
+		return nil, fmt.Errorf("构建下载配置失败: %w", err)
+	}
+
+	info, err := h.BuildDownloadTask(body.Content, json.RawMessage(configJSON))
 	if err != nil {
 		return nil, fmt.Errorf("构建下载任务失败: %w", err)
 	}
@@ -203,8 +201,8 @@ func (c *APIClient) prepareDownloadTaskV1Single(body CreateDownloadTaskV1Body) (
 		"tree":            tree,
 		"resource_count":  len(resourceInfos),
 		"endpoint_count":  totalEndpoints,
-		"content":         content,
-		"account":         account,
+		"content":         info.Content,
+		"account":         info.Account,
 	}, nil
 }
 
@@ -484,18 +482,15 @@ func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (r
 	// suffix ".mp3" 等同于 convert_mp3: true
 	convertMP3 := body.Config.ConvertMP3 || strings.EqualFold(body.Config.Suffix, ".mp3")
 
+	body.Config.SavePath = saveDir
+	body.Config.ConvertMP3 = convertMP3
+	configJSON, err := json.Marshal(body.Config)
+	if err != nil {
+		return nil, fmt.Errorf("构建下载配置失败: %w", err)
+	}
+
 	// 调用平台处理器构建下载模型
-	info, content, account, err := h.BuildDownloadTask(body.Content, registry.DownloadConfig{
-		SavePath:      saveDir,
-		Filename:      body.Config.Filename,
-		Spec:          specFromJSON(body.Config.Spec),
-		Suffix:        body.Config.Suffix,
-		DownloadCover: body.Config.DownloadCover,
-		Overwrite:     body.Config.Overwrite,
-		Duplicate:     body.Config.Duplicate,
-		ConvertMP3:    convertMP3,
-		UploadCloud:   body.Config.UploadCloud,
-	})
+	info, err := h.BuildDownloadTask(body.Content, json.RawMessage(configJSON))
 	if err != nil {
 		c.logger.Error().Str("platform", body.Platform).Err(err).Msg("平台构建下载任务失败")
 		return nil, fmt.Errorf("构建下载任务失败: %w", err)
@@ -504,6 +499,9 @@ func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (r
 		c.logger.Warn().Str("platform", body.Platform).Msg("平台未返回下载任务信息")
 		return nil, fmt.Errorf("构建下载任务失败: 平台未返回下载任务")
 	}
+
+	content := info.Content
+	account := info.Account
 
 	resourceInfos := info.Resources
 	c.logger.Debug().Str("platform", body.Platform).Str("task_name", info.Task.Name).Int("resource_count", len(resourceInfos)).Msg("平台下载任务构建成功")
@@ -565,6 +563,27 @@ func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (r
 		content.UpdatedAt = now
 		if err := c.db.Save(content).Error; err != nil {
 			return nil, fmt.Errorf("保存 Content 关联失败: %w", err)
+		}
+	}
+
+	// 保存账号
+	if account != nil && account.ExternalId != "" {
+		var existing model.Account
+		err := c.db.Where("platform_id = ? AND external_id = ?", account.PlatformId, account.ExternalId).First(&existing).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("查询账号失败: %w", err)
+		}
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			if err := c.db.Create(account).Error; err != nil {
+				return nil, fmt.Errorf("保存账号失败: %w", err)
+			}
+		}
+	}
+
+	// 保存扩展表
+	if info.Extension != nil {
+		if err := c.db.Save(info.Extension).Error; err != nil {
+			return nil, fmt.Errorf("保存扩展数据失败: %w", err)
 		}
 	}
 
@@ -1325,7 +1344,7 @@ func buildTaskInput(info *registry.DownloadInfo, bodyCfg DownloadConfig) *hermes
 	config := map[string]any{
 		"save_path":      bodyCfg.SavePath,
 		"filename":       bodyCfg.Filename,
-		"spec":           specFromJSON(bodyCfg.Spec),
+		"spec":           bodyCfg.Spec,
 		"download_cover": bodyCfg.DownloadCover,
 		"overwrite":      bodyCfg.Overwrite,
 		"duplicate":      bodyCfg.Duplicate,
@@ -1389,25 +1408,6 @@ func applyTaskInputModifications(info *registry.DownloadInfo, modified *hermes.T
 			info.Resources[i].Resource.Name = modRes.Name
 		}
 	}
-}
-
-// specFromJSON 将请求中的 spec 字段转换为 *string，区分三种情况：
-//   - 字段未传入（len==0）→ nil
-//   - 字段为 null（"null"）→ 指向空字符串的指针
-//   - 字段为字符串值 → 指向该字符串的指针
-func specFromJSON(raw json.RawMessage) *string {
-	if len(raw) == 0 {
-		return nil
-	}
-	if string(raw) == "null" {
-		s := ""
-		return &s
-	}
-	var s string
-	if err := json.Unmarshal(raw, &s); err != nil {
-		return nil
-	}
-	return &s
 }
 
 // hasStreamResources 检查任务是否包含 STREAM 类型资源（直播流）。

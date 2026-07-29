@@ -698,7 +698,7 @@ func TestToContent_FromLiveFeedJSON(t *testing.T) {
 	var obj wxchannels.ChannelsObject
 	require.NoError(t, json.Unmarshal([]byte(liveFeedJSON), &obj))
 
-	content, err := wxchannels.ToContent(&obj)
+	content, _, err := wxchannels.ToContent(&obj)
 	require.NoError(t, err)
 	require.NotNil(t, content)
 

@@ -17,15 +17,10 @@ type Content struct {
 	URL            string `json:"url"`
 	SourceURL      string `json:"source_url"`
 	CoverURL       string `json:"cover_url"`
-	CoverWidth     string `json:"cover_width"`
-	CoverHeight    string `json:"cover_height"`
-	Metadata       string `json:"metadata"`
 	PublishTime    *int64 `json:"publish_time"`
 	UpdateTime     *int64 `json:"update_time"`
-	IsOriginal     int    `json:"is_original"`
 	IsPrivate      int    `json:"is_private"`
 	ViewCount      int64  `json:"view_count"`
-	PlayTimes      int64  `json:"play_times"`
 	LikeCount      int64  `json:"like_count"`
 	CommentCount   int64  `json:"comment_count"`
 	ShareCount     int64  `json:"share_count"`
@@ -34,8 +29,6 @@ type Content struct {
 	DownloadStatus int    `json:"download_status"`
 	DownloadPath   string `json:"download_path"`
 	FileSize       int64  `json:"file_size"`
-	Size           int64  `json:"size"`
-	Duration       int64  `json:"duration"`
 	DownloadTime   *int64 `json:"download_time"`
 	ErrorMsg       string `json:"error_msg"`
 	Unread         int    `json:"unread"`
@@ -43,8 +36,6 @@ type Content struct {
 	Validated      int    `json:"validated"`
 	Tags           string `json:"tags"`
 	Category       string `json:"category"`
-	ExtraData      string `json:"extra_data"`
-	ContentHTML    string `gorm:"type:longtext" json:"content_html"`
 	Timestamps
 }
 
@@ -62,8 +53,11 @@ type ContentVideo struct {
 	Duration        int64  `json:"duration"`
 	Width           int    `json:"width"`
 	Height          int    `json:"height"`
+	CoverWidth      string `json:"cover_width"`
+	CoverHeight     string `json:"cover_height"`
 	FPS             int    `json:"fps"`
 	Bitrate         int    `json:"bitrate"`
+	Size            int64  `json:"size"`
 	Codec           string `json:"codec"`
 	Format          string `json:"format"`
 	HasSubtitle     int    `json:"has_subtitle"`
@@ -71,20 +65,28 @@ type ContentVideo struct {
 	AudioTrackCount int    `json:"audio_track_count"`
 	NonceId         string `json:"nonce_id"`
 	DecodeKey       string `json:"decode_key"`
+	URL             string `json:"url"`
+	ContentURL      string `json:"content_url"`
+	Metadata        string `json:"metadata"`
+	PlayTimes       int64  `json:"play_times"`
 	DeletedAt       *int64 `gorm:"column:deleted_at;index" json:"deleted_at"`
 }
 
 func (ContentVideo) TableName() string { return "content_video" }
 
 type ContentImage struct {
-	ContentId  string `gorm:"primaryKey" json:"content_id"`
-	ImageCount int    `json:"image_count"`
-	Images     string `json:"images"`
-	Width      int    `json:"width"`
-	Height     int    `json:"height"`
-	Format     string `json:"format"`
-	IsGIF      int    `json:"is_gif"`
-	DeletedAt  *int64 `gorm:"column:deleted_at;index" json:"deleted_at"`
+	ContentId   string `gorm:"primaryKey" json:"content_id"`
+	ImageCount  int    `json:"image_count"`
+	Images      string `json:"images"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
+	CoverWidth  int    `json:"cover_width"`
+	CoverHeight int    `json:"cover_height"`
+	Format      string `json:"format"`
+	IsGIF       int    `json:"is_gif"`
+	Metadata    string `json:"metadata"`
+	Description string `json:"description"`
+	DeletedAt   *int64 `gorm:"column:deleted_at;index" json:"deleted_at"`
 }
 
 func (ContentImage) TableName() string { return "content_image" }
@@ -119,6 +121,8 @@ type ContentArticle struct {
 	IsFinished      int    `json:"is_finished"`
 	AuthorName      string `json:"author_name"`
 	PublishPlatform string `json:"publish_platform"`
+	IsOriginal      int    `json:"is_original"`
+	ExtraData       string `json:"extra_data"`
 }
 
 func (ContentArticle) TableName() string { return "content_article" }
@@ -140,3 +144,116 @@ type ContentInfluencer struct {
 }
 
 func (ContentInfluencer) TableName() string { return "content_influencer" }
+
+// --- New extension tables ---
+
+type ContentLive struct {
+	ContentId    string `gorm:"primaryKey" json:"content_id"`
+	Duration     int64  `json:"duration"`
+	StreamURL    string `json:"stream_url"`
+	CoverWidth   int    `json:"cover_width"`
+	CoverHeight  int    `json:"cover_height"`
+	ViewerCount  int64  `json:"viewer_count"`
+	Format       string `json:"format"`
+	Bitrate      int    `json:"bitrate"`
+	Size         int64  `json:"size"`
+	Metadata     string `json:"metadata"`
+}
+
+func (ContentLive) TableName() string { return "content_live" }
+
+type ContentNovel struct {
+	ContentId    string `gorm:"primaryKey" json:"content_id"`
+	AuthorName   string `json:"author_name"`
+	WordCount    int    `json:"word_count"`
+	ChapterCount int    `json:"chapter_count"`
+	VolumeCount  int    `json:"volume_count"`
+	SeriesName   string `json:"series_name"`
+	IsFinished   int    `json:"is_finished"`
+	ContentText  string `gorm:"type:longtext" json:"content_text"`
+	ContentHTML  string `gorm:"type:longtext" json:"content_html"`
+}
+
+func (ContentNovel) TableName() string { return "content_novel" }
+
+type ContentAlbum struct {
+	ContentId   string `gorm:"primaryKey" json:"content_id"`
+	ImageCount  int    `json:"image_count"`
+	Images      string `json:"images"`
+	CoverWidth  int    `json:"cover_width"`
+	CoverHeight int    `json:"cover_height"`
+	Format      string `json:"format"`
+	Description string `json:"description"`
+}
+
+func (ContentAlbum) TableName() string { return "content_album" }
+
+type ContentPodcast struct {
+	ContentId     string `gorm:"primaryKey" json:"content_id"`
+	Duration      int64  `json:"duration"`
+	Bitrate       int    `json:"bitrate"`
+	Format        string `json:"format"`
+	SampleRate    int    `json:"sample_rate"`
+	Artist        string `json:"artist"`
+	SeriesName    string `json:"series_name"`
+	EpisodeNumber int    `json:"episode_number"`
+	SeasonNumber  int    `json:"season_number"`
+	Size          int64  `json:"size"`
+}
+
+func (ContentPodcast) TableName() string { return "content_podcast" }
+
+type ContentDocument struct {
+	ContentId  string `gorm:"primaryKey" json:"content_id"`
+	PageCount  int    `json:"page_count"`
+	FileFormat string `json:"file_format"`
+	FileSize   int64  `json:"file_size"`
+	AuthorName string `json:"author_name"`
+	WordCount  int    `json:"word_count"`
+	ISBN       string `json:"isbn"`
+	Publisher  string `json:"publisher"`
+	Language   string `json:"language"`
+}
+
+func (ContentDocument) TableName() string { return "content_document" }
+
+type ContentCourse struct {
+	ContentId     string `gorm:"primaryKey" json:"content_id"`
+	Duration      int64  `json:"duration"`
+	Instructor    string `json:"instructor"`
+	SeriesName    string `json:"series_name"`
+	EpisodeNumber int    `json:"episode_number"`
+	TotalEpisodes int    `json:"total_episodes"`
+	PlatformName  string `json:"platform_name"`
+	ChapterCount  int    `json:"chapter_count"`
+}
+
+func (ContentCourse) TableName() string { return "content_course" }
+
+type ContentComic struct {
+	ContentId       string `gorm:"primaryKey" json:"content_id"`
+	ChapterNumber   int    `json:"chapter_number"`
+	VolumeNumber    int    `json:"volume_number"`
+	SeriesName      string `json:"series_name"`
+	PageCount       int    `json:"page_count"`
+	AuthorName      string `json:"author_name"`
+	ArtistName      string `json:"artist_name"`
+	Format          string `json:"format"`
+	IsFinished      int    `json:"is_finished"`
+	ReadingDirection string `json:"reading_direction"`
+}
+
+func (ContentComic) TableName() string { return "content_comic" }
+
+type ContentPost struct {
+	ContentId    string `gorm:"primaryKey" json:"content_id"`
+	ContentText  string `gorm:"type:longtext" json:"content_text"`
+	ReplyCount   int64  `json:"reply_count"`
+	RepostCount  int64  `json:"repost_count"`
+	QuoteCount   int64  `json:"quote_count"`
+	Language     string `json:"language"`
+	MentionsJSON string `json:"mentions_json"`
+	HashtagsJSON string `json:"hashtags_json"`
+}
+
+func (ContentPost) TableName() string { return "content_post" }

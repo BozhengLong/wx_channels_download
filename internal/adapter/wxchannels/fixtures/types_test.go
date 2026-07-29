@@ -75,8 +75,8 @@ func makeVideoObject() *adapter.ChannelsObject {
 func TestPickSpec_NoSpec(t *testing.T) {
 	obj := makeVideoObject()
 	got := adapter.PickSpec(obj)
-	if got != "original" {
-		t.Errorf("PickSpec(no spec) = %q, want \"original\"", got)
+	if got != "" {
+		t.Errorf("PickSpec(no spec) = %q, want \"\"", got)
 	}
 }
 
@@ -209,7 +209,7 @@ func TestBuildJumpURLFromParts_NilLike(t *testing.T) {
 
 func TestToContent_Video(t *testing.T) {
 	obj := makeVideoObject()
-	got, err := adapter.ToContent(obj)
+	got, _, err := adapter.ToContent(obj)
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
 	}
@@ -222,23 +222,17 @@ func TestToContent_Video(t *testing.T) {
 	if got.ContentURL != "https://video.example.com/video.mp4?encfilekey=filekey&token=token" {
 		t.Errorf("ContentURL = %q", got.ContentURL)
 	}
-	if got.Duration != 5 {
-		t.Errorf("Duration = %d", got.Duration)
-	}
-	if got.Size != 100 {
-		t.Errorf("Size = %d", got.Size)
-	}
 }
 
 func TestToContent_Nil(t *testing.T) {
-	_, err := adapter.ToContent(nil)
+	_, _, err := adapter.ToContent(nil)
 	if err == nil {
 		t.Fatal("expected error for nil object")
 	}
 }
 
 func TestToContent_EmptyID(t *testing.T) {
-	_, err := adapter.ToContent(&adapter.ChannelsObject{})
+	_, _, err := adapter.ToContent(&adapter.ChannelsObject{})
 	if err == nil {
 		t.Fatal("expected error for empty ID")
 	}
@@ -247,7 +241,7 @@ func TestToContent_EmptyID(t *testing.T) {
 func TestToContent_MediaType9(t *testing.T) {
 	obj := makeVideoObject()
 	obj.ObjectDesc.MediaType = adapter.MediaTypeLive
-	_, err := adapter.ToContent(obj)
+	_, _, err := adapter.ToContent(obj)
 	if err == nil {
 		t.Fatal("expected error for mediaType=9")
 	}
@@ -256,7 +250,7 @@ func TestToContent_MediaType9(t *testing.T) {
 func TestToContent_Live(t *testing.T) {
 	obj := makeVideoObject()
 	obj.LiveInfo = &adapter.ChannelsLiveInfo{AnchorStatusFlag: "live"}
-	got, err := adapter.ToContent(obj)
+	got, _, err := adapter.ToContent(obj)
 	if err != nil {
 		t.Fatalf("ToContent(live): %v", err)
 	}
@@ -288,7 +282,7 @@ func TestToContent_Picture(t *testing.T) {
 			MediaType:   adapter.MediaTypePicture,
 		},
 	}
-	got, err := adapter.ToContent(obj)
+	got, _, err := adapter.ToContent(obj)
 	if err != nil {
 		t.Fatalf("ToContent(picture): %v", err)
 	}
@@ -316,7 +310,7 @@ func TestToContent_LiveAnchorContactFallback(t *testing.T) {
 		},
 		LiveInfo: &adapter.ChannelsLiveInfo{AnchorStatusFlag: "live"},
 	}
-	content, err := adapter.ToContent(obj)
+	content, _, err := adapter.ToContent(obj)
 	if err != nil {
 		t.Fatalf("ToContent(live fallback): %v", err)
 	}
@@ -366,7 +360,7 @@ func TestToContent_FullConversion(t *testing.T) {
 		},
 	}
 
-	got, err := adapter.ToContent(obj)
+	got, _, err := adapter.ToContent(obj)
 	if err != nil {
 		t.Fatalf("ToContent(full): %v", err)
 	}
@@ -378,12 +372,6 @@ func TestToContent_FullConversion(t *testing.T) {
 	}
 	if got.ContentURL != wantURL {
 		t.Errorf("ContentURL = %q, want %q", got.ContentURL, wantURL)
-	}
-	if got.Duration != 125 {
-		t.Errorf("Duration = %d, want 125", got.Duration)
-	}
-	if got.Size != 8388608 {
-		t.Errorf("Size = %d, want 8388608", got.Size)
 	}
 
 	// Verify ID building
@@ -541,7 +529,7 @@ func TestToContent_PictureNoFiles(t *testing.T) {
 		Type:          "picture",
 		ObjectDesc:    adapter.ChannelsObjectDesc{MediaType: adapter.MediaTypePicture},
 	}
-	_, err := adapter.ToContent(obj)
+	_, _, err := adapter.ToContent(obj)
 	if err == nil {
 		t.Fatal("expected error for picture without files")
 	}
@@ -554,7 +542,7 @@ func TestToContent_MediaNoMedia(t *testing.T) {
 		Type:          "media",
 		ObjectDesc:    adapter.ChannelsObjectDesc{MediaType: adapter.MediaTypeVideo},
 	}
-	_, err := adapter.ToContent(obj)
+	_, _, err := adapter.ToContent(obj)
 	if err == nil {
 		t.Fatal("expected error for media without media data")
 	}

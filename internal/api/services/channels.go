@@ -115,7 +115,7 @@ func (s *ChannelsService) BuildDownloadTask(params *FeedDownloadParams) (*model.
 		suffix = ".mp3"
 	}
 
-	content, err := wxchannels.ToContent(&obj)
+	content, _, err := wxchannels.ToContent(&obj)
 	if err != nil {
 		return nil, nil, fmt.Errorf("转换 content 失败: %w", err)
 	}

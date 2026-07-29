@@ -79,7 +79,7 @@ func TestToContent_FromArticleFixture(t *testing.T) {
 		t.Fatalf("Unmarshal: %v", err)
 	}
 
-	content, err := wxmp.ToContent(&data)
+	content, _, err := wxmp.ToContent(&data)
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
 	}
@@ -96,12 +96,7 @@ func TestToContent_FromArticleFixture(t *testing.T) {
 		ContentURL:  "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 		URL:         "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 		CoverURL:    "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
-		CoverWidth:  "",
-		CoverHeight: "",
-		ContentHTML: content.ContentHTML,
 		PublishTime: &publishTime,
-		IsOriginal:  1,
-		ExtraData:   `{"id":"MzkyNjQ2NjI2NA==","title":"fingerprintjs/fingerprintjs，我用了两周，说说真实感受","author":"邻家的猫"}`,
 		Timestamps:  content.Timestamps,
 	}
 
@@ -121,13 +116,19 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		t.Fatal("handler not registered for platform wxmp")
 	}
 
-	config := registry.DownloadConfig{
+	config := wxmp.DownloadConfig{
 		SavePath: "/downloads/wx_mp",
 	}
-	info, content, account, err := h.BuildDownloadTask(contentJSON, config)
+	configJSON, err := json.Marshal(config)
+	if err != nil {
+		t.Fatalf("marshal config: %v", err)
+	}
+	info, err := h.BuildDownloadTask(contentJSON, json.RawMessage(configJSON))
 	if err != nil {
 		t.Fatalf("BuildDownloadTask: %v", err)
 	}
+	content := info.Content
+	account := info.Account
 
 	// --- verify account ---
 	expectedAccount := model.Account{
@@ -149,7 +150,6 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 
 	// --- verify content ---
 	publishTime := int64(1785123529)
-	contentHTML := `<p>test content</p><span leaf=""><img data-src="https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg" alt="浏览器指纹识别原理" class="rich_pages wxw-img" data-ratio="1" data-w="1080" style="max-width: 100%;height: auto;margin: 0px auto;display: block;" title="浏览器指纹识别原理" data-aistatus="1" /></span><em><span leaf="">图：FingerprintJS指纹生成逻辑</span></em>`
 	expectedContent := model.Content{
 		Id:          "wxmp:MzkyNjQ2NjI2NA==",
 		PlatformId:  "wxmp",
@@ -161,12 +161,7 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		ContentURL:  "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 		URL:         "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 		CoverURL:    "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
-		CoverWidth:  "",
-		CoverHeight: "",
-		ContentHTML: contentHTML,
 		PublishTime: &publishTime,
-		IsOriginal:  1,
-		ExtraData:   `{"id":"MzkyNjQ2NjI2NA==","title":"fingerprintjs/fingerprintjs，我用了两周，说说真实感受","author":"邻家的猫"}`,
 		Timestamps:  content.Timestamps,
 	}
 	expectedJSON, _ = json.MarshalIndent(expectedContent, "", "  ")
@@ -265,13 +260,17 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 		t.Fatal("handler not registered for platform wxmp")
 	}
 
-	config := registry.DownloadConfig{
+	config := wxmp.DownloadConfig{
 		SavePath:      "/custom/path",
 		Filename:      "自定义文件名",
 		DownloadCover: true,
 		Overwrite:     true,
 	}
-	info, _, _, err := h.BuildDownloadTask(contentJSON, config)
+	configJSON, err := json.Marshal(config)
+	if err != nil {
+		t.Fatalf("marshal config: %v", err)
+	}
+	info, err := h.BuildDownloadTask(contentJSON, json.RawMessage(configJSON))
 	if err != nil {
 		t.Fatalf("BuildDownloadTask: %v", err)
 	}

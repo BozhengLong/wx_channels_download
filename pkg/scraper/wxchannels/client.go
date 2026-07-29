@@ -510,16 +510,12 @@ func (c *ChannelsClient) UpsertChannelsFeed(content *model.Content, account *mod
 	} else {
 		content.Id = existing.Id
 		if err := c.db.Model(&model.Content{}).Where("id = ?", existing.Id).Updates(map[string]any{
-			"title":        content.Title,
-			"content_url":  content.ContentURL,
-			"url":          content.URL,
-			"cover_url":    content.CoverURL,
-			"cover_width":  content.CoverWidth,
-			"cover_height": content.CoverHeight,
-			"duration":     content.Duration,
-			"size":         content.Size,
-			"update_time":  content.UpdateTime,
-			"updated_at":   now,
+			"title":       content.Title,
+			"content_url": content.ContentURL,
+			"url":         content.URL,
+			"cover_url":   content.CoverURL,
+			"update_time": content.UpdateTime,
+			"updated_at":  now,
 		}).Error; err != nil {
 			return nil, err
 		}
