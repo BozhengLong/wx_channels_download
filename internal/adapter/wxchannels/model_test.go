@@ -42,7 +42,7 @@ func TestToAccount_Media(t *testing.T) {
 		t.Fatalf("ToAccount: %v", err)
 	}
 	want := &model.Account{
-		PlatformId: "wx_channels",
+		PlatformId: "wxchannels",
 		ExternalId: "test_user",
 		Username:   "test_user",
 		Nickname:   "测试用户",
@@ -143,7 +143,7 @@ func TestToContent_Media(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
 	}
-	if got.PlatformId != "wx_channels" {
+	if got.PlatformId != "wxchannels" {
 		t.Errorf("PlatformId = %q", got.PlatformId)
 	}
 	if got.ContentType != "video" {
@@ -315,8 +315,8 @@ func TestBuildBrowseRecord_MediaVideo(t *testing.T) {
 	r := BuildBrowseRecord(profile)
 
 	expected := model.BrowseHistory{
-		Id:                "wx_channels:feed_001",
-		PlatformId:        "wx_channels",
+		Id:                "wxchannels:feed_001",
+		PlatformId:        "wxchannels",
 		VisitedTimes:      1,
 		AccountExternalId: "test_user",
 		AccountUsername:   "test_user",
@@ -362,8 +362,8 @@ func TestBuildBrowseRecord_ExtraDataDefaults(t *testing.T) {
 	r := BuildBrowseRecord(profile)
 
 	expected := model.BrowseHistory{
-		Id:                "wx_channels:feed_003",
-		PlatformId:        "wx_channels",
+		Id:                "wxchannels:feed_003",
+		PlatformId:        "wxchannels",
 		VisitedTimes:      1,
 		AccountExternalId: "user_003",
 		AccountUsername:   "user_003",

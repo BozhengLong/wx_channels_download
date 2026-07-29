@@ -124,7 +124,7 @@ function __wx_attach_live_download_dropdown_menu(trigger, options) {
           body: {
             objects: [
               {
-                platform: "wx_channels",
+                platform: "wxchannels",
                 content: content,
                 config: {},
               },

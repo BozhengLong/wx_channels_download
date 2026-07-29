@@ -20,9 +20,79 @@
     --success-bg: #f0faf4;
     --fail-bg: #fef0ef;
     --selected-bg: #e8f5e9;
+    --hover-row: #f5f5f5;
+    --hover-panel: #fafafa;
+    --subtle-bg: #eee;
+    --subtle-border: #f0f0f0;
+    --file-border: #f8f8f8;
+    --file-count-bg: #e8f5e9;
+    --file-count-text: #2e7d32;
+    --badge-idle-bg: #eee;
+    --badge-pass-text: #1a7d36;
+    --badge-fail-text: #c62828;
+    --badge-error-bg: #fff3e0;
+    --badge-error-text: #e65100;
+    --badge-running-bg: #e3f2fd;
+    --badge-running-text: #1565c0;
+    --output-empty-text: #888;
+    --spinner-border: #eee;
+    --input-bg: #fff;
+    --input-text: #333;
+    --dir-icon-color: #f5a623;
+    --file-icon-color: #569cd6;
+    --scrollbar-thumb: #c1c1c1;
+    --scrollbar-track: #f0f0f0;
+  }
+
+  [data-theme="dark"] {
+    --bg: #0d1117;
+    --card-bg: #161b22;
+    --border: #30363d;
+    --text: #c9d1d9;
+    --text-secondary: #8b949e;
+    --primary: #3fb950;
+    --primary-hover: #2ea043;
+    --danger: #f85149;
+    --danger-hover: #da3633;
+    --warn: #d29922;
+    --code-bg: #0d1117;
+    --success-bg: rgba(63,185,80,0.12);
+    --fail-bg: rgba(248,81,73,0.12);
+    --selected-bg: rgba(63,185,80,0.15);
+    --hover-row: #21262d;
+    --hover-panel: #1c2128;
+    --subtle-bg: #21262d;
+    --subtle-border: #21262d;
+    --file-border: #21262d;
+    --file-count-bg: rgba(63,185,80,0.15);
+    --file-count-text: #3fb950;
+    --badge-idle-bg: #21262d;
+    --badge-pass-text: #3fb950;
+    --badge-fail-text: #f85149;
+    --badge-error-bg: rgba(210,153,34,0.15);
+    --badge-error-text: #d29922;
+    --badge-running-bg: rgba(88,166,255,0.15);
+    --badge-running-text: #58a6ff;
+    --output-empty-text: #8b949e;
+    --spinner-border: #30363d;
+    --input-bg: #0d1117;
+    --input-text: #c9d1d9;
+    --dir-icon-color: #d29922;
+    --file-icon-color: #79c0ff;
+    --scrollbar-thumb: #484f58;
+    --scrollbar-track: #161b22;
   }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: var(--scrollbar-track); }
+  ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
 
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -74,6 +144,8 @@
     font-size: 13px;
     width: 180px;
     outline: none;
+    background: var(--input-bg);
+    color: var(--input-text);
   }
   .search-input:focus { border-color: var(--primary); }
 
@@ -97,7 +169,7 @@
     border: 1px solid var(--border);
     color: var(--text);
   }
-  .btn-outline:hover { background: #eee; }
+  .btn-outline:hover { background: var(--subtle-bg); }
 
   .main {
     display: flex;
@@ -113,7 +185,7 @@
     border-right: 1px solid var(--border);
   }
 
-  .tree-dir { border-bottom: 1px solid #f0f0f0; }
+  .tree-dir { border-bottom: 1px solid var(--subtle-border); }
   .tree-dir-header {
     display: flex;
     align-items: center;
@@ -124,7 +196,7 @@
     transition: background .1s;
     font-size: 13px;
   }
-  .tree-dir-header:hover { background: #f5f5f5; }
+  .tree-dir-header:hover { background: var(--hover-row); }
   .tree-dir-header .arrow {
     transition: transform .15s;
     font-size: 9px;
@@ -135,7 +207,7 @@
   }
   .tree-dir-header .arrow.open { transform: rotate(90deg); }
   .tree-dir-header .dir-icon {
-    color: #f5a623;
+    color: var(--dir-icon-color);
     font-size: 14px;
     flex-shrink: 0;
   }
@@ -150,7 +222,7 @@
   .tree-dir-header .dir-count {
     font-size: 10px;
     color: var(--text-secondary);
-    background: #eee;
+    background: var(--subtle-bg);
     padding: 0px 6px;
     border-radius: 8px;
     flex-shrink: 0;
@@ -167,12 +239,12 @@
     cursor: pointer;
     transition: background .1s;
     font-size: 12px;
-    border-top: 1px solid #f8f8f8;
+    border-top: 1px solid var(--file-border);
   }
-  .tree-file:hover { background: #f5f5f5; }
+  .tree-file:hover { background: var(--hover-row); }
   .tree-file.selected { background: var(--selected-bg); }
   .tree-file .file-icon {
-    color: #569cd6;
+    color: var(--file-icon-color);
     font-size: 13px;
     flex-shrink: 0;
   }
@@ -186,8 +258,8 @@
   }
   .tree-file .file-count {
     font-size: 10px;
-    background: #e8f5e9;
-    color: #2e7d32;
+    background: var(--file-count-bg);
+    color: var(--file-count-text);
     padding: 0px 6px;
     border-radius: 8px;
     flex-shrink: 0;
@@ -208,7 +280,7 @@
     padding: 10px 12px;
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
-    background: #fafafa;
+    background: var(--hover-panel);
   }
   .test-cases-header .tc-file {
     font-size: 12px;
@@ -228,7 +300,7 @@
   }
   .test-cases-actions {
     padding: 6px 12px;
-    border-bottom: 1px solid #f0f0f0;
+    border-bottom: 1px solid var(--subtle-border);
     flex-shrink: 0;
   }
   .test-cases-body { flex: 1; overflow-y: auto; }
@@ -238,10 +310,10 @@
     align-items: center;
     gap: 6px;
     padding: 6px 12px;
-    border-bottom: 1px solid #f5f5f5;
+    border-bottom: 1px solid var(--hover-row);
     transition: background .1s;
   }
-  .test-item:hover { background: #fafafa; }
+  .test-item:hover { background: var(--hover-panel); }
   .test-item .test-name {
     flex: 1;
     font-size: 12px;
@@ -262,10 +334,10 @@
     min-width: 40px;
     flex-shrink: 0;
   }
-  .badge-idle { background: #eee; color: var(--text-secondary); }
+  .badge-idle { background: var(--badge-idle-bg); color: var(--text-secondary); }
   .badge-running {
-    background: #e3f2fd;
-    color: #1565c0;
+    background: var(--badge-running-bg);
+    color: var(--badge-running-text);
     position: relative;
   }
   .badge-running::after {
@@ -274,15 +346,15 @@
     width: 5px;
     height: 5px;
     margin-left: 3px;
-    border: 2px solid #1565c0;
+    border: 2px solid var(--badge-running-text);
     border-top-color: transparent;
     border-radius: 50%;
     animation: spin .6s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .badge-pass { background: var(--success-bg); color: #1a7d36; }
-  .badge-fail { background: var(--fail-bg); color: #c62828; }
-  .badge-error { background: #fff3e0; color: #e65100; }
+  .badge-pass { background: var(--success-bg); color: var(--badge-pass-text); }
+  .badge-fail { background: var(--fail-bg); color: var(--badge-fail-text); }
+  .badge-error { background: var(--badge-error-bg); color: var(--badge-error-text); }
 
   .output-panel {
     flex: 1;
@@ -323,7 +395,7 @@
     align-items: center;
     justify-content: center;
     height: 100%;
-    color: #888;
+    color: var(--output-empty-text);
     font-family: -apple-system,sans-serif;
     font-size: 13px;
   }
@@ -341,7 +413,7 @@
   .spinner {
     width: 24px;
     height: 24px;
-    border: 3px solid #eee;
+    border: 3px solid var(--spinner-border);
     border-top-color: var(--primary);
     border-radius: 50%;
     animation: spin .7s linear infinite;
@@ -408,7 +480,7 @@
     transition: all .15s;
   }
   .view-toggle .vt-btn.active { background: var(--primary); color: #fff; }
-  .view-toggle .vt-btn:not(.active):hover { background: #eee; }
+  .view-toggle .vt-btn:not(.active):hover { background: var(--subtle-bg); }
   #diffBody { display: none; flex: 1; overflow-y: auto; padding: 10px 14px; background: #1e1e1e; }
 
   .assert-card { border: 1px solid #333; border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
@@ -470,7 +542,9 @@
   .diff-fields tr.added td.field-val { color: #4ec9a0; }
   .diff-fields tr.removed td { background: rgba(244, 135, 113, 0.08); }
   .diff-fields tr.removed td.field-val { color: #f48771; }
-  .diff-fields td.field-empty { color: #555; font-style: italic; }
+  .diff-fields tr.changed td.field-empty,
+  .diff-fields tr.added td.field-empty,
+  .diff-fields tr.removed td.field-empty { color: #555; font-style: italic; }
   .assert-card .diff-container { margin-top: 0; border-radius: 0; border: none; }
   .assert-empty { color: #555; font-size: 13px; text-align: center; padding: 40px; }
 
@@ -490,17 +564,14 @@
   }
   .inline-diff-header .minus { color: #f48771; }
   .inline-diff-header .plus { color: #4ec9a0; }
-  .inline-diff-body {
-    max-height: 300px;
-    overflow-y: auto;
-  }
+  .inline-diff-body { overflow-x: auto; }
   .inline-line {
     font-family: "SF Mono","Fira Code",monospace;
     font-size: 11px;
-    padding: 1px 10px;
+    padding: 1px 10px 1px 2.2em;
     line-height: 1.6;
-    white-space: pre;
-    word-break: break-all;
+    white-space: pre-wrap;
+    text-indent: -1.3em;
     border-bottom: 1px solid #2a2a2a;
   }
   .inline-line.same { color: #d4d4d4; }
@@ -536,6 +607,7 @@
     <h1>🧪 单测管理</h1>
     <span class="subtitle" id="modDirDisplay"></span>
     <div class="actions">
+      <button class="btn btn-outline btn-sm" id="themeToggle" onclick="toggleTheme()" title="切换主题">🌙</button>
       <input type="text" class="search-input" id="searchInput" placeholder="搜索文件名..." oninput="onSearch()" />
       <button class="btn btn-outline btn-sm" onclick="refreshTests()">刷新</button>
     </div>
@@ -575,6 +647,28 @@
 </div>
 
 <script>
+function initTheme() {
+  var saved = localStorage.getItem('theme');
+  if (saved === 'dark' || (!saved && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+    document.getElementById('themeToggle').textContent = '☀️';
+  }
+}
+function toggleTheme() {
+  var el = document.documentElement;
+  var btn = document.getElementById('themeToggle');
+  if (el.getAttribute('data-theme') === 'dark') {
+    el.removeAttribute('data-theme');
+    btn.textContent = '🌙';
+    localStorage.setItem('theme', 'light');
+  } else {
+    el.setAttribute('data-theme', 'dark');
+    btn.textContent = '☀️';
+    localStorage.setItem('theme', 'dark');
+  }
+}
+initTheme();
+
 let allFiles = [];
 let searchTerm = '';
 let selectedFilePath = null;
@@ -863,7 +957,7 @@ function displayOutput(result) {
 
   if (result.status === 'running') {
     toggleEl.classList.remove('show');
-    bodyEl.innerHTML = '<div class="spinner" style="margin:40px auto"></div><div style="text-align:center;color:#888;margin-top:8px">测试运行中...</div>';
+    bodyEl.innerHTML = '<div class="spinner" style="margin:40px auto"></div><div style="text-align:center;color:var(--output-empty-text);margin-top:8px">测试运行中...</div>';
     return;
   }
 

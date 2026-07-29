@@ -2338,7 +2338,7 @@ function DownloaderPanelViewModel(props = {}) {
       var requestBody = {
         objects: [
           {
-            platform: "wx_channels",
+            platform: "wxchannels",
             content: feed,
             config: {
               spec: opt.spec,
@@ -2369,7 +2369,7 @@ function DownloaderPanelViewModel(props = {}) {
       var requestBody = {
         objects: feeds.map(function (feed) {
           return {
-            platform: "wx_channels",
+            platform: "wxchannels",
             content: feed,
             config: {
               spec: opt.spec,

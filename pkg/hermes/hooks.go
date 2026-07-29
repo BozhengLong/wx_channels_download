@@ -69,7 +69,7 @@ type ResourceMeta struct {
 	CreatedAt  int64  `json:"created_at"`  // 视频发布时间（秒）
 	DownloadAt int64  `json:"download_at"` // 下载时间（秒）
 	Author     string `json:"author"`      // up主名称
-	Platform   string `json:"platform"`    // 平台标识，如 "wx_channels"
+	Platform   string `json:"platform"`    // 平台标识，如 "wxchannels"
 }
 
 // FilenameParams 是 onFilename hook 的参数。

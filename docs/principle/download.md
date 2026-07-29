@@ -398,7 +398,7 @@ WS     /ws/downloader             // WebSocket 实时更新
 │                 model.Content (内容记录)                          │
 ├─────────────────────────────────────────────────────────────────┤
 │ Id            string              │ 主键                         │
-│ PlatformId    string              │ 平台: "wx_channels"          │
+│ PlatformId    string              │ 平台: "wxchannels"          │
 │ ExternalId    string              │ 外部 ID (视频 ID)            │
 │ ExternalId2   string              │ NonceId                      │
 │ ExternalId3   string              │ DecodeKey                    │

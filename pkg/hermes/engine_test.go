@@ -312,7 +312,7 @@ func TestEngineInfersExtensionFromContentTypeBeforeWriting(t *testing.T) {
 		SavePath:   saveDir,
 	}
 
-	changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, task.Name)
+	changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name)
 	require.NoError(t, err)
 	assert.True(t, changed)
 	assert.Equal(t, "cover.png", task.Name)
@@ -323,24 +323,27 @@ func TestEngineInfersExtensionFromContentTypeBeforeWriting(t *testing.T) {
 	}}, store.outputNameUpdates())
 }
 
-func TestEngineDoesNotGuessExtensionForKnownNamesOrUnknownMIMETypes(t *testing.T) {
+func TestEngineInfersExtensionFromContentTypeIgnoresUserExtension(t *testing.T) {
+	// 用户输入的文件名中即使包含 ".mp4"，也应当做纯文件名处理，
+	// 系统根据 Content-Type 追加正确的扩展名。
 	store := &mockTaskStore{}
 	engine := New(store, nil, nil, 1, "")
 	for _, testCase := range []struct {
-		name        string
-		contentType string
+		name         string
+		contentType  string
+		wantChanged  bool
+		wantName     string
 	}{
-		{name: "video.mp4", contentType: "image/png"},
-		{name: "video", contentType: "application/octet-stream"},
-		{name: "playlist", contentType: "application/vnd.apple.mpegurl"},
+		{name: "video.mp4", contentType: "image/png", wantChanged: true, wantName: "video.mp4.png"},
+		{name: "video", contentType: "application/octet-stream", wantChanged: false, wantName: "video"},
+		{name: "playlist", contentType: "application/vnd.apple.mpegurl", wantChanged: true, wantName: "playlist.m3u8"},
 	} {
 		task := &Task{ID: 1, ResourceID: 2, Name: testCase.name, SavePath: filepath.Join(t.TempDir(), testCase.name)}
-		changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: testCase.contentType}, task.Name)
+		changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: testCase.contentType}, "", task.Name)
 		require.NoError(t, err)
-		assert.False(t, changed, testCase)
-		assert.Equal(t, testCase.name, task.Name)
+		assert.Equal(t, testCase.wantChanged, changed, testCase)
+		assert.Equal(t, testCase.wantName, task.Name)
 	}
-	assert.Empty(t, store.outputNameUpdates())
 }
 
 func TestEngineDoesNotRenameResumedResource(t *testing.T) {
@@ -353,7 +356,7 @@ func TestEngineDoesNotRenameResumedResource(t *testing.T) {
 		SavePath: filepath.Join(t.TempDir(), "cover"),
 	}
 
-	changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, task.Name)
+	changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name)
 	require.NoError(t, err)
 	assert.False(t, changed)
 	assert.Equal(t, "cover", task.Name)
@@ -373,7 +376,7 @@ func TestEngineInfersExtensionForLongFilenames(t *testing.T) {
 				SavePath: filepath.Join(t.TempDir(), name),
 			}
 
-			changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, task.Name)
+			changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name)
 			require.NoError(t, err)
 			assert.True(t, changed)
 			assert.True(t, strings.HasSuffix(task.Name, ".png"))
@@ -385,6 +388,88 @@ func TestEngineInfersExtensionForLongFilenames(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDetectContentTypeFromBytes(t *testing.T) {
+	for _, testCase := range []struct {
+		name     string
+		data     []byte
+		wantType string
+	}{
+		{"png", []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}, "image/png"},
+		{"jpeg", []byte{0xFF, 0xD8, 0xFF, 0xE0}, "image/jpeg"},
+		{"gif", []byte{'G', 'I', 'F', '8', '9', 'a'}, "image/gif"},
+		{"webp", []byte("RIFF\x00\x00\x00\x00WEBP"), "image/webp"},
+		{"mp4", []byte{0x00, 0x00, 0x00, 0x00, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}, "video/mp4"},
+		{"mp3_id3", []byte{'I', 'D', '3', 0x04, 0x00, 0x00}, "audio/mpeg"},
+		{"mp3_sync", []byte{0xFF, 0xFB, 0x90, 0x00}, "audio/mpeg"},
+		{"pdf", []byte("%PDF-1.4"), "application/pdf"},
+		{"zip", []byte{'P', 'K', 0x03, 0x04}, "application/zip"},
+		{"empty", []byte{}, ""},
+		{"unknown", []byte("some random data"), ""},
+	} {
+		got := detectContentTypeFromBytes(testCase.data)
+		assert.Equal(t, testCase.wantType, got, testCase.name)
+	}
+}
+
+func TestEngineExtensionFallback(t *testing.T) {
+	store := &mockTaskStore{}
+	engine := New(store, nil, nil, 1, "")
+
+	// Content-Type 和 magic bytes 都没有 → 使用用户指定的 fallback
+	task := &Task{
+		ID:         1,
+		ResourceID: 2,
+		Name:       "myfile",
+		SavePath:   t.TempDir(),
+	}
+	changed, err := engine.processOutputFilename(task, "https://example.com/media",
+		PreparedResource{ContentType: ""}, ".mp4", task.Name)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.Equal(t, "myfile.mp4", task.Name)
+}
+
+func TestEngineMagicBytesTakesPriorityOverFallback(t *testing.T) {
+	store := &mockTaskStore{}
+	engine := New(store, nil, nil, 1, "")
+
+	// Content-Type 为空，但 ProbeData 有 PNG magic bytes → 使用 magic bytes 结果
+	task := &Task{
+		ID:         1,
+		ResourceID: 2,
+		Name:       "photo",
+		SavePath:   t.TempDir(),
+	}
+	prepared := PreparedResource{
+		ProbeData: []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A},
+	}
+	changed, err := engine.processOutputFilename(task, "https://example.com/media", prepared, ".mp4", task.Name)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.Equal(t, "photo.png", task.Name) // 应使用 magic bytes 结果，不是 fallback 的 .mp4
+}
+
+func TestEngineContentTypeTakesPriorityOverMagicBytes(t *testing.T) {
+	store := &mockTaskStore{}
+	engine := New(store, nil, nil, 1, "")
+
+	// Content-Type 和 magic bytes 都有 → Content-Type 优先
+	task := &Task{
+		ID:         1,
+		ResourceID: 2,
+		Name:       "file",
+		SavePath:   t.TempDir(),
+	}
+	prepared := PreparedResource{
+		ContentType: "image/jpeg",
+		ProbeData:   []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}, // 实际是 PNG magic bytes
+	}
+	changed, err := engine.processOutputFilename(task, "https://example.com/media", prepared, "", task.Name)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.Equal(t, "file.jpg", task.Name) // Content-Type 优先
 }
 
 func TestEngine_RetriesEndpointPreparation(t *testing.T) {
@@ -865,6 +950,7 @@ func TestEngine_ServerWithoutRangeUsesSingleDownload(t *testing.T) {
 	getCount := 0
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", fmt.Sprintf("%d", len(data)))
+		w.Header().Set("Content-Type", "application/octet-stream")
 		if r.Method == http.MethodHead {
 			w.WriteHeader(http.StatusOK)
 			return
@@ -1073,12 +1159,12 @@ func TestBuildTemplateMeta(t *testing.T) {
 	assert.Equal(t, "1080p", meta["spec"])
 	assert.Equal(t, "AuthorName", meta["author"])
 	assert.Equal(t, "1700000000", meta["created_at"])
-	assert.Equal(t, "video", meta["filename"])
+	assert.Equal(t, "video.mp4", meta["filename"])
 	assert.NotEmpty(t, meta["download_at"])
 }
 
 func TestBuildTemplateMeta_NilExtra(t *testing.T) {
 	meta := buildTemplateMeta(nil, nil, "video.mp4")
-	assert.Equal(t, "video", meta["filename"])
+	assert.Equal(t, "video.mp4", meta["filename"])
 	assert.NotEmpty(t, meta["download_at"])
 }

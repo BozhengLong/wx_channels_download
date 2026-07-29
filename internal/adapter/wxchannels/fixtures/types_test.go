@@ -387,7 +387,7 @@ func TestToContent_FullConversion(t *testing.T) {
 	}
 
 	// Verify ID building
-	if id := adapter.BuildContentID(got.ExternalId); id != "wx_channels:14885057406549363320" {
+	if id := adapter.BuildContentID(got.ExternalId); id != "wxchannels:14885057406549363320" {
 		t.Errorf("BuildContentID = %q", id)
 	}
 }
@@ -404,8 +404,8 @@ func TestToAccount(t *testing.T) {
 	if got.Nickname != "作者" {
 		t.Errorf("Nickname = %q, want \"作者\"", got.Nickname)
 	}
-	if id := adapter.BuildAccountID(got.ExternalId); id != "wx_channels:author" {
-		t.Errorf("BuildAccountID = %q, want \"wx_channels:author\"", id)
+	if id := adapter.BuildAccountID(got.ExternalId); id != "wxchannels:author" {
+		t.Errorf("BuildAccountID = %q, want \"wxchannels:author\"", id)
 	}
 }
 
@@ -414,9 +414,9 @@ func TestBuildContentID(t *testing.T) {
 		externalID string
 		want       string
 	}{
-		{"feed123", "wx_channels:feed123"},
-		{"14885057406549363320", "wx_channels:14885057406549363320"},
-		{"", "wx_channels:"},
+		{"feed123", "wxchannels:feed123"},
+		{"14885057406549363320", "wxchannels:14885057406549363320"},
+		{"", "wxchannels:"},
 	}
 	for _, tt := range tests {
 		got := adapter.BuildContentID(tt.externalID)
@@ -431,8 +431,8 @@ func TestBuildAccountID(t *testing.T) {
 		externalID string
 		want       string
 	}{
-		{"v2_060000231003b20faec8c7e48a10cbd2c804ee34b07796d7c188c77d0735f563ef0156a0425e@finder", "wx_channels:v2_060000231003b20faec8c7e48a10cbd2c804ee34b07796d7c188c77d0735f563ef0156a0425e@finder"},
-		{"simple_user", "wx_channels:simple_user"},
+		{"v2_060000231003b20faec8c7e48a10cbd2c804ee34b07796d7c188c77d0735f563ef0156a0425e@finder", "wxchannels:v2_060000231003b20faec8c7e48a10cbd2c804ee34b07796d7c188c77d0735f563ef0156a0425e@finder"},
+		{"simple_user", "wxchannels:simple_user"},
 	}
 	for _, tt := range tests {
 		got := adapter.BuildAccountID(tt.externalID)
@@ -443,7 +443,7 @@ func TestBuildAccountID(t *testing.T) {
 }
 
 func TestPlatformID(t *testing.T) {
-	if adapter.PlatformID != "wx_channels" {
+	if adapter.PlatformID != "wxchannels" {
 		t.Errorf("PlatformID = %q, want \"wx_channels\"", adapter.PlatformID)
 	}
 }

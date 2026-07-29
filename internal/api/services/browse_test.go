@@ -20,7 +20,7 @@ func TestBrowseHistoryListOrdersRepeatedVisitsByLatestUpdate(t *testing.T) {
 
 	service := NewBrowseService(db)
 	if err := (&model.BrowseHistory{
-		PlatformId:        "wx_channels",
+		PlatformId:        "wxchannels",
 		VisitedTimes:      1,
 		ContentExternalId: "old_then_latest",
 		ContentTitle:      "old then latest",
@@ -29,7 +29,7 @@ func TestBrowseHistoryListOrdersRepeatedVisitsByLatestUpdate(t *testing.T) {
 		t.Fatalf("create old record: %v", err)
 	}
 	if err := (&model.BrowseHistory{
-		PlatformId:        "wx_channels",
+		PlatformId:        "wxchannels",
 		VisitedTimes:      1,
 		ContentExternalId: "middle",
 		ContentTitle:      "middle",
@@ -38,7 +38,7 @@ func TestBrowseHistoryListOrdersRepeatedVisitsByLatestUpdate(t *testing.T) {
 		t.Fatalf("create middle record: %v", err)
 	}
 	if err := (&model.BrowseHistory{
-		PlatformId:        "wx_channels",
+		PlatformId:        "wxchannels",
 		VisitedTimes:      1,
 		ContentExternalId: "old_then_latest",
 		ContentTitle:      "old then latest again",
@@ -47,7 +47,7 @@ func TestBrowseHistoryListOrdersRepeatedVisitsByLatestUpdate(t *testing.T) {
 		t.Fatalf("revisit old record: %v", err)
 	}
 
-	histories, err := service.List("wx_channels", nil)
+	histories, err := service.List("wxchannels", nil)
 	if err != nil {
 		t.Fatalf("list browse histories: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestBrowseHistoryListPlatforms(t *testing.T) {
 	}
 
 	for _, history := range []model.BrowseHistory{
-		{PlatformId: "wx_channels", VisitedTimes: 1, ContentExternalId: "video_1", Timestamps: model.Timestamps{CreatedAt: 1000, UpdatedAt: 1000}},
+		{PlatformId: "wxchannels", VisitedTimes: 1, ContentExternalId: "video_1", Timestamps: model.Timestamps{CreatedAt: 1000, UpdatedAt: 1000}},
 		{PlatformId: "wxmp", VisitedTimes: 1, ContentExternalId: "article_1", Timestamps: model.Timestamps{CreatedAt: 2000, UpdatedAt: 2000}},
 		{PlatformId: "douyin", VisitedTimes: 1, ContentExternalId: "douyin_1", Timestamps: model.Timestamps{CreatedAt: 3000, UpdatedAt: 3000}},
 	} {
@@ -87,7 +87,7 @@ func TestBrowseHistoryListPlatforms(t *testing.T) {
 		}
 	}
 
-	histories, err := NewBrowseService(db).ListPlatforms([]string{"wx_channels", "wxmp"}, nil)
+	histories, err := NewBrowseService(db).ListPlatforms([]string{"wxchannels", "wxmp"}, nil)
 	if err != nil {
 		t.Fatalf("list platforms: %v", err)
 	}

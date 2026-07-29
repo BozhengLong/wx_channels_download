@@ -2550,7 +2550,7 @@ function inferContentType(platform, content) {
   if (platform === "xiaohongshu") return "note";
   if (platform === "weibo") return "post";
   if (platform === "qidian" || platform === "mqidian") return "novel";
-  if (platform === "douyin" || platform === "wx_channels") {
+  if (platform === "douyin" || platform === "wxchannels") {
     return content?.images || content?.image_count ? "image_album" : "video";
   }
   return "";
@@ -2937,7 +2937,7 @@ function normalizePlatformID(platform) {
 
 function isKnownPreviewPlatform(platform) {
   return [
-    "wx_channels",
+    "wxchannels",
     "douyin",
     "zhihu",
     "officialaccount",
@@ -4225,7 +4225,7 @@ function WxChannelsContentPreview(data_) {
                     class: "h-full w-full object-cover",
                     src: computed(data_, contentCoverURL),
                     alt: computed(data_, previewTitle),
-                    platformId: "wx_channels",
+                    platformId: "wxchannels",
                   });
                 },
                 else() {
@@ -4272,7 +4272,7 @@ function WxChannelsContentPreview(data_) {
                 [computed(data_, previewTitle)],
               ),
               ContentAuthorIdentity(data_, {
-                platformId: "wx_channels",
+                platformId: "wxchannels",
                 nameClass:
                   "min-w-0 truncate text-xs text-zinc-500 dark:text-zinc-400",
               }),
@@ -4350,7 +4350,7 @@ function WxChannelsContentPreview(data_) {
                         class: "h-full w-full object-cover",
                         src: url,
                         alt: "channels image",
-                        platformId: "wx_channels",
+                        platformId: "wxchannels",
                       }),
                     ],
                   );
@@ -5509,7 +5509,7 @@ function ContentPreview(props) {
       Show({
         when: computed(
           data_,
-          (content) => normalizePlatformID(content.platform) === "wx_channels",
+          (content) => normalizePlatformID(content.platform) === "wxchannels",
         ),
         ok() {
           return WxChannelsContentPreview(data_);

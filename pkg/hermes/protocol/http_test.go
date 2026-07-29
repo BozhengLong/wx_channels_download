@@ -23,15 +23,15 @@ func TestHTTPPrepareDoesNotWaitForHEAD(t *testing.T) {
 			<-r.Context().Done()
 			return
 		}
-		if r.Header.Get("Range") != "bytes=0-0" {
+		if r.Header.Get("Range") != "bytes=0-511" {
 			http.Error(w, "missing range probe", http.StatusBadRequest)
 			return
 		}
-		w.Header().Set("Content-Range", "bytes 0-0/1024")
-		w.Header().Set("Content-Length", "1")
+		w.Header().Set("Content-Range", "bytes 0-511/1024")
+		w.Header().Set("Content-Length", "512")
 		w.Header().Set("Content-Type", "image/png; charset=binary")
 		w.WriteHeader(http.StatusPartialContent)
-		_, _ = w.Write([]byte{0})
+		_, _ = w.Write(make([]byte, 512))
 	}))
 	defer server.Close()
 

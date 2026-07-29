@@ -34,19 +34,26 @@ func NewHTTPDriver() *HTTPDriver {
 // Protocols 返回该驱动支持的协议标识符。
 func (d *HTTPDriver) Protocols() []string { return []string{"http", "https"} }
 
-// Prepare 探测资源的大小、Range 能力与 Content-Type。
+// prepareProbeSize 探测时下载的字节数，用于 Range 能力检测和 magic bytes 类型检测。
+const prepareProbeSize = 512
+
+// Prepare 探测资源的大小、Range 能力、Content-Type 以及前 512 字节（用于 magic bytes 检测）。
 func (d *HTTPDriver) Prepare(ctx context.Context, endpoint hermes.Endpoint) (hermes.PreparedResource, error) {
-	resp, err := d.do(ctx, endpoint, clawreq.WithHeader("Range", "bytes=0-0"))
+	resp, err := d.do(ctx, endpoint, clawreq.WithHeader("Range", fmt.Sprintf("bytes=0-%d", prepareProbeSize-1)))
 	if err != nil {
 		return hermes.PreparedResource{}, err
 	}
 
-	prepared := hermes.PreparedResource{ContentType: resp.Header.Get("Content-Type")}
+	prepared := hermes.PreparedResource{
+		ContentType: resp.Header.Get("Content-Type"),
+		ProbeData:   resp.Body,
+	}
 	if resp.StatusCode == http.StatusPartialContent {
 		start, end, total, ok := parseContentRange(resp.Header.Get("Content-Range"))
-		if !ok || start != 0 || end != 0 {
+		if !ok || start != 0 {
 			return hermes.PreparedResource{}, errors.New("服务器返回了无效的 Content-Range")
 		}
+		_ = end // end 取决于实际返回字节数，合法范围 0..prepareProbeSize-1
 		prepared.Size = total
 		prepared.SupportsRange = true
 		return prepared, nil

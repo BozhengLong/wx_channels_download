@@ -468,7 +468,7 @@ func (c *ChannelsClient) UpsertChannelsFeed(content *model.Content, account *mod
 		return nil, errors.New("missing external_id")
 	}
 
-	platformID := "wx_channels"
+	platformID := "wxchannels"
 	now := util.NowMillis()
 
 	existingAccount := &model.Account{}

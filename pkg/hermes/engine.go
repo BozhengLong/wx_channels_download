@@ -88,11 +88,12 @@ type Task struct {
 
 // Resource 是 Task 中可独立下载的文件资源。
 type Resource struct {
-	ID           int
-	Name         string
-	ResourceType string            // "FILE" | "STREAM"
-	Endpoints    []Endpoint
-	Extra        map[string]string // 用户自定义字段，与下载无关，透传到 hook
+	ID                int
+	Name              string
+	ResourceType      string            // "FILE" | "STREAM"
+	Endpoints         []Endpoint
+	Extra             map[string]string // 用户自定义字段，与下载无关，透传到 hook
+	Extension         string            // 用户指定的后缀，Content-Type 和 magic bytes 都不可用时使用（如 ".mp4"）
 }
 
 // SegmentRange 是协议无关的有限字节范围，两端均包含。
@@ -138,6 +139,7 @@ type PreparedResource struct {
 	Size          int64
 	SupportsRange bool
 	ContentType   string
+	ProbeData     []byte // 探测请求返回的前 512 字节，用于 magic bytes 检测
 }
 
 // ReadRequest 描述 Writer 希望从协议驱动读取的范围。
@@ -531,7 +533,7 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 			}
 		}
 
-		nameUpdated, err := d.processOutputFilename(resourceTask, candidate.endpoint.URL, prepared, originalDBName)
+		nameUpdated, err := d.processOutputFilename(resourceTask, candidate.endpoint.URL, prepared, resource.Extension, originalDBName)
 		if err != nil {
 			return "", err
 		}
@@ -582,13 +584,13 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 
 // processOutputFilename 统一处理下载资源输出文件名。
 // 在 filenameTemplate 和 onFilename hook 处理后调用，完成：
-//  1. 分离目录和基础文件名
-//  2. 处理文件扩展名
+//  1. 确定文件扩展名（Content-Type → magic bytes → 用户指定回退）
+//  2. 用户输入永远当做纯文件名（忽略其中可能存在的扩展名），系统负责追加扩展名
 //  3. 清理并截断基础文件名（保留目录部分）
 //  4. 拼回完整路径并更新任务/资源信息到数据库
 //
 // 每步处理均输出日志，便于问题排查。
-func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared PreparedResource, originalDBName string) (bool, error) {
+func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared PreparedResource, extensionFallback string, originalDBName string) (bool, error) {
 	if task == nil || task.ResourceID <= 0 {
 		return false, nil
 	}
@@ -598,32 +600,36 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 		return false, nil
 	}
 
-	// 步骤 1: 分离目录和基础文件名
-	dir, filename := filepath.Split(rawName)
+	// 步骤 1: 分离目录和基础文件名（用户输入是纯文件名，不自带扩展名）
+	dir, baseName := filepath.Split(rawName)
 	d.logInfo("task %d resource %d 输出文件名处理开始: raw=%q dir=%q base=%q",
-		task.ID, task.ResourceID, rawName, dir, filename)
+		task.ID, task.ResourceID, rawName, dir, baseName)
 
-	// 步骤 2: 确定扩展名（优先使用文件名中已有的扩展名，否则从 Content-Type 推断）
-	existingExt := filepath.Ext(filename)
-	baseWithoutExt := filename
-	if existingExt != "" {
-		baseWithoutExt = filename[:len(filename)-len(existingExt)]
+	// 步骤 2: 确定扩展名
+	// 优先级：Content-Type → magic bytes → 用户指定回退后缀
+	ext := extensionForContentType(prepared.ContentType)
+	if ext != "" {
+		d.logInfo("task %d resource %d 从 Content-Type 推断扩展名: %s (Content-Type: %s)",
+			task.ID, task.ResourceID, ext, prepared.ContentType)
 	}
-	if existingExt == "" {
-		existingExt = extensionForContentType(prepared.ContentType)
-		if existingExt != "" {
-			d.logInfo("task %d resource %d 从 Content-Type 推断扩展名: %s (Content-Type: %s)", task.ID, task.ResourceID, existingExt, prepared.ContentType)
+	if ext == "" {
+		if detectedType := detectContentTypeFromBytes(prepared.ProbeData); detectedType != "" {
+			ext = extensionForContentType(detectedType)
+			if ext != "" {
+				d.logInfo("task %d resource %d 从 magic bytes 推断扩展名: %s (检测类型: %s)",
+					task.ID, task.ResourceID, ext, detectedType)
+			}
 		}
 	}
-	if existingExt == "" {
-		existingExt = filepath.Ext(originalDBName)
-		if existingExt != "" {
-			d.logInfo("task %d resource %d 从数据库原始名称推断扩展名: %s", task.ID, task.ResourceID, existingExt)
+	if ext == "" {
+		ext = extensionFallback
+		if ext != "" {
+			d.logInfo("task %d resource %d 使用用户指定的回退后缀: %s", task.ID, task.ResourceID, ext)
 		}
 	}
 
 	// 步骤 3: 检查是否已存在下载分片（断点续传跳过文件名处理）
-	if existingExt != "" && task.ResourceID > 0 {
+	if ext != "" && task.ResourceID > 0 {
 		segments, err := d.store.LoadSegmentInfo(task.ResourceID)
 		if err != nil {
 			return false, fmt.Errorf("读取已有下载分片失败: %w", err)
@@ -636,38 +642,37 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 	}
 
 	// 步骤 4: 检查输出文件是否已存在
-	if existingExt != "" {
+	if ext != "" {
 		tmpTask := &Task{
-			ID: task.ID, Name: dir + baseWithoutExt + existingExt,
+			ID: task.ID, Name: dir + baseName + ext,
 			SavePath: task.SavePath, ResourceID: task.ResourceID,
 		}
 		if currentPath, err := taskFilePath(tmpTask, endpointURL); err == nil {
 			if fileInfo, statErr := os.Stat(currentPath); statErr == nil && fileInfo.Size() > 0 {
 				d.logInfo("task %d resource %d 输出文件已存在: %s，跳过文件名处理",
 					task.ID, task.ResourceID, currentPath)
-				task.Name = dir + baseWithoutExt + existingExt
+				task.Name = dir + baseName + ext
 				return false, nil
 			}
 		}
 	}
 
-	// 步骤 5: 如果没有扩展名，仍然用回退到的扩展名更新 task.Name，确保后续 taskFilePath 写出正确文件名
-	if existingExt == "" {
+	// 步骤 5: 如果没有扩展名，放弃文件名处理
+	if ext == "" {
 		d.logInfo("task %d resource %d 无法确定扩展名，跳过文件名处理", task.ID, task.ResourceID)
 		return false, nil
 	}
-	task.Name = dir + baseWithoutExt + existingExt
 
 	// 步骤 6: 清理并截断基础文件名（保留目录部分不变）
 	fp := NewFilenameProcessor("", nil)
-	cleanBase, err := fp.SanitizeFilename(baseWithoutExt)
+	cleanBase, err := fp.SanitizeFilename(baseName)
 	if err != nil {
 		return false, fmt.Errorf("清理文件名失败: %w", err)
 	}
-	d.logInfo("task %d resource %d 文件名清理: %q -> %q", task.ID, task.ResourceID, baseWithoutExt, cleanBase)
+	d.logInfo("task %d resource %d 文件名清理: %q -> %q", task.ID, task.ResourceID, baseName, cleanBase)
 
 	// 截断过长文件名（235字节限制需包含扩展名）
-	maxBaseLen := fp.maxNameLength - len(existingExt)
+	maxBaseLen := fp.maxNameLength - len(ext)
 	if maxBaseLen > 0 && len(cleanBase) > maxBaseLen {
 		truncated := fp.truncateString(cleanBase, maxBaseLen)
 		d.logInfo("task %d resource %d 文件名超长截断: %d -> %d 字节",
@@ -679,9 +684,9 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 	}
 
 	// 步骤 7: 拼回完整路径
-	resourceName := dir + cleanBase + existingExt
+	resourceName := dir + cleanBase + ext
 	d.logInfo("task %d resource %d 最终输出文件名: %q (base=%q ext=%q dir=%q)",
-		task.ID, task.ResourceID, resourceName, cleanBase, existingExt, dir)
+		task.ID, task.ResourceID, resourceName, cleanBase, ext, dir)
 
 	// 步骤 8: 与数据库原始名称比对，名称未变化则跳过 DB 更新
 	if resourceName == originalDBName {
@@ -718,39 +723,106 @@ func extensionForContentType(contentType string) string {
 	if err != nil {
 		return ""
 	}
-	switch strings.ToLower(mediaType) {
-	case "image/jpeg":
-		return ".jpg"
-	case "image/png":
-		return ".png"
-	case "image/gif":
-		return ".gif"
-	case "image/webp":
-		return ".webp"
-	case "image/avif":
-		return ".avif"
-	case "video/mp4":
-		return ".mp4"
-	case "video/webm":
-		return ".webm"
-	case "video/quicktime":
-		return ".mov"
-	case "video/x-msvideo":
-		return ".avi"
-	case "video/x-matroska":
-		return ".mkv"
-	case "audio/mpeg":
-		return ".mp3"
-	case "audio/mp4":
-		return ".m4a"
-	case "audio/aac":
-		return ".aac"
-	case "audio/ogg":
-		return ".ogg"
-	case "application/pdf":
-		return ".pdf"
-	case "application/zip":
-		return ".zip"
+	mediaType = strings.ToLower(strings.TrimSpace(mediaType))
+	if mediaType == "" {
+		return ""
+	}
+	// 优先使用精确映射（处理特殊映射如 image/jpeg→.jpg）
+	if ext, ok := contentTypeExtMap[mediaType]; ok {
+		return ext
+	}
+	// 通用二进制流：服务器不知道具体类型，不应从 Content-Type 推断扩展名
+	if mediaType == "application/octet-stream" {
+		return ""
+	}
+	// fallback：使用 Go 标准库的 MIME 扩展名表（返回第一个匹配的扩展名）
+	exts, err := mime.ExtensionsByType(mediaType)
+	if err == nil && len(exts) > 0 {
+		return exts[0]
+	}
+	return ""
+}
+
+// contentTypeExtMap 精确 MIME type → 扩展名映射。
+// 优先于 mime.ExtensionsByType，用于处理特殊情况（如 .jpg vs .jpe）。
+var contentTypeExtMap = map[string]string{
+	"image/jpeg":         ".jpg",
+	"image/png":          ".png",
+	"image/gif":          ".gif",
+	"image/webp":         ".webp",
+	"image/avif":         ".avif",
+	"video/mp4":          ".mp4",
+	"video/webm":         ".webm",
+	"video/quicktime":    ".mov",
+	"video/x-msvideo":    ".avi",
+	"video/x-matroska":   ".mkv",
+	"audio/mpeg":         ".mp3",
+	"audio/mp4":          ".m4a",
+	"audio/aac":          ".aac",
+	"audio/ogg":          ".ogg",
+	"application/pdf":    ".pdf",
+	"application/zip":    ".zip",
+}
+
+// detectContentTypeFromBytes 通过 magic bytes 检测文件类型。
+// 返回 MIME type 字符串，未识别返回空字符串。
+// 作为 Content-Type 头缺失时的补充检测手段。
+func detectContentTypeFromBytes(data []byte) string {
+	if len(data) == 0 {
+		return ""
+	}
+	switch {
+	// PNG
+	case len(data) >= 4 && data[0] == 0x89 && data[1] == 'P' && data[2] == 'N' && data[3] == 'G':
+		return "image/png"
+	// JPEG
+	case len(data) >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF:
+		return "image/jpeg"
+	// GIF87a / GIF89a
+	case len(data) >= 4 && data[0] == 'G' && data[1] == 'I' && data[2] == 'F' && data[3] == '8':
+		return "image/gif"
+	// WebP
+	case len(data) >= 12 && data[0] == 'R' && data[1] == 'I' && data[2] == 'F' && data[3] == 'F' &&
+		data[8] == 'W' && data[9] == 'E' && data[10] == 'B' && data[11] == 'P':
+		return "image/webp"
+	// BMP
+	case len(data) >= 2 && data[0] == 'B' && data[1] == 'M':
+		return "image/bmp"
+	// MP4 / M4A (ftyp box at offset 4)
+	case len(data) >= 12 && string(data[4:8]) == "ftyp":
+		return "video/mp4"
+	// MKV / WebM (EBML header)
+	case len(data) >= 4 && data[0] == 0x1A && data[1] == 0x45 && data[2] == 0xDF && data[3] == 0xA3:
+		return "video/x-matroska"
+	// MP3 (ID3 tag or MPEG sync)
+	case len(data) >= 3 && data[0] == 'I' && data[1] == 'D' && data[2] == '3':
+		return "audio/mpeg"
+	case len(data) >= 2 && data[0] == 0xFF && (data[1]&0xE0) == 0xE0:
+		return "audio/mpeg"
+	// OGG
+	case len(data) >= 4 && data[0] == 'O' && data[1] == 'g' && data[2] == 'g' && data[3] == 'S':
+		return "audio/ogg"
+	// FLAC
+	case len(data) >= 4 && data[0] == 'f' && data[1] == 'L' && data[2] == 'a' && data[3] == 'C':
+		return "audio/flac"
+	// WAV
+	case len(data) >= 12 && string(data[0:4]) == "RIFF" && string(data[8:12]) == "WAVE":
+		return "audio/wav"
+	// PDF
+	case len(data) >= 5 && string(data[0:5]) == "%PDF-":
+		return "application/pdf"
+	// ZIP (PK\x03\x04)
+	case len(data) >= 4 && data[0] == 'P' && data[1] == 'K' && data[2] == 0x03 && data[3] == 0x04:
+		return "application/zip"
+	// RAR
+	case len(data) >= 7 && data[0] == 'R' && data[1] == 'a' && data[2] == 'r' && data[3] == '!' && data[4] == 0x1A && data[5] == 0x07:
+		return "application/x-rar-compressed"
+	// 7z
+	case len(data) >= 6 && data[0] == '7' && data[1] == 'z' && data[2] == 0xBC && data[3] == 0xAF && data[4] == 0x27 && data[5] == 0x1C:
+		return "application/x-7z-compressed"
+	// GZIP
+	case len(data) >= 2 && data[0] == 0x1F && data[1] == 0x8B:
+		return "application/gzip"
 	default:
 		return ""
 	}
@@ -1503,7 +1575,7 @@ func buildResourceMeta(extra map[string]string, config map[string]any) ResourceM
 func buildTemplateMeta(extra map[string]string, config map[string]any, currentName string) map[string]string {
 	meta := make(map[string]string)
 	meta["download_at"] = time.Now().Format("2006-01-02")
-	meta["filename"] = strings.TrimSuffix(currentName, filepath.Ext(currentName))
+	meta["filename"] = currentName
 	if extra != nil {
 		meta["id"] = extra["id"]
 		meta["title"] = extra["title"]

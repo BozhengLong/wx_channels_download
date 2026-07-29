@@ -222,6 +222,14 @@ func NewMemoryResource(id int, name string) hermes.Resource {
 	}
 }
 
+// NewMemoryResourceWithExt creates a Resource with a fallback extension.
+// Used when Content-Type is unavailable and extension should be inferred from fallback.
+func NewMemoryResourceWithExt(id int, name, ext string) hermes.Resource {
+	r := NewMemoryResource(id, name)
+	r.Extension = ext
+	return r
+}
+
 // NewEndpoint creates an Endpoint.
 func NewEndpoint(id int, protocol, url string, priority int) hermes.Endpoint {
 	return hermes.Endpoint{

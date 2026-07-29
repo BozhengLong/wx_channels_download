@@ -89,8 +89,8 @@ func TestBuildDownloadTask_LiveStream_DetectsJoinLiveContent(t *testing.T) {
 
 	// ---- Verify Content ----
 	t.Run("Content", func(t *testing.T) {
-		assert.Equal(t, "wx_channels:2078967496773105135", content.Id)
-		assert.Equal(t, "wx_channels", content.PlatformId)
+		assert.Equal(t, "wxchannels:2078967496773105135", content.Id)
+		assert.Equal(t, "wxchannels", content.PlatformId)
 		assert.Equal(t, "2078967496773105135", content.ExternalId)
 		assert.Equal(t, "live", content.ContentType)
 		assert.Equal(t, "谁可以无缘无故给我刷个岛", content.Title)
@@ -100,7 +100,7 @@ func TestBuildDownloadTask_LiveStream_DetectsJoinLiveContent(t *testing.T) {
 
 	// ---- Verify Account (anchorContact preferred for live) ----
 	t.Run("Account", func(t *testing.T) {
-		assert.Equal(t, "wx_channels:anchor_user", account.Id)
+		assert.Equal(t, "wxchannels:anchor_user", account.Id)
 		assert.Equal(t, "anchor_user", account.Username)
 		assert.Equal(t, "anchor_user", account.ExternalId)
 		assert.Equal(t, "主播", account.Nickname)
@@ -115,7 +115,7 @@ func TestBuildDownloadTask_LiveStream_DetectsJoinLiveContent(t *testing.T) {
 
 		var meta map[string]any
 		require.NoError(t, json.Unmarshal([]byte(info.Task.MetadataJSON), &meta))
-		assert.Equal(t, "wx_channels", meta["platform"])
+		assert.Equal(t, "wxchannels", meta["platform"])
 		assert.Equal(t, "2078967496773105135", meta["id"])
 		assert.Equal(t, "live", meta["content_type"])
 		assert.Equal(t, "主播", meta["author"])
@@ -165,7 +165,7 @@ func TestBuildDownloadTask_LiveStream_ContactFallback(t *testing.T) {
 	require.NotNil(t, info)
 	require.NotNil(t, account)
 
-	assert.Equal(t, "wx_channels:contact_user", account.Id)
+	assert.Equal(t, "wxchannels:contact_user", account.Id)
 	assert.Equal(t, "contact_user", account.Username)
 	assert.Equal(t, "联系人昵称", account.Nickname)
 	assert.Equal(t, "https://example.com/contact.jpg", account.AvatarURL)
@@ -191,7 +191,7 @@ func TestBuildDownloadTask_LiveStream_NicknameFallback(t *testing.T) {
 	require.NotNil(t, info)
 	require.NotNil(t, account)
 
-	assert.Equal(t, "wx_channels:top_level_user", account.Id)
+	assert.Equal(t, "wxchannels:top_level_user", account.Id)
 	assert.Equal(t, "top_level_user", account.Username)
 	assert.Equal(t, "顶层昵称", account.Nickname)
 	assert.Equal(t, "", account.AvatarURL)
@@ -247,7 +247,7 @@ func TestBuildDownloadTask_LiveStream_NoLiveId(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, info)
 
-	assert.Equal(t, "wx_channels:", content.Id)
+	assert.Equal(t, "wxchannels:", content.Id)
 	assert.Equal(t, "", content.ExternalId)
 	assert.NotEmpty(t, info.Resource.UniqueID)
 	assert.Contains(t, info.Resource.UniqueID, "_")

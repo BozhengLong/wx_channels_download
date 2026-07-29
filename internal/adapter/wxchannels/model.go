@@ -13,7 +13,7 @@ import (
 	"wx_channel/pkg/util"
 )
 
-const wxchannels = "wx_channels"
+const wxchannels = "wxchannels"
 
 // PlatformID is the platform identifier for wechat channels.
 const PlatformID = wxchannels

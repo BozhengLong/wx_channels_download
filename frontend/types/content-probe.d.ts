@@ -8,7 +8,7 @@ declare global {
     | "xiaohongshu"
     | "officialaccount"
     | "weibo"
-    | "wx_channels";
+    | "wxchannels";
 
   type ContentPlatformID = KnownContentPlatformID | (string & {});
 

@@ -19,11 +19,11 @@
                     "list": [
                       {
                         "id": 1,
-                        "platform_id": "wx_channels",
+                        "platform_id": "wxchannels",
                         "platform_name": "微信视频号",
                         "platform": {
-                          "id": "wx_channels",
-                          "code": "wx_channels",
+                          "id": "wxchannels",
+                          "code": "wxchannels",
                           "name": "微信视频号",
                           "homepage": "https://channels.weixin.qq.com",
                           "logo_url": "/public/WechatChannels_A.png",

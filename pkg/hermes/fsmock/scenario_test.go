@@ -81,15 +81,16 @@ func TestScenario_SingleFileHTTP_NoRange(t *testing.T) {
 
 func TestScenario_CollectionMultipleEndpoints(t *testing.T) {
 	// Scenario 3: Collection via multiple endpoints (video + audio + cover)
+	// 资源名不含扩展名，由 Extension 指定正确的回退后缀。
 	saveDir := t.TempDir()
 	data := GenerateData(64 * 1024)
 
 	b := NewScenario(3).
-		WithMemoryDriverCT(data, "video/mp4").
+		WithMemoryDriver(data).
 		WithTask(CollectionTask(1, saveDir,
-			NewMemoryResource(11, "video.mp4"),
-			NewMemoryResource(12, "audio.mp3"),
-			NewMemoryResource(13, "cover.jpg"),
+			NewMemoryResourceWithExt(11, "video", ".mp4"),
+			NewMemoryResourceWithExt(12, "audio", ".mp3"),
+			NewMemoryResourceWithExt(13, "cover", ".jpg"),
 		))
 
 	require.NoError(t, b.Start(1))
@@ -101,6 +102,7 @@ func TestScenario_CollectionMultipleEndpoints(t *testing.T) {
 	assert.Equal(t, 1, b.Store.FinishCalls)
 
 	// Verify each resource file exists with correct data.
+	// 文件名由 system 根据 Extension 追加后缀。
 	for _, name := range []string{"video.mp4", "audio.mp3", "cover.jpg"} {
 		p := filepath.Join(saveDir, name)
 		content, err := os.ReadFile(p)

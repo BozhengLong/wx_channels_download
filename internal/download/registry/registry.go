@@ -40,7 +40,7 @@ type DownloadInfo struct {
 // PlatformHandler 平台处理器接口。
 // 每个平台模块实现此接口，负责解析自身的 scraper 类型并生成下载任务。
 type PlatformHandler interface {
-	// PlatformID 返回平台唯一标识，如 "wx_channels"、"wx_mp"
+	// PlatformID 返回平台唯一标识，如 "wxchannels"、"wx_mp"
 	PlatformID() string
 
 	// BuildDownloadTask 根据平台原始内容 JSON 和下载配置，生成 V1 下载模型。

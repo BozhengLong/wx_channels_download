@@ -48,7 +48,7 @@
                     "list": [
                       {
                         "id": 1,
-                        "platform_id": "wx_channels",
+                        "platform_id": "wxchannels",
                         "visited_times": 3,
                         "account_id": null,
                         "influencer_id": null,

@@ -201,7 +201,7 @@
     <table class="field-table">
       <tr><td class="name">Id</td><td class="type">int <span class="pk">PK</span></td><td class="desc">自增主键</td></tr>
       <tr><td class="name">DownloadTaskId</td><td class="type">*int <span class="fk">FK</span></td><td class="desc">→ DownloadTask.Id，<strong>一个视频对应一个下载任务</strong></td></tr>
-      <tr><td class="name">PlatformId</td><td class="type">string</td><td class="desc">"wx_channels"</td></tr>
+      <tr><td class="name">PlatformId</td><td class="type">string</td><td class="desc">"wxchannels"</td></tr>
       <tr><td class="name">ExternalId1</td><td class="type">string</td><td class="desc">ObjectId（视频号 feed ID）</td></tr>
       <tr><td class="name">ExternalId2</td><td class="type">string</td><td class="desc">ObjectNonceId</td></tr>
       <tr><td class="name">Title</td><td class="type">string</td><td class="desc">视频标题/描述</td></tr>
@@ -216,7 +216,7 @@
     <h2>model.Account <span class="badge db">SQLite</span></h2>
     <table class="field-table">
       <tr><td class="name">Id</td><td class="type">int <span class="pk">PK</span></td><td class="desc">自增主键</td></tr>
-      <tr><td class="name">PlatformId</td><td class="type">string</td><td class="desc">"wx_channels"</td></tr>
+      <tr><td class="name">PlatformId</td><td class="type">string</td><td class="desc">"wxchannels"</td></tr>
       <tr><td class="name">ExternalId</td><td class="type">string</td><td class="desc">Username（视频号作者 ID）</td></tr>
       <tr><td class="name">Username</td><td class="type">string</td><td class="desc">finder username</td></tr>
       <tr><td class="name">Nickname</td><td class="type">string</td><td class="desc">显示昵称</td></tr>

@@ -179,7 +179,7 @@ function platformNameOf(platformId) {
   switch (platformId) {
     case "wxmp":
       return "公众号";
-    case "wx_channels":
+    case "wxchannels":
       return "视频号";
     case "douyin":
       return "抖音";

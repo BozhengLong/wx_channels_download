@@ -33,7 +33,7 @@ func (s *ChannelsUploadService) HandleChannelsFeed(content *model.Content, accou
 		return nil, fmt.Errorf("account is nil")
 	}
 
-	platformId := "wx_channels"
+	platformId := "wxchannels"
 	// Upsert Account by (platform_id, external_id=username)
 	var existingAccount model.Account
 	var err error

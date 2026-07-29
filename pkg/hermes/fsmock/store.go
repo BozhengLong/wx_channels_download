@@ -41,9 +41,10 @@ type MockStore struct {
 	RecordErrors []string
 
 	// Segment tracking.
-	segmentInfo   []hermes.Segment
-	segmentStore  map[int]*hermes.Segment // segment ID -> segment
-	nextSegmentID int
+	segmentInfo     []hermes.Segment
+	segmentStore    map[int]*hermes.Segment // segment ID -> segment
+	segmentResource map[int]int             // segment ID -> resource ID
+	nextSegmentID   int
 
 	// Resource finish tracking.
 	FinishedResources []int
@@ -67,6 +68,7 @@ func NewMockStore(task *hermes.Task) *MockStore {
 		ResourceProgressCalls: make(map[int][]ProgressCall),
 		resourceSizes:         make(map[int]int64),
 		segmentStore:          make(map[int]*hermes.Segment),
+		segmentResource:       make(map[int]int),
 		nextSegmentID:         1,
 	}
 }
@@ -204,6 +206,7 @@ func (m *MockStore) CreateSegments(resourceID int, url string, ranges []hermes.S
 			OffsetEnd:   r.OffsetEnd,
 			Size:        r.Size,
 		}
+		m.segmentResource[id] = resourceID
 		ids[i] = id
 	}
 	return ids, nil
@@ -219,8 +222,10 @@ func (m *MockStore) LoadSegmentInfo(resourceID int) ([]hermes.Segment, error) {
 		return segments, nil
 	}
 	segments := make([]hermes.Segment, 0, len(m.segmentStore))
-	for _, s := range m.segmentStore {
-		segments = append(segments, *s)
+	for id, s := range m.segmentStore {
+		if m.segmentResource[id] == resourceID {
+			segments = append(segments, *s)
+		}
 	}
 	return segments, nil
 }

@@ -58,7 +58,7 @@ func (c *APIClient) handleCreateBrowseHistory(ctx *gin.Context) {
 	}
 
 	if err := c.RecordBrowseHistory(body.ID, services.BrowseHistoryInfo{
-		PlatformId:        "wx_channels",
+		PlatformId:        "wxchannels",
 		AccountExternalId: body.Contact.Username,
 		AccountUsername:   body.Contact.Username,
 		AccountNickname:   body.Contact.Nickname,
@@ -97,7 +97,7 @@ func (c *APIClient) handleFetchBrowseHistoryList(ctx *gin.Context) {
 		platformIds = []string{body.PlatformId}
 	}
 	if len(platformIds) == 0 {
-		platformIds = []string{"wx_channels", "wxmp", "zhihu", "xiaohongshu", "bilibili", "youtube", "weibo"}
+		platformIds = []string{"wxchannels", "wxmp", "zhihu", "xiaohongshu", "bilibili", "youtube", "weibo"}
 	}
 	browseHistories, err := c.browseService.ListPlatforms(platformIds, body.Username)
 	if err != nil {

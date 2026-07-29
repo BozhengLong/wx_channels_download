@@ -686,12 +686,12 @@ func TestToAccount_FromLiveFeedJSON(t *testing.T) {
 	require.NotNil(t, account)
 
 	// Live object with anchorContact: pickAccountContact prefers AnchorContact
-	assert.Equal(t, "wx_channels:anchor_user_123", account.Id)
+	assert.Equal(t, "wxchannels:anchor_user_123", account.Id)
 	assert.Equal(t, "anchor_user_123", account.Username)
 	assert.Equal(t, "anchor_user_123", account.ExternalId)
 	assert.Equal(t, "主播昵称", account.Nickname)
 	assert.Equal(t, "https://wx.qlogo.cn/finderhead/anchor_avatar.jpg", account.AvatarURL)
-	assert.Equal(t, "wx_channels", account.PlatformId)
+	assert.Equal(t, "wxchannels", account.PlatformId)
 }
 
 func TestToContent_FromLiveFeedJSON(t *testing.T) {
@@ -702,8 +702,8 @@ func TestToContent_FromLiveFeedJSON(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, content)
 
-	assert.Equal(t, "wx_channels:14962698468287781449", content.Id)
-	assert.Equal(t, "wx_channels", content.PlatformId)
+	assert.Equal(t, "wxchannels:14962698468287781449", content.Id)
+	assert.Equal(t, "wxchannels", content.PlatformId)
 	assert.Equal(t, "14962698468287781449", content.ExternalId)
 	assert.Equal(t, "live_nonce_123_0", content.ExternalId2)
 	assert.Equal(t, "live", content.ContentType)

@@ -824,7 +824,7 @@ func TestToAccount_FromPictureFeedJSON(t *testing.T) {
 	if account.Nickname != "锦妆阁汉服旅拍" {
 		t.Errorf("Nickname = %q, want %q", account.Nickname, "锦妆阁汉服旅拍")
 	}
-	if account.PlatformId != "wx_channels" {
+	if account.PlatformId != "wxchannels" {
 		t.Errorf("PlatformId = %q", account.PlatformId)
 	}
 	_ = expectedUsername // account.Id is a string primary key

@@ -22,7 +22,7 @@ func TestHandleChannelsFeedUpsert(t *testing.T) {
 
 	// Create content_a + account_a
 	contentA := &model.Content{
-		PlatformId:  "wx_channels",
+		PlatformId:  "wxchannels",
 		ExternalId:  "object_a",
 		ContentType: "video",
 		Title:       "video A",
@@ -31,7 +31,7 @@ func TestHandleChannelsFeedUpsert(t *testing.T) {
 		Timestamps:  model.Timestamps{CreatedAt: 1, UpdatedAt: 1},
 	}
 	accountA := &model.Account{
-		PlatformId: "wx_channels",
+		PlatformId: "wxchannels",
 		ExternalId: "finder_a",
 		Username:   "finder_a",
 		Nickname:   "account A",
@@ -43,7 +43,7 @@ func TestHandleChannelsFeedUpsert(t *testing.T) {
 
 	// Create content_b + account_b
 	contentB := &model.Content{
-		PlatformId:  "wx_channels",
+		PlatformId:  "wxchannels",
 		ExternalId:  "object_b",
 		ContentType: "video",
 		Title:       "video B",
@@ -52,7 +52,7 @@ func TestHandleChannelsFeedUpsert(t *testing.T) {
 		Timestamps:  model.Timestamps{CreatedAt: 2, UpdatedAt: 2},
 	}
 	accountB := &model.Account{
-		PlatformId: "wx_channels",
+		PlatformId: "wxchannels",
 		ExternalId: "finder_b",
 		Username:   "finder_b",
 		Nickname:   "account B",
@@ -98,7 +98,7 @@ func TestHandleChannelsFeed_NilParameters(t *testing.T) {
 
 	// nil content
 	account := &model.Account{
-		PlatformId: "wx_channels",
+		PlatformId: "wxchannels",
 		ExternalId: "test",
 		Username:   "test",
 		Nickname:   "test",
@@ -111,7 +111,7 @@ func TestHandleChannelsFeed_NilParameters(t *testing.T) {
 
 	// nil account
 	content := &model.Content{
-		PlatformId:  "wx_channels",
+		PlatformId:  "wxchannels",
 		ExternalId:  "test",
 		ContentType: "video",
 		Title:       "test",
@@ -136,14 +136,14 @@ func TestHandleChannelsFeed_AccountUpdate(t *testing.T) {
 
 	// First insert
 	content1 := &model.Content{
-		PlatformId:  "wx_channels",
+		PlatformId:  "wxchannels",
 		ExternalId:  "object_1",
 		ContentType: "video",
 		Title:       "title v1",
 		Timestamps:  model.Timestamps{CreatedAt: 1, UpdatedAt: 1},
 	}
 	account1 := &model.Account{
-		PlatformId: "wx_channels",
+		PlatformId: "wxchannels",
 		ExternalId: "updater",
 		Username:   "updater",
 		Nickname:   "old nickname",
@@ -155,14 +155,14 @@ func TestHandleChannelsFeed_AccountUpdate(t *testing.T) {
 
 	// Update: same content id, updated account nickname
 	content2 := &model.Content{
-		PlatformId:  "wx_channels",
+		PlatformId:  "wxchannels",
 		ExternalId:  "object_1",
 		ContentType: "video",
 		Title:       "title v2",
 		Timestamps:  model.Timestamps{CreatedAt: 2, UpdatedAt: 2},
 	}
 	account2 := &model.Account{
-		PlatformId: "wx_channels",
+		PlatformId: "wxchannels",
 		ExternalId: "updater",
 		Username:   "updater",
 		Nickname:   "new nickname",
@@ -195,14 +195,14 @@ func TestHandleChannelsFeed_StaleOwnerLinkRemoval(t *testing.T) {
 
 	// Create content + legitimate account
 	content := &model.Content{
-		PlatformId:  "wx_channels",
+		PlatformId:  "wxchannels",
 		ExternalId:  "object_x",
 		ContentType: "video",
 		Title:       "video X",
 		Timestamps:  model.Timestamps{CreatedAt: 1, UpdatedAt: 1},
 	}
 	legitimate := &model.Account{
-		PlatformId: "wx_channels",
+		PlatformId: "wxchannels",
 		ExternalId: "real_owner",
 		Username:   "real_owner",
 		Nickname:   "Real Owner",
@@ -214,8 +214,8 @@ func TestHandleChannelsFeed_StaleOwnerLinkRemoval(t *testing.T) {
 
 	// Manually create a stale owner link (wrong account)
 	wrongAccount := model.Account{
-		Id:         "wx_channels:wrong_owner",
-		PlatformId: "wx_channels",
+		Id:         "wxchannels:wrong_owner",
+		PlatformId: "wxchannels",
 		ExternalId: "wrong_owner",
 		Username:   "wrong_owner",
 		Nickname:   "Wrong",
@@ -235,7 +235,7 @@ func TestHandleChannelsFeed_StaleOwnerLinkRemoval(t *testing.T) {
 
 	// Re-handle with the real account
 	content2 := &model.Content{
-		PlatformId:  "wx_channels",
+		PlatformId:  "wxchannels",
 		ExternalId:  "object_x",
 		ContentType: "video",
 		Title:       "video X updated",
