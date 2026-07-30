@@ -193,6 +193,83 @@ func (c *APIClient) handleProxyCertificateUninstall(ctx *gin.Context) {
 	result.Ok(ctx, c.proxyStatusData())
 }
 
+type uninstallCertByNameBody struct {
+	Name string `json:"name"`
+}
+
+func (c *APIClient) handleProxyCertificateUninstallByName(ctx *gin.Context) {
+	var body uninstallCertByNameBody
+	if err := ctx.ShouldBindJSON(&body); err != nil || strings.TrimSpace(body.Name) == "" {
+		result.Err(ctx, 400, "缺少证书名称")
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if err := certificate.UninstallCertificate(name); err != nil {
+		result.Err(ctx, 500, "卸载证书失败: "+err.Error())
+		return
+	}
+	result.Ok(ctx, c.proxyStatusData())
+}
+
+func (c *APIClient) handleProxyCertificateReplace(ctx *gin.Context) {
+	if c.cfg == nil || c.cfg.Original == nil {
+		result.Err(ctx, 500, "配置未初始化")
+		return
+	}
+
+	// 1. Get old cert info
+	certInfo := config.LoadCertFilesWithInfo()
+	oldName := certInfo.Cert.Name
+
+	// 2. If installed, uninstall old cert
+	installed, _ := certificate.CheckHasCertificate(oldName)
+	if installed {
+		if err := certificate.UninstallCertificate(oldName); err != nil {
+			result.Err(ctx, 500, "卸载旧证书失败: "+err.Error())
+			return
+		}
+	}
+
+	// 3. Generate new RootCA
+	name := "wx_channels_download"
+	certPEM, keyPEM, err := certificate.GenerateRootCA(name, 10*365*24*time.Hour)
+	if err != nil {
+		result.Err(ctx, 500, "生成新证书失败: "+err.Error())
+		return
+	}
+
+	// 4. Write to certs/ directory
+	certPath, keyPath, err := c.writeGeneratedCertificate(name, certPEM, keyPEM)
+	if err != nil {
+		result.Err(ctx, 500, "写入证书文件失败: "+err.Error())
+		return
+	}
+
+	// 5. Update config
+	if err := c.saveConfigValues(map[string]interface{}{
+		"cert.file": certPath,
+		"cert.key":  keyPath,
+		"cert.name": name,
+	}); err != nil {
+		result.Err(ctx, 500, "保存配置失败: "+err.Error())
+		return
+	}
+
+	// 6. Install new cert
+	if err := certificate.InstallCertificate(certPEM); err != nil {
+		result.Err(ctx, 500, "安装新证书失败: "+err.Error())
+		return
+	}
+
+	// 7. Restart proxy
+	if err := c.restartProxyService(); err != nil {
+		result.Err(ctx, 500, "重启代理服务失败: "+err.Error())
+		return
+	}
+
+	result.Ok(ctx, c.proxyStatusData())
+}
+
 func (c *APIClient) handleProxyCertificatePEM(ctx *gin.Context) {
 	cert := config.LoadCertFiles()
 	ctx.Header("Content-Type", "application/x-pem-file; charset=utf-8")
@@ -303,13 +380,17 @@ func (c *APIClient) systemProxyStatusData() gin.H {
 }
 
 func (c *APIClient) certificateStatusData() gin.H {
-	cert := config.LoadCertFiles()
+	certInfo := config.LoadCertFilesWithInfo()
+	cert := certInfo.Cert
 	installed, installErr := certificate.CheckHasCertificate(cert.Name)
 	data := gin.H{
-		"name":      cert.Name,
-		"installed": installed,
-		"trusted":   false,
-		"pem":       string(cert.Cert),
+		"name":          cert.Name,
+		"source":        string(certInfo.Source),
+		"is_legacy":     certInfo.IsLegacy,
+		"risk_warnings": certInfo.RiskWarnings,
+		"installed":     installed,
+		"trusted":       false,
+		"pem":           string(cert.Cert),
 	}
 	if installed {
 		trusted, trustErr := certificate.CheckCertificateTrusted(cert.Name)
@@ -335,7 +416,40 @@ func (c *APIClient) certificateStatusData() gin.H {
 			"key":  c.cfg.Original.GetString("cert.key"),
 		}
 	}
+
+	// Build list of all available certificates with their system-install status
+	allCerts := config.ScanAvailableCerts()
+	certList := make([]gin.H, 0, len(allCerts))
+	for _, ac := range allCerts {
+		entry := c.buildCertEntry(ac)
+		certList = append(certList, entry)
+	}
+	data["all_certificates"] = certList
+
 	return data
+}
+
+func (c *APIClient) buildCertEntry(ac config.AvailableCert) gin.H {
+	installed, _ := certificate.CheckHasCertificate(ac.Cert.Name)
+	entry := gin.H{
+		"name":          ac.Cert.Name,
+		"source":        string(ac.Source),
+		"is_legacy":     ac.IsLegacy,
+		"is_active":     ac.IsActive,
+		"installed":     installed,
+		"trusted":       false,
+		"risk_warnings": ac.RiskWarnings,
+	}
+	if installed {
+		trusted, trustErr := certificate.CheckCertificateTrusted(ac.Cert.Name)
+		if trustErr == nil {
+			entry["trusted"] = trusted
+		}
+	}
+	if details, err := inspectCertificate(ac.Cert.Cert); err == nil {
+		entry["detail"] = details
+	}
+	return entry
 }
 
 func (c *APIClient) systemProxySettings() system.ProxySettings {

@@ -11,7 +11,7 @@ import (
 	scraper "wx_channel/pkg/scraper/wxchannels"
 )
 
-func TestBuildDownloadTaskWithCoverCreatesMultipleResources(t *testing.T) {
+func TestBuildDownloadTaskVideoCreatesSingleResource(t *testing.T) {
 	obj := scraper.ChannelsObject{
 		ID:            "feed123",
 		ObjectNonceId: "nonce123",
@@ -35,19 +35,14 @@ func TestBuildDownloadTaskWithCoverCreatesMultipleResources(t *testing.T) {
 	require.NoError(t, err)
 
 	info, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{
-		SavePath:      "/downloads",
-		Filename:      "自定义名称",
-		DownloadCover: true,
+		Filename: "自定义名称",
 	}))
 	require.NoError(t, err)
 	require.NotNil(t, info)
-	require.Len(t, info.Resources, 2)
+	require.Len(t, info.Resources, 1)
 	assert.Equal(t, "video", info.Resources[0].DownloadResource.Kind)
 	assert.Equal(t, "自定义名称", info.Resources[0].DownloadResource.Name)
 	assert.Equal(t, "https://video.example.com/video.mp4?token=video", info.Resources[0].Endpoints[0].URL)
-	assert.Equal(t, "cover", info.Resources[1].DownloadResource.Kind)
-	assert.Equal(t, "自定义名称.jpg", info.Resources[1].DownloadResource.Name)
-	assert.Equal(t, "https://image.example.com/cover.jpg?token=cover", info.Resources[1].Endpoints[0].URL)
 }
 
 // mergedLiveContentJSON simulates what the frontend sends after
@@ -102,7 +97,6 @@ func TestBuildDownloadTask_LiveStream_DetectsJoinLiveContent(t *testing.T) {
 	// ---- Verify Account (anchorContact preferred for live) ----
 	t.Run("Account", func(t *testing.T) {
 		assert.Equal(t, "wxchannels:anchor_user", account.Id)
-		assert.Equal(t, "anchor_user", account.Username)
 		assert.Equal(t, "anchor_user", account.ExternalId)
 		assert.Equal(t, "主播", account.Nickname)
 		assert.Equal(t, "https://example.com/anchor_avatar.jpg", account.AvatarURL)
@@ -166,7 +160,6 @@ func TestBuildDownloadTask_LiveStream_ContactFallback(t *testing.T) {
 	require.NotNil(t, account)
 
 	assert.Equal(t, "wxchannels:contact_user", account.Id)
-	assert.Equal(t, "contact_user", account.Username)
 	assert.Equal(t, "联系人昵称", account.Nickname)
 	assert.Equal(t, "https://example.com/contact.jpg", account.AvatarURL)
 	assert.Equal(t, "测试直播", info.Task.Name)
@@ -193,7 +186,6 @@ func TestBuildDownloadTask_LiveStream_NicknameFallback(t *testing.T) {
 	require.NotNil(t, account)
 
 	assert.Equal(t, "wxchannels:top_level_user", account.Id)
-	assert.Equal(t, "top_level_user", account.Username)
 	assert.Equal(t, "顶层昵称", account.Nickname)
 	assert.Equal(t, "", account.AvatarURL)
 	assert.Equal(t, "极简直播", info.Task.Name)
@@ -226,14 +218,13 @@ func TestBuildDownloadTask_LiveStream_CustomFilename(t *testing.T) {
 	raw := json.RawMessage(mergedLiveContentJSON)
 	info, err := (&handler{}).BuildDownloadTask(raw, toConfigJSON(DownloadConfig{
 		Filename: "我的直播录制",
-		SavePath: "/downloads/live",
 	}))
 	require.NoError(t, err)
 	require.NotNil(t, info)
 
 	assert.Equal(t, "我的直播录制", info.Task.Name)
 	assert.Equal(t, "我的直播录制.mkv", info.Resources[0].DownloadResource.Name)
-	assert.Equal(t, "/downloads/live", info.Task.SavePath)
+	assert.Equal(t, "/downloads/wx_channels", info.Task.SavePath)
 }
 
 func TestBuildDownloadTask_LiveStream_NoLiveId(t *testing.T) {
@@ -259,7 +250,7 @@ func TestBuildDownloadTask_LiveStream_NoLiveId(t *testing.T) {
 }
 
 func TestJoinLivePayload_Parse(t *testing.T) {
-	var jl joinLivePayload
+	var jl scraper.JoinLivePayload
 	require.NoError(t, json.Unmarshal([]byte(mergedLiveContentJSON), &jl))
 
 	// liveSdkInfo
@@ -343,4 +334,54 @@ func TestJoinLivePayload_Detection_NoLiveSdkInfo(t *testing.T) {
 func toConfigJSON(cfg DownloadConfig) json.RawMessage {
 	data, _ := json.Marshal(cfg)
 	return json.RawMessage(data)
+}
+
+func TestBuildDownloadTaskUniqueID(t *testing.T) {
+	const externalID = "feed123"
+	xWT111 := "xWT111"
+	xWT200 := "xWT200"
+
+	tests := []struct {
+		name   string
+		config DownloadConfig
+		want   string
+	}{
+		{
+			name:   "cover only (suffix .jpg)",
+			config: DownloadConfig{Suffix: ".jpg"},
+			want:   "feed123_cover",
+		},
+		{
+			name:   "mp3 conversion (suffix .mp3)",
+			config: DownloadConfig{Suffix: ".mp3"},
+			want:   "feed123_mp3",
+		},
+		{
+			name:   "mp3 with spec",
+			config: DownloadConfig{Suffix: ".mp3", Spec: &xWT111},
+			want:   "feed123_xWT111_mp3",
+		},
+		{
+			name:   "video with explicit spec",
+			config: DownloadConfig{Spec: &xWT111},
+			want:   "feed123_xWT111",
+		},
+		{
+			name:   "video default (no spec, no suffix)",
+			config: DownloadConfig{},
+			want:   "feed123",
+		},
+		{
+			name:   "different spec produces different ID",
+			config: DownloadConfig{Spec: &xWT200},
+			want:   "feed123_xWT200",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := BuildDownloadTaskUniqueID(externalID, tt.config)
+			assert.Equal(t, tt.want, got)
+		})
+	}
 }

@@ -597,6 +597,23 @@ type SphProfile struct {
 	ErrMsg          string `json:"err_msg,omitempty"`
 }
 
+// JoinLivePayload is the structure used for joinLive response detection.
+// The frontend merges joinLive data with feed profile info before sending.
+type JoinLivePayload struct {
+	LiveSdkInfo *struct {
+		LiveCdnUrl string `json:"liveCdnUrl"`
+	} `json:"liveSdkInfo"`
+	LiveInfo *struct {
+		LiveId    string `json:"liveId"`
+		StartTime int    `json:"startTime"`
+	} `json:"liveInfo"`
+	LiveDescription string           `json:"liveDescription"`
+	Nickname        string           `json:"nickname"`
+	Username        string           `json:"username"`
+	AnchorContact   *ChannelsContact `json:"anchorContact"`
+	Contact         *ChannelsContact `json:"contact"`
+}
+
 func ParseFeedURL(rawURL string) (*FeedURLParts, error) {
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil {

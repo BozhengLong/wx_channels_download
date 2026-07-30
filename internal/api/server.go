@@ -32,6 +32,7 @@ func NewAPIServer(cfg *APIConfig, logger *zerolog.Logger, db *gorm.DB, staticAss
 
 func (s *APIServer) SubscribeEvents(bus *events.Bus) {
 	s.bus = bus
+	s.APIClient.SubscribeEvents(bus)
 	bus.Subscribe(events.TypeServiceCommand, func(e events.Event) {
 		cmd, ok := e.(events.ServiceCommand)
 		if !ok || cmd.Name != "api" {

@@ -51,7 +51,6 @@ type Account struct {
 	PlatformId    string `gorm:"not null;index:idx_account_platform_external,priority:1" json:"platform_id"`
 	InfluencerId  *int   `json:"influencer_id"`
 	ExternalId    string `gorm:"not null;index:idx_account_platform_external,priority:2" json:"external_id"`
-	Username      string `json:"username"`
 	Alias         string `json:"alias"`
 	Nickname      string `json:"nickname"`
 	AvatarURL     string `json:"avatar_url"`
@@ -90,7 +89,6 @@ type BrowseHistory struct {
 	AccountId         *string `json:"account_id"`
 	InfluencerId      *int    `json:"influencer_id"`
 	AccountExternalId string  `json:"account_external_id"`
-	AccountUsername   string  `json:"account_username"`
 	AccountNickname   string  `json:"account_nickname"`
 	AccountAvatarURL  string  `json:"account_avatar_url"`
 	ContentId         *string `json:"content_id"`
@@ -132,7 +130,6 @@ func (b *BrowseHistory) Upsert(db *gorm.DB) error {
 		return db.Model(&existing).UpdateColumns(map[string]any{
 			"visited_times":       existing.VisitedTimes + 1,
 			"account_external_id": b.AccountExternalId,
-			"account_username":    b.AccountUsername,
 			"account_nickname":    b.AccountNickname,
 			"account_avatar_url":  b.AccountAvatarURL,
 			"content_type":        b.ContentType,

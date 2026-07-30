@@ -687,7 +687,6 @@ func TestToAccount_FromLiveFeedJSON(t *testing.T) {
 
 	// Live object with anchorContact: pickAccountContact prefers AnchorContact
 	assert.Equal(t, "wxchannels:anchor_user_123", account.Id)
-	assert.Equal(t, "anchor_user_123", account.Username)
 	assert.Equal(t, "anchor_user_123", account.ExternalId)
 	assert.Equal(t, "主播昵称", account.Nickname)
 	assert.Equal(t, "https://wx.qlogo.cn/finderhead/anchor_avatar.jpg", account.AvatarURL)
@@ -738,7 +737,6 @@ func TestToAccount_FromLiveFeed_NoAnchorContact(t *testing.T) {
 	require.NotNil(t, account)
 
 	assert.Equal(t, "联系人昵称", account.Nickname)
-	assert.Equal(t, "contact_user", account.Username)
 	assert.Equal(t, "http://example.com/contact.jpg", account.AvatarURL)
 }
 
@@ -782,5 +780,4 @@ func TestToAccount_FromNonLive_WithAnchorContact(t *testing.T) {
 
 	// No liveInfo, so anchorContact is NOT preferred — falls back to Contact
 	assert.Equal(t, "联系人昵称", account.Nickname)
-	assert.Equal(t, "contact_user", account.Username)
 }

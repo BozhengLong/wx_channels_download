@@ -41,7 +41,7 @@ func TestArticleConversions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ToAccount: %v", err)
 	}
-	if account.Id != "wxmp:gh_example" || account.Username != "示例公众号" {
+	if account.Id != "wxmp:gh_example" {
 		t.Fatalf("account = %#v", account)
 	}
 

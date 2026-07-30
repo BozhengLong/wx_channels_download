@@ -19,7 +19,6 @@ func (c *APIClient) CreateBrowseHistory(browse *model.BrowseHistory) error {
 	return c.RecordBrowseHistory(browse.ContentExternalId, services.BrowseHistoryInfo{
 		PlatformId:        browse.PlatformId,
 		AccountExternalId: browse.AccountExternalId,
-		AccountUsername:   browse.AccountUsername,
 		AccountNickname:   browse.AccountNickname,
 		AccountAvatarURL:  browse.AccountAvatarURL,
 		ContentType:       browse.ContentType,
@@ -60,7 +59,6 @@ func (c *APIClient) handleCreateBrowseHistory(ctx *gin.Context) {
 	if err := c.RecordBrowseHistory(body.ID, services.BrowseHistoryInfo{
 		PlatformId:        "wxchannels",
 		AccountExternalId: body.Contact.Username,
-		AccountUsername:   body.Contact.Username,
 		AccountNickname:   body.Contact.Nickname,
 		AccountAvatarURL:  body.Contact.HeadUrl,
 		ContentType:       "video",

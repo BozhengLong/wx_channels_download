@@ -34,7 +34,6 @@ func HandleArticleProfileLoaded(db *gorm.DB, logger zerolog.Logger, profile *scr
 		Id:         BuildAccountID(accountExternalID),
 		PlatformId: PlatformID,
 		ExternalId: accountExternalID,
-		Username:   accountUsername,
 		Nickname:   profile.Nickname,
 		AvatarURL:  profile.AvatarURL,
 		Timestamps: model.Timestamps{CreatedAt: now, UpdatedAt: now},
@@ -51,7 +50,6 @@ func HandleArticleProfileLoaded(db *gorm.DB, logger zerolog.Logger, profile *scr
 		return
 	}
 	if err := db.Model(&existing).Updates(map[string]any{
-		"username":   accountUsername,
 		"nickname":   profile.Nickname,
 		"avatar_url": profile.AvatarURL,
 		"updated_at": now,
@@ -85,7 +83,6 @@ func BuildBrowseRecord(profile *scraper.OfficialAccountArticleProfile) *model.Br
 		PlatformId:        PlatformID,
 		VisitedTimes:      1,
 		AccountExternalId: accountExternalID,
-		AccountUsername:   accountUsername,
 		AccountNickname:   profile.Nickname,
 		AccountAvatarURL:  profile.AvatarURL,
 		ContentType:       "article",

@@ -7,6 +7,7 @@ import (
 	"github.com/rs/zerolog"
 	"gorm.io/gorm"
 
+	"wx_channel/internal/adapterctx"
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
 	"wx_channel/internal/events"
@@ -15,17 +16,18 @@ import (
 
 // RegisterLifecycleHooks subscribes to download lifecycle events and triggers
 // the post-processing pipeline for wxmp tasks.
-func RegisterLifecycleHooks(bus *events.Bus, db *gorm.DB, logger *zerolog.Logger) {
-	if bus == nil || db == nil {
+func RegisterLifecycleHooks(ctx adapterctx.AdapterContext) {
+	if ctx.Bus == nil || ctx.DB == nil {
 		return
 	}
+	logger := &ctx.Logger
 
-	bus.Subscribe(events.TypeDownloadTaskFinished, func(e events.Event) {
+	ctx.Bus.Subscribe(events.TypeDownloadTaskFinished, func(e events.Event) {
 		ev, ok := e.(events.DownloadTaskFinished)
 		if !ok {
 			return
 		}
-		onDownloadFinished(db, logger, ev.TaskID)
+		onDownloadFinished(ctx.DB, logger, ev.TaskID)
 	})
 }
 

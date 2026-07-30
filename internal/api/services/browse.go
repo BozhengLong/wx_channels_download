@@ -23,7 +23,6 @@ func NewBrowseService(db *gorm.DB) *BrowseService {
 type BrowseHistoryInfo struct {
 	PlatformId        string
 	AccountExternalId string
-	AccountUsername   string
 	AccountNickname   string
 	AccountAvatarURL  string
 	ContentType       string
@@ -58,7 +57,6 @@ func (s *BrowseService) Record(uniqueMark string, info BrowseHistoryInfo) error 
 		PlatformId:        info.PlatformId,
 		VisitedTimes:      1,
 		AccountExternalId: info.AccountExternalId,
-		AccountUsername:   info.AccountUsername,
 		AccountNickname:   info.AccountNickname,
 		AccountAvatarURL:  info.AccountAvatarURL,
 		ContentType:       contentType,
@@ -97,7 +95,7 @@ func (s *BrowseService) ListPlatforms(platformIds []string, accountUsername *str
 
 	query := s.db.Where("platform_id IN ?", normalizedPlatformIds)
 	if accountUsername != nil {
-		query = query.Where("account_username = ?", *accountUsername)
+		query = query.Where("account_external_id = ?", *accountUsername)
 	}
 
 	var browseHistories []model.BrowseHistory

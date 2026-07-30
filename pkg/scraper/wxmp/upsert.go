@@ -128,7 +128,6 @@ func (c *OfficialAccountClient) UpsertArticle(profile *ArticleProfile) (*model.C
 			Id:         platformIDOfficialAccount + ":" + profile.Author.ExternalId,
 			PlatformId: platformIDOfficialAccount,
 			ExternalId: profile.Author.ExternalId,
-			Username:   profile.Author.ExternalId,
 			Nickname:   profile.Author.Nickname,
 			AvatarURL:  profile.Author.AvatarURL,
 			Timestamps: model.Timestamps{

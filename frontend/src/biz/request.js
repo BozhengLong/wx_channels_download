@@ -301,6 +301,15 @@ export function uninstallProxyCertificate() {
   return request.post("/api/proxy/certificate/uninstall", {});
 }
 
+export function replaceProxyCertificate() {
+  return request.post("/api/proxy/certificate/replace", {});
+}
+
+/** @param {{ name: string }} body */
+export function uninstallProxyCertificateByName(body) {
+  return request.post("/api/proxy/certificate/uninstall_by_name", body);
+}
+
 export function fetchAppConfig() {
   return request.get("/api/admin/config");
 }

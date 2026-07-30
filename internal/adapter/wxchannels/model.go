@@ -60,7 +60,6 @@ func ToAccount(obj *scraper.ChannelsObject) (*model.Account, error) {
 		Id:         BuildAccountID(accountUsername),
 		PlatformId: wxchannels,
 		ExternalId: accountUsername,
-		Username:   accountUsername,
 		Nickname:   contact.Nickname,
 		AvatarURL:  contact.HeadUrl,
 		Timestamps: model.Timestamps{

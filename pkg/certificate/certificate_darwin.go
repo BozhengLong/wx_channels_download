@@ -141,8 +141,10 @@ func uninstallCertificate(certificate_name string) error {
 	if matched == nil {
 		return errors.New("没有找到匹配的根证书")
 	}
-	cmd := fmt.Sprintf("security delete-certificate -c '%s'", certificate_name)
-	ps := exec.Command("bash", "-c", cmd)
+	// Use osascript with administrator privileges to modify the system keychain.
+	escaped := strings.ReplaceAll(certificate_name, "'", "'\\''")
+	script := fmt.Sprintf(`do shell script "security delete-certificate -c '%s'" with administrator privileges`, escaped)
+	ps := exec.Command("osascript", "-e", script)
 	output, err2 := ps.CombinedOutput()
 	if err2 != nil {
 		return errors.New(fmt.Sprintf("删除证书时发生错误，%v\n", string(output)))

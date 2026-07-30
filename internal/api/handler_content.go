@@ -110,14 +110,13 @@ func (c *APIClient) handleCompatContentListWithType(ctx *gin.Context, forceConte
 			Role       string
 			PlatformId string
 			ExternalId string
-			Username   string
 			Nickname   string
 			AvatarURL  string
 			ProfileURL string
 		}
 		var rows []row
 		_ = db.Table("content_account").
-			Select("content_account.content_id, content_account.account_id, content_account.role, account.platform_id, account.external_id, account.username, account.nickname, account.avatar_url, account.profile_url").
+			Select("content_account.content_id, content_account.account_id, content_account.role, account.platform_id, account.external_id, account.nickname, account.avatar_url, account.profile_url").
 			Joins("JOIN account ON account.id = content_account.account_id").
 			Where("content_account.content_id IN ?", contentIDs).
 			Scan(&rows).Error
@@ -126,7 +125,6 @@ func (c *APIClient) handleCompatContentListWithType(ctx *gin.Context, forceConte
 				"id":          r.AccountId,
 				"platform_id": r.PlatformId,
 				"external_id": r.ExternalId,
-				"username":    r.Username,
 				"nickname":    r.Nickname,
 				"avatar_url":  r.AvatarURL,
 				"profile_url": r.ProfileURL,

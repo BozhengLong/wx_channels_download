@@ -485,7 +485,6 @@ func (c *ChannelsClient) UpsertChannelsFeed(content *model.Content, account *mod
 			}
 		} else {
 			if err := c.db.Model(existingAccount).Updates(map[string]any{
-				"username":   account.Username,
 				"nickname":   account.Nickname,
 				"avatar_url": account.AvatarURL,
 				"updated_at": now,

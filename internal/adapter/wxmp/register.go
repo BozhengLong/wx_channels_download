@@ -6,6 +6,7 @@ import (
 	"github.com/rs/zerolog"
 	"gorm.io/gorm"
 
+	"wx_channel/internal/adapterctx"
 	"wx_channel/internal/config"
 	"wx_channel/internal/events"
 	"wx_channel/internal/interceptor"
@@ -42,7 +43,9 @@ func Register(d Deps) (*Handle, error) {
 	// 2. Interceptor plugins
 	icfg := NewConfig(d.Config)
 	if d.Interceptor != nil {
-		icfg.RegisterPlugins(d.Interceptor, d.DB, *d.Logger, nil)
+		for _, p := range icfg.GetPlugins(adapterctx.AdapterContext{DB: d.DB, Logger: *d.Logger}) {
+			d.Interceptor.AddPostPlugin(p)
+		}
 	}
 
 	// 3. Routes
@@ -52,7 +55,7 @@ func Register(d Deps) (*Handle, error) {
 	}
 
 	// 4. Lifecycle hooks
-	RegisterLifecycleHooks(d.Bus, d.DB, d.Logger)
+	RegisterLifecycleHooks(adapterctx.AdapterContext{DB: d.DB, Logger: *d.Logger, Bus: d.Bus})
 
 	return &Handle{routes: r}, nil
 }

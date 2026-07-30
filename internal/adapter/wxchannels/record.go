@@ -30,7 +30,6 @@ func upsertChannelsAccount(db *gorm.DB, logger zerolog.Logger, profile *scraper.
 		Id:         BuildAccountID(accountUsername),
 		PlatformId: wxchannels,
 		ExternalId: accountUsername,
-		Username:   accountUsername,
 		Nickname:   profile.Contact.Nickname,
 		AvatarURL:  profile.Contact.AvatarURL,
 		Timestamps: model.Timestamps{
@@ -42,15 +41,14 @@ func upsertChannelsAccount(db *gorm.DB, logger zerolog.Logger, profile *scraper.
 	if err := db.Where("platform_id = ? AND external_id = ?", wxchannels, accountUsername).First(&existingAccount).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			if err := db.Create(&acc).Error; err != nil {
-				logger.Error().Err(err).Str("platform_id", wxchannels).Str("username", accountUsername).Msg("create account failed")
+				logger.Error().Err(err).Str("platform_id", wxchannels).Str("external_id", accountUsername).Msg("create account failed")
 			}
 		} else {
-			logger.Error().Err(err).Str("platform_id", wxchannels).Str("username", accountUsername).Msg("find account failed")
+			logger.Error().Err(err).Str("platform_id", wxchannels).Str("external_id", accountUsername).Msg("find account failed")
 		}
 		return
 	}
 	if err := db.Model(&existingAccount).Updates(map[string]any{
-		"username":   accountUsername,
 		"nickname":   profile.Contact.Nickname,
 		"avatar_url": profile.Contact.AvatarURL,
 		"updated_at": now,
@@ -92,7 +90,6 @@ func BuildBrowseRecordFromObject(obj *scraper.ChannelsObject) *model.BrowseHisto
 		PlatformId:        wxchannels,
 		VisitedTimes:      1,
 		AccountExternalId: accountUsername,
-		AccountUsername:   accountUsername,
 		AccountNickname:   obj.Contact.Nickname,
 		AccountAvatarURL:  obj.Contact.HeadUrl,
 		ContentType:       "video",
@@ -129,7 +126,6 @@ func BuildBrowseRecord(profile *scraper.MediaProfile) *model.BrowseHistory {
 		PlatformId:        wxchannels,
 		VisitedTimes:      1,
 		AccountExternalId: accountUsername,
-		AccountUsername:   accountUsername,
 		AccountNickname:   profile.Contact.Nickname,
 		AccountAvatarURL:  profile.Contact.AvatarURL,
 		ContentType:       profile.Type,

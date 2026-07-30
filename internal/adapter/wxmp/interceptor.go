@@ -1,13 +1,10 @@
 package wxmp
 
 import (
-	"github.com/rs/zerolog"
-	"gorm.io/gorm"
-
 	"wx_channel/frontend"
+	"wx_channel/internal/adapterctx"
 	"wx_channel/internal/config"
 	"wx_channel/internal/events"
-	"wx_channel/internal/interceptor"
 	scraper "wx_channel/pkg/scraper/wxmp"
 )
 
@@ -28,19 +25,21 @@ func NewConfig(cfg *config.Config) *InterceptorPluginConfig {
 	}
 }
 
-// RegisterPlugins adds official-account injection and callback plugins. The
-// callback is translated to adapter-owned persistence and browse events.
-func (c *InterceptorPluginConfig) RegisterPlugins(target *interceptor.Interceptor, db *gorm.DB, logger zerolog.Logger, bus *events.Bus) {
-	if c == nil || c.settings == nil || target == nil {
-		return
+// GetPlugins returns official-account injection and callback plugins wired to
+// adapter-owned persistence and browse events.
+func (c *InterceptorPluginConfig) GetPlugins(ctx adapterctx.AdapterContext) []interface{} {
+	if c == nil || c.settings == nil {
+		return nil
 	}
 
 	onArticleLoaded := func(profile *scraper.OfficialAccountArticleProfile) {
-		HandleArticleProfileLoaded(db, logger, profile)
-		if bus != nil {
-			bus.Publish(events.BrowseHistoryRecorded{Browse: BuildBrowseRecord(profile)})
+		HandleArticleProfileLoaded(ctx.DB, ctx.Logger, profile)
+		if ctx.Bus != nil {
+			ctx.Bus.Publish(events.BrowseHistoryRecorded{Browse: BuildBrowseRecord(profile)})
 		}
 	}
-	target.AddPostPlugin(scraper.CreateOfficialAccountArticleLoadedPlugin(onArticleLoaded))
-	target.AddPostPlugin(scraper.CreateOfficialAccountInterceptorPlugin(c.settings, frontend.Assets, c.version))
+	return []interface{}{
+		scraper.CreateOfficialAccountArticleLoadedPlugin(onArticleLoaded),
+		scraper.CreateOfficialAccountInterceptorPlugin(c.settings, frontend.Assets, c.version),
+	}
 }

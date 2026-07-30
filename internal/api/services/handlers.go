@@ -52,7 +52,6 @@ func (s *ChannelsUploadService) HandleChannelsFeed(content *model.Content, accou
 			existingAccount = *account
 		} else {
 			updates := map[string]any{
-				"username":   account.Username,
 				"nickname":   account.Nickname,
 				"avatar_url": account.AvatarURL,
 				"updated_at": account.UpdatedAt,

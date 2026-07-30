@@ -8,7 +8,6 @@ import (
 
 type AccountIdentity struct {
 	ExternalId string
-	Username   string
 	Nickname   string
 	AvatarURL  string
 }
@@ -16,15 +15,8 @@ type AccountIdentity struct {
 func ResolveAccountIdentityFromBrowseHistory(db *gorm.DB, platformId, contentExternalId string, fallback AccountIdentity) AccountIdentity {
 	identity := AccountIdentity{
 		ExternalId: strings.TrimSpace(fallback.ExternalId),
-		Username:   strings.TrimSpace(fallback.Username),
 		Nickname:   strings.TrimSpace(fallback.Nickname),
 		AvatarURL:  strings.TrimSpace(fallback.AvatarURL),
-	}
-	if identity.ExternalId == "" {
-		identity.ExternalId = identity.Username
-	}
-	if identity.Username == "" {
-		identity.Username = identity.ExternalId
 	}
 
 	if db == nil || strings.TrimSpace(platformId) == "" || strings.TrimSpace(contentExternalId) == "" {
@@ -47,10 +39,6 @@ func ResolveAccountIdentityFromBrowseHistory(db *gorm.DB, platformId, contentExt
 	}
 
 	identity.ExternalId = externalId
-	identity.Username = strings.TrimSpace(history.AccountUsername)
-	if identity.Username == "" {
-		identity.Username = externalId
-	}
 	if nickname := strings.TrimSpace(history.AccountNickname); nickname != "" {
 		identity.Nickname = nickname
 	}

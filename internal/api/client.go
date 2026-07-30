@@ -185,7 +185,6 @@ func (c *APIClient) SubscribeEvents(bus *events.Bus) {
 		if err := c.RecordBrowseHistory(b.ContentExternalId, services.BrowseHistoryInfo{
 			PlatformId:        b.PlatformId,
 			AccountExternalId: b.AccountExternalId,
-			AccountUsername:   b.AccountUsername,
 			AccountNickname:   b.AccountNickname,
 			AccountAvatarURL:  b.AccountAvatarURL,
 			ContentType:       b.ContentType,

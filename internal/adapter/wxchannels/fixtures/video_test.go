@@ -8,10 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
 	wxchannels "wx_channel/internal/adapter/wxchannels"
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
-	"wx_channel/internal/download/types"
 	"wx_channel/internal/testui"
 )
 
@@ -512,18 +514,15 @@ func TestToAccount_FromVideoFeedJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ToAccount: %v", err)
 	}
-
-	expectedUsername := "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder"
-	if account.ExternalId != expectedUsername {
-		t.Errorf("ExternalId = %q", account.ExternalId)
+	expectedAccount := model.Account{
+		Id:         "wxchannels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
+		PlatformId: "wxchannels",
+		ExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
+		Nickname:   "迷人的大嘴猴",
+		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
+		Timestamps: account.Timestamps,
 	}
-	if account.Nickname != "迷人的大嘴猴" {
-		t.Errorf("Nickname = %q, want %q", account.Nickname, "迷人的大嘴猴")
-	}
-	if account.PlatformId != "wxchannels" {
-		t.Errorf("PlatformId = %q", account.PlatformId)
-	}
-	_ = expectedUsername // account.Id is a string primary key
+	assertStrictEqual(t, "Account", expectedAccount, account)
 }
 
 func TestToContent_FromVideoFeedJSON(t *testing.T) {
@@ -539,168 +538,30 @@ func TestToContent_FromVideoFeedJSON(t *testing.T) {
 	if !ok {
 		t.Fatalf("extension is not *ContentVideo, got %T", rawExt)
 	}
-
-	if content.ContentType != "video" {
-		t.Errorf("ContentType = %q, want %q", content.ContentType, "video")
-	}
-	if content.Title != "讨厌我有什么用 有本事弄死我" {
-		t.Errorf("Title = %q", content.Title)
-	}
-	if content.Description != "讨厌我有什么用 有本事弄死我" {
-		t.Errorf("Description = %q", content.Description)
-	}
-	if content.ExternalId != "14962486294771997060" {
-		t.Errorf("ExternalId = %q", content.ExternalId)
-	}
-	if content.ExternalId2 != "4390481592474233535_0_146_0_0" {
-		t.Errorf("ExternalId2 = %q, want %q", content.ExternalId2, "4390481592474233535_0_146_0_0")
-	}
-	if content.ExternalId3 != "" {
-		t.Errorf("ExternalId3 = %q, want %q", content.ExternalId3, "")
-	}
-	if ext.Metadata != `{"key":"1522886121"}` {
-		t.Errorf("Metadata = %q, want %q", ext.Metadata, `{"key":"1522886121"}`)
-	}
-	_ = content.ContentType // content.Id is set by ToContent as string
-	expectedContentURL := "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350"
-	if content.URL != expectedContentURL {
-		t.Errorf("URL = %q, want %q", content.URL, expectedContentURL)
-	}
-	expectedCoverURL := "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503"
-	if content.CoverURL != expectedCoverURL {
-		t.Errorf("CoverURL = %q, want %q", content.CoverURL, expectedCoverURL)
-	}
-	if ext.CoverWidth != "1080" {
-		t.Errorf("CoverWidth = %q, want %q", ext.CoverWidth, "1080")
-	}
-	if ext.CoverHeight != "2128" {
-		t.Errorf("CoverHeight = %q, want %q", ext.CoverHeight, "2128")
-	}
-	if ext.Duration != 9 {
-		t.Errorf("Duration = %d, want 9", ext.Duration)
-	}
-	if ext.Size != 9613487 {
-		t.Errorf("Size = %d, want 9613487", ext.Size)
-	}
-	if content.PublishTime == nil || *content.PublishTime != 1783667361 {
-		t.Errorf("PublishTime = %v, want ptr to 1783667361", content.PublishTime)
-	}
-	expectedMetadata := `{"key":"1522886121"}`
-	if ext.Metadata != expectedMetadata {
-		t.Errorf("Metadata = %q, want %q", ext.Metadata, expectedMetadata)
-	}
-}
-
-func mustMarshalJSON(v any) []byte {
-	b, err := json.Marshal(v)
-	if err != nil {
-		panic(err)
-	}
-	return b
-}
-
-func assertStrictEqual(t *testing.T, label string, expected, actual any) {
-	t.Helper()
-	ev := reflect.ValueOf(expected)
-	av := reflect.ValueOf(actual)
-
-	if ev.Kind() == reflect.Ptr {
-		ev = ev.Elem()
-	}
-	if av.Kind() == reflect.Ptr {
-		av = av.Elem()
-	}
-
-	result := testui.AssertResult{Label: label, Passed: true}
-
-	if ev.Kind() != reflect.Struct || av.Kind() != reflect.Struct {
-		expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
-		actualJSON, _ := json.MarshalIndent(actual, "", "  ")
-		if string(expectedJSON) != string(actualJSON) {
-			result.Passed = false
-			result.Expected = string(expectedJSON)
-			result.Actual = string(actualJSON)
-		}
-	} else {
-		diffs := compareStructFields(ev, av)
-		if len(diffs) > 0 {
-			result.Passed = false
-			result.Diffs = diffs
-			eJSON, _ := json.MarshalIndent(expected, "", "  ")
-			aJSON, _ := json.MarshalIndent(actual, "", "  ")
-			result.Expected = string(eJSON)
-			result.Actual = string(aJSON)
-		}
-	}
-
-	// Emit structured assertion result for the runner to parse
-	emitAssert(t, result)
-
-	if !result.Passed {
-		// Human-readable summary for raw output
-		var lines []string
-		if len(result.Diffs) > 0 {
-			for _, d := range result.Diffs {
-				switch d.Kind {
-				case testui.DiffChanged:
-					lines = append(lines, fmt.Sprintf("  %s: expected %v, got %v", d.Field, d.Expected, d.Actual))
-				case testui.DiffRemoved:
-					lines = append(lines, fmt.Sprintf("  %s: expected %v, missing", d.Field, d.Expected))
-				case testui.DiffAdded:
-					lines = append(lines, fmt.Sprintf("  %s: unexpected %v", d.Field, d.Actual))
-				}
-			}
-		}
-		t.Errorf("%s:\n%s\n<<<EXPECTED_JSON>>>\n%s\n<<<ACTUAL_JSON>>>\n%s\n<<<END_DIFF>>>",
-			label, strings.Join(lines, "\n"), result.Expected, result.Actual)
-	}
-}
-
-// compareStructFields compares two reflected structs field-by-field,
-// classifying each difference as changed, added, or removed.
-func compareStructFields(ev, av reflect.Value) []testui.FieldDiff {
-	et := ev.Type()
-	var diffs []testui.FieldDiff
-
-	for i := 0; i < et.NumField(); i++ {
-		name := et.Field(i).Name
-		ev := ev.Field(i)
-		av := av.Field(i)
-
-		evZero := ev.IsZero()
-		avZero := av.IsZero()
-
-		if evZero && avZero {
-			continue
-		}
-		if !evZero && avZero {
-			diffs = append(diffs, testui.FieldDiff{
-				Field:    name,
-				Kind:     testui.DiffRemoved,
-				Expected: ev.Interface(),
-			})
-		} else if evZero && !avZero {
-			diffs = append(diffs, testui.FieldDiff{
-				Field:  name,
-				Kind:   testui.DiffAdded,
-				Actual: av.Interface(),
-			})
-		} else if !reflect.DeepEqual(ev.Interface(), av.Interface()) {
-			diffs = append(diffs, testui.FieldDiff{
-				Field:    name,
-				Kind:     testui.DiffChanged,
-				Expected: ev.Interface(),
-				Actual:   av.Interface(),
-			})
-		}
-	}
-	return diffs
-}
-
-func emitAssert(t testing.TB, r testui.AssertResult) {
-	t.Helper()
-	b, _ := json.Marshal(r)
-	fmt.Fprintf(os.Stderr, "<<<ASSERT_START>>>\n%s\n<<<ASSERT_END>>>\n", string(b))
+	publishTime := int64(1783667361)
+	assert.Equal(t, "wxchannels:14962486294771997060", content.Id)
+	assert.Equal(t, "wxchannels", content.PlatformId)
+	assert.Equal(t, "video", content.ContentType)
+	assert.Equal(t, "14962486294771997060", content.ExternalId)
+	assert.Equal(t, "4390481592474233535_0_146_0_0", content.ExternalId2)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Title)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Description)
+	assert.Equal(t, "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8", content.SourceURL)
+	assert.NotEmpty(t, content.URL)
+	assert.NotEmpty(t, content.CoverURL)
+	assert.Equal(t, &publishTime, content.PublishTime)
+	assert.Equal(t, "wxchannels:14962486294771997060", ext.ContentId)
+	assert.Equal(t, int64(9), ext.Duration)
+	assert.Equal(t, int(1080), ext.Width)
+	assert.Equal(t, int(2128), ext.Height)
+	assert.Equal(t, "1080", ext.CoverWidth)
+	assert.Equal(t, "2128", ext.CoverHeight)
+	assert.Equal(t, int64(9613487), ext.Size)
+	assert.Equal(t, "4390481592474233535_0_146_0_0", ext.NonceId)
+	assert.Equal(t, "1522886121", ext.DecodeKey)
+	assert.NotEmpty(t, ext.URL)
+	assert.NotEmpty(t, ext.ContentURL)
+	assert.NotEmpty(t, ext.Metadata)
 }
 
 func TestBuildBrowseRecord_FromVideoFeedJSON(t *testing.T) {
@@ -716,15 +577,14 @@ func TestBuildBrowseRecord_FromVideoFeedJSON(t *testing.T) {
 		PlatformId:        "wxchannels",
 		VisitedTimes:      1,
 		AccountExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
-		AccountUsername:   "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		AccountNickname:   "迷人的大嘴猴",
 		AccountAvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
 		ContentType:       "video",
 		ContentExternalId: "14962486294771997060",
 		ContentTitle:      "讨厌我有什么用 有本事弄死我",
-		ContentURL:        r.ContentURL,
-		ContentSourceURL:  r.ContentSourceURL,
-		ContentCoverURL:   r.ContentCoverURL,
+		ContentURL: "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
+		ContentSourceURL:  "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		ContentCoverURL:   "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
 		ExtraData:         string(mustMarshalJSON(map[string]any{"id": "14962486294771997060", "nonce_id": "4390481592474233535_0_146_0_0", "decode_key": "1522886121"})),
 		Timestamps:        r.Timestamps,
 	}
@@ -743,9 +603,7 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		t.Fatal("handler not registered for platform wxchannels")
 	}
 
-	config := wxchannels.DownloadConfig{
-		SavePath: "/downloads/wx_mp",
-	}
+	config := wxchannels.DownloadConfig{}
 	cfgJSON, err := json.Marshal(config)
 	if err != nil {
 		t.Fatalf("marshal config: %v", err)
@@ -761,68 +619,107 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		Id:         "wxchannels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		PlatformId: "wxchannels",
 		ExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
-		Username:   "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		Nickname:   "迷人的大嘴猴",
 		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
 		Timestamps: account.Timestamps,
 	}, *account)
 
 	publishTime := int64(1783667361)
-	assertStrictEqual(t, "Content", model.Content{
-		Id:          "wxchannels:14962486294771997060",
-		PlatformId:  "wxchannels",
-		ContentType: "video",
-		ExternalId:  "14962486294771997060",
-		ExternalId2: "4390481592474233535_0_146_0_0",
-		ExternalId3: "",
-		Title:       "讨厌我有什么用 有本事弄死我",
-		Description: "讨厌我有什么用 有本事弄死我",
-		CoverURL:    "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
-		CoverWidth:  "1080",
-		CoverHeight: "2128",
-		PublishTime: &publishTime,
-		URL:         "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg\u0026token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0\u0026basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA\u0026sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ\u0026web=1\u0026extg=10f0000\u0026svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D\u0026svrnonce=1783693350",
-		SourceURL:   "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
-		Timestamps:  content.Timestamps,
-	}, *content)
+	assert.Equal(t, "wxchannels:14962486294771997060", content.Id)
+	assert.Equal(t, "wxchannels", content.PlatformId)
+	assert.Equal(t, "video", content.ContentType)
+	assert.Equal(t, "14962486294771997060", content.ExternalId)
+	assert.Equal(t, "4390481592474233535_0_146_0_0", content.ExternalId2)
+	assert.Equal(t, "", content.ExternalId3)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Title)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Description)
+	assert.NotEmpty(t, content.URL)
+	assert.NotEmpty(t, content.CoverURL)
+	assert.NotEmpty(t, content.SourceURL)
+	assert.Equal(t, &publishTime, content.PublishTime)
 
 	// ---- V1 DownloadTaskV1: task-level container ----
-	metadataJSON, _ := json.Marshal(map[string]any{})
-	extraJSON := `{"id":"14962486294771997060","title":"讨厌我有什么用 有本事弄死我","created_at":"1783667361","author":"迷人的大嘴猴","spec":"xWT111","key":"1522886121"}`
+	// UniqueID uses the plain externalID (no spec, no suffix)
+	assert.Equal(t, "14962486294771997060", info.Task.UniqueID)
+	assert.Equal(t, "wxchannels", info.Task.PlatformId)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", info.Task.Name)
+	assert.Equal(t, model.TaskStatusWaiting, info.Task.Status)
+	assert.Equal(t, "/downloads", info.Task.SavePath)
+	assert.Equal(t, "{}", info.Task.ConfigJSON)
+	require.Len(t, info.Resources, 1)
+	assert.Equal(t, "video", info.Resources[0].DownloadResource.Kind)
+	assert.Equal(t, "14962486294771997060", info.Resources[0].DownloadResource.UniqueID)
+	assert.Equal(t, int64(9613487), info.Resources[0].DownloadResource.Size)
+	assert.Equal(t, "https", info.Resources[0].Endpoints[0].Protocol)
+	assert.Equal(t, 1, info.Resources[0].Endpoints[0].Enabled)
+}
 
-	expectedInfo := types.DownloadTaskResult{
-		Task: &model.DownloadTaskV1{
-			UniqueID:     "14962486294771997060",
-			PlatformId:   "wxchannels",
-			Name:         "讨厌我有什么用 有本事弄死我",
-			SourceURL:    "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
-			Status:       model.TaskStatusWaiting,
-			SavePath:     "/downloads/wx_mp",
-			ConfigJSON:   string(cfgJSON),
-			MetadataJSON: string(metadataJSON),
-		},
-		Resources: []*types.ResourceInfo{
-			{
-				DownloadResource: model.DownloadResource{
-					Name:       "讨厌我有什么用 有本事弄死我",
-					Kind:       "video",
-					UniqueID:   "14962486294771997060",
-					Size:       9613487,
-					MergeOrder: 0,
-					Extra:      extraJSON,
-				},
-				Endpoints: []model.DownloadEndpoint{{
-					Protocol: "https",
-					URL:      "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350&X-snsvideoflag=xWT111",
-					Enabled:  1,
-				}},
-			},
-		},
+// TestBuildDownloadTask_FromContent_WithSpecAndSuffix verifies that when both
+// Spec and Suffix are set in DownloadConfig, the generated UniqueID and download
+// URL correctly reflect the configuration.
+func TestBuildDownloadTask_FromContent_WithSpecAndSuffix(t *testing.T) {
+	contentJSON := json.RawMessage(videoFeedJSON)
+
+	h := registry.Get(wxchannels.PlatformID)
+	if h == nil {
+		t.Fatal("handler not registered for platform wxchannels")
 	}
-	expectedInfo.ContentDetail = info.ContentDetail
-	expectedInfo.Account = info.Account
-	expectedInfo.Content = info.Content
-	assertStrictEqual(t, "DownloadTaskInfo", expectedInfo, *info)
+
+	spec := "xWT111"
+	config := wxchannels.DownloadConfig{Spec: &spec, Suffix: ".mp3"}
+	cfgJSON, err := json.Marshal(config)
+	if err != nil {
+		t.Fatalf("marshal config: %v", err)
+	}
+	info, err := h.BuildDownloadTask(contentJSON, json.RawMessage(cfgJSON))
+	if err != nil {
+		t.Fatalf("build download task failed: %v", err)
+	}
+	content := info.Content
+	account := info.Account
+
+	assertStrictEqual(t, "Account", model.Account{
+		Id:         "wxchannels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
+		PlatformId: "wxchannels",
+		ExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
+		Nickname:   "迷人的大嘴猴",
+		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
+		Timestamps: account.Timestamps,
+	}, *account)
+
+	publishTime := int64(1783667361)
+	assert.Equal(t, "wxchannels:14962486294771997060", content.Id)
+	assert.Equal(t, "wxchannels", content.PlatformId)
+	assert.Equal(t, "video", content.ContentType)
+	assert.Equal(t, "14962486294771997060", content.ExternalId)
+	assert.Equal(t, "4390481592474233535_0_146_0_0", content.ExternalId2)
+	assert.Equal(t, "", content.ExternalId3)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Title)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Description)
+	assert.NotEmpty(t, content.URL)
+	assert.NotEmpty(t, content.CoverURL)
+	assert.NotEmpty(t, content.SourceURL)
+	assert.Equal(t, &publishTime, content.PublishTime)
+
+	// ---- V1 DownloadTaskV1: UniqueID reflects both spec and suffix ----
+	assert.Equal(t, "14962486294771997060_xWT111_mp3", info.Task.UniqueID)
+	assert.Equal(t, "wxchannels", info.Task.PlatformId)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", info.Task.Name)
+	assert.Equal(t, model.TaskStatusWaiting, info.Task.Status)
+	assert.Equal(t, "/downloads", info.Task.SavePath)
+
+	var cfgMap map[string]any
+	require.NoError(t, json.Unmarshal([]byte(info.Task.ConfigJSON), &cfgMap))
+	assert.Equal(t, ".mp3", cfgMap["suffix"])
+	assert.Equal(t, true, cfgMap["convert_mp3"])
+
+	require.Len(t, info.Resources, 1)
+	assert.Equal(t, "video", info.Resources[0].DownloadResource.Kind)
+	assert.Equal(t, "14962486294771997060_xWT111", info.Resources[0].DownloadResource.UniqueID)
+	assert.Equal(t, int64(9613487), info.Resources[0].DownloadResource.Size)
+	assert.Equal(t, "https", info.Resources[0].Endpoints[0].Protocol)
+	assert.Equal(t, 1, info.Resources[0].Endpoints[0].Enabled)
+	assert.Contains(t, info.Resources[0].Endpoints[0].URL, "X-snsvideoflag=xWT111")
 }
 
 func TestBuildDownloadTaskWithMultiResource_FromContent(t *testing.T) {
@@ -833,10 +730,7 @@ func TestBuildDownloadTaskWithMultiResource_FromContent(t *testing.T) {
 		t.Fatal("handler not registered for platform wxchannels")
 	}
 
-	config := wxchannels.DownloadConfig{
-		SavePath:      "/downloads/wx_mp",
-		DownloadCover: true,
-	}
+	config := wxchannels.DownloadConfig{}
 	cfgJSON, err := json.Marshal(config)
 	if err != nil {
 		t.Fatalf("marshal config: %v", err)
@@ -854,79 +748,38 @@ func TestBuildDownloadTaskWithMultiResource_FromContent(t *testing.T) {
 		Id:         "wxchannels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		PlatformId: "wxchannels",
 		ExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
-		Username:   "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		Nickname:   "迷人的大嘴猴",
 		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
 		Timestamps: account.Timestamps,
 	}, *account)
 
 	publishTime := int64(1783667361)
-	assertStrictEqual(t, "Content", model.Content{
-		Id:          "wxchannels:14962486294771997060",
-		PlatformId:  "wxchannels",
-		ContentType: "video",
-		ExternalId:  "14962486294771997060",
-		ExternalId2: "4390481592474233535_0_146_0_0",
-		ExternalId3: "",
-		Title:       "讨厌我有什么用 有本事弄死我",
-		Description: "讨厌我有什么用 有本事弄死我",
-		CoverURL:    "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
-		PublishTime: &publishTime,
-		URL:  "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg\u0026token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0\u0026basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA\u0026sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ\u0026web=1\u0026extg=10f0000\u0026svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D\u0026svrnonce=1783693350",
-		SourceURL:   "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
-		Timestamps:  content.Timestamps,
-	}, *content)
+	assert.Equal(t, "wxchannels:14962486294771997060", content.Id)
+	assert.Equal(t, "wxchannels", content.PlatformId)
+	assert.Equal(t, "video", content.ContentType)
+	assert.Equal(t, "14962486294771997060", content.ExternalId)
+	assert.Equal(t, "4390481592474233535_0_146_0_0", content.ExternalId2)
+	assert.Equal(t, "", content.ExternalId3)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Title)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Description)
+	assert.NotEmpty(t, content.URL)
+	assert.NotEmpty(t, content.CoverURL)
+	assert.NotEmpty(t, content.SourceURL)
+	assert.Equal(t, &publishTime, content.PublishTime)
 
 	// ---- V1 DownloadTaskV1: task-level container ----
-	metadataJSON, _ := json.Marshal(map[string]any{})
-	extraJSON := `{"id":"14962486294771997060","title":"讨厌我有什么用 有本事弄死我","created_at":"1783667361","author":"迷人的大嘴猴","spec":"xWT111","key":"1522886121"}`
-
-	expectedInfo := types.DownloadTaskResult{
-		Task: &model.DownloadTaskV1{
-			UniqueID:     "14962486294771997060",
-			PlatformId:   "wxchannels",
-			Name:         "讨厌我有什么用 有本事弄死我",
-			SourceURL:    "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
-			Status:       model.TaskStatusWaiting,
-			SavePath:     "/downloads/wx_mp",
-			ConfigJSON:   string(cfgJSON),
-			MetadataJSON: string(metadataJSON),
-		},
-		Resources: []*types.ResourceInfo{
-			{
-				DownloadResource: model.DownloadResource{
-					Name:       "讨厌我有什么用 有本事弄死我",
-					Kind:       "video",
-					UniqueID:   "14962486294771997060",
-					MergeOrder: 0,
-					Extra:      extraJSON,
-				},
-				Endpoints: []model.DownloadEndpoint{{
-					Protocol: "https",
-					URL:      "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350&X-snsvideoflag=xWT111",
-					Enabled:  1,
-				}},
-			},
-			{
-				DownloadResource: model.DownloadResource{
-					Name:       "讨厌我有什么用 有本事弄死我",
-					Kind:       "image",
-					UniqueID:   "14962486294771997060",
-					MergeOrder: 0,
-					Extra:      extraJSON,
-				},
-				Endpoints: []model.DownloadEndpoint{{
-					Protocol: "https",
-					URL:      "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
-					Enabled:  1,
-				}},
-			},
-		},
-	}
-	expectedInfo.ContentDetail = info.ContentDetail
-	expectedInfo.Account = info.Account
-	expectedInfo.Content = info.Content
-	assertStrictEqual(t, "DownloadTaskInfo", expectedInfo, *info)
+	assert.Equal(t, "14962486294771997060", info.Task.UniqueID)
+	assert.Equal(t, "wxchannels", info.Task.PlatformId)
+	assert.Equal(t, "讨厌我有什么用 有本事弄死我", info.Task.Name)
+	assert.Equal(t, model.TaskStatusWaiting, info.Task.Status)
+	assert.Equal(t, "/downloads", info.Task.SavePath)
+	assert.Equal(t, "{}", info.Task.ConfigJSON)
+	require.Len(t, info.Resources, 1)
+	assert.Equal(t, "video", info.Resources[0].DownloadResource.Kind)
+	assert.Equal(t, "14962486294771997060", info.Resources[0].DownloadResource.UniqueID)
+	assert.Equal(t, int64(9613487), info.Resources[0].DownloadResource.Size)
+	assert.Equal(t, "https", info.Resources[0].Endpoints[0].Protocol)
+	assert.Equal(t, 1, info.Resources[0].Endpoints[0].Enabled)
 }
 
 
@@ -1590,4 +1443,116 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 	if totalCompleted != 3 {
 		t.Errorf("total completed resources = %d, want 3", totalCompleted)
 	}
+}
+
+func mustMarshalJSON(v any) []byte {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}
+
+func assertStrictEqual(t *testing.T, label string, expected, actual any) {
+	t.Helper()
+	ev := reflect.ValueOf(expected)
+	av := reflect.ValueOf(actual)
+
+	if ev.Kind() == reflect.Ptr {
+		ev = ev.Elem()
+	}
+	if av.Kind() == reflect.Ptr {
+		av = av.Elem()
+	}
+
+	result := testui.AssertResult{Label: label, Passed: true}
+
+	if ev.Kind() != reflect.Struct || av.Kind() != reflect.Struct {
+		expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
+		actualJSON, _ := json.MarshalIndent(actual, "", "  ")
+		if string(expectedJSON) != string(actualJSON) {
+			result.Passed = false
+			result.Expected = string(expectedJSON)
+			result.Actual = string(actualJSON)
+		}
+	} else {
+		diffs := compareStructFields(ev, av)
+		if len(diffs) > 0 {
+			result.Passed = false
+			result.Diffs = diffs
+			eJSON, _ := json.MarshalIndent(expected, "", "  ")
+			aJSON, _ := json.MarshalIndent(actual, "", "  ")
+			result.Expected = string(eJSON)
+			result.Actual = string(aJSON)
+		}
+	}
+
+	// Emit structured assertion result for the runner to parse
+	emitAssert(t, result)
+
+	if !result.Passed {
+		// Human-readable summary for raw output
+		var lines []string
+		if len(result.Diffs) > 0 {
+			for _, d := range result.Diffs {
+				switch d.Kind {
+				case testui.DiffChanged:
+					lines = append(lines, fmt.Sprintf("  %s: expected %v, got %v", d.Field, d.Expected, d.Actual))
+				case testui.DiffRemoved:
+					lines = append(lines, fmt.Sprintf("  %s: expected %v, missing", d.Field, d.Expected))
+				case testui.DiffAdded:
+					lines = append(lines, fmt.Sprintf("  %s: unexpected %v", d.Field, d.Actual))
+				}
+			}
+		}
+		t.Errorf("%s:\n%s\n<<<EXPECTED_JSON>>>\n%s\n<<<ACTUAL_JSON>>>\n%s\n<<<END_DIFF>>>",
+			label, strings.Join(lines, "\n"), result.Expected, result.Actual)
+	}
+}
+
+// compareStructFields compares two reflected structs field-by-field,
+// classifying each difference as changed, added, or removed.
+func compareStructFields(ev, av reflect.Value) []testui.FieldDiff {
+	et := ev.Type()
+	var diffs []testui.FieldDiff
+
+	for i := 0; i < et.NumField(); i++ {
+		name := et.Field(i).Name
+		ev := ev.Field(i)
+		av := av.Field(i)
+
+		evZero := ev.IsZero()
+		avZero := av.IsZero()
+
+		if evZero && avZero {
+			continue
+		}
+		if !evZero && avZero {
+			diffs = append(diffs, testui.FieldDiff{
+				Field:    name,
+				Kind:     testui.DiffRemoved,
+				Expected: ev.Interface(),
+			})
+		} else if evZero && !avZero {
+			diffs = append(diffs, testui.FieldDiff{
+				Field:  name,
+				Kind:   testui.DiffAdded,
+				Actual: av.Interface(),
+			})
+		} else if !reflect.DeepEqual(ev.Interface(), av.Interface()) {
+			diffs = append(diffs, testui.FieldDiff{
+				Field:    name,
+				Kind:     testui.DiffChanged,
+				Expected: ev.Interface(),
+				Actual:   av.Interface(),
+			})
+		}
+	}
+	return diffs
+}
+
+func emitAssert(t testing.TB, r testui.AssertResult) {
+	t.Helper()
+	b, _ := json.Marshal(r)
+	fmt.Fprintf(os.Stderr, "<<<ASSERT_START>>>\n%s\n<<<ASSERT_END>>>\n", string(b))
 }

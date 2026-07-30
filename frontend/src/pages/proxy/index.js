@@ -9,6 +9,7 @@ import {
   startService,
   stopService,
   uninstallProxyCertificate,
+  uninstallProxyCertificateByName,
   updateProxyConfig,
 } from "@/biz/request.js";
 import { api_client$ } from "@/store/index.js";
@@ -100,38 +101,56 @@ function SectionPanel(props, children) {
           class: "mb-5 flex flex-wrap items-start justify-between gap-3",
         },
         [
-          View({ dataset: { t: "proxy-page-section-panel-title-row" }, class: "flex min-w-0 items-center gap-3" }, [
-            View(
-              {
-                dataset: { t: "proxy-page-section-panel-icon" },
-                class:
-                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-200",
-              },
-              [Icon({ name: props.icon, size: 18 })],
-            ),
-            View({ dataset: { t: "proxy-page-section-panel-title-text" }, class: "min-w-0" }, [
+          View(
+            {
+              dataset: { t: "proxy-page-section-panel-title-row" },
+              class: "flex min-w-0 items-center gap-3",
+            },
+            [
               View(
                 {
-                  dataset: { t: "proxy-page-section-panel-title" },
+                  dataset: { t: "proxy-page-section-panel-icon" },
                   class:
-                    "truncate text-base font-semibold text-zinc-950 dark:text-zinc-50",
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-700 dark:bg-zinc-900 dark:text-zinc-200",
                 },
-                [props.title],
+                [Icon({ name: props.icon, size: 18 })],
               ),
-              props.subtitle
-                ? View(
+              View(
+                {
+                  dataset: { t: "proxy-page-section-panel-title-text" },
+                  class: "min-w-0",
+                },
+                [
+                  View(
                     {
-                      dataset: { t: "proxy-page-section-panel-subtitle" },
+                      dataset: { t: "proxy-page-section-panel-title" },
                       class:
-                        "mt-1 truncate text-xs text-zinc-500 dark:text-zinc-400",
+                        "truncate text-base font-semibold text-zinc-950 dark:text-zinc-50",
                     },
-                    [props.subtitle],
-                  )
-                : null,
-            ]),
-          ]),
+                    [props.title],
+                  ),
+                  props.subtitle
+                    ? View(
+                        {
+                          dataset: { t: "proxy-page-section-panel-subtitle" },
+                          class:
+                            "mt-1 truncate text-xs text-zinc-500 dark:text-zinc-400",
+                        },
+                        [props.subtitle],
+                      )
+                    : null,
+                ],
+              ),
+            ],
+          ),
           props.actions
-            ? View({ dataset: { t: "proxy-page-section-panel-actions" }, class: "flex flex-wrap gap-2" }, props.actions)
+            ? View(
+                {
+                  dataset: { t: "proxy-page-section-panel-actions" },
+                  class: "flex flex-wrap gap-2",
+                },
+                props.actions,
+              )
             : null,
         ],
       ),
@@ -140,7 +159,8 @@ function SectionPanel(props, children) {
   );
 }
 
-function InfoItem(label, value, icon, tone = "neutral") {
+function InfoItem(props) {
+  const { label, value, icon, tone = "neutral" } = props;
   const tone$ = isRefLike(tone) ? tone : ref(tone);
   return View(
     {
@@ -152,7 +172,8 @@ function InfoItem(label, value, icon, tone = "neutral") {
       View(
         {
           dataset: { t: "proxy-page-info-item-label" },
-          class: "flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400",
+          class:
+            "flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400",
         },
         [Icon({ name: icon, size: 13 }), label],
       ),
@@ -178,21 +199,25 @@ function InfoItem(label, value, icon, tone = "neutral") {
 }
 
 function FieldBlock(label, control, hint) {
-  return View({ dataset: { t: "proxy-page-field-block" }, class: "min-w-0 space-y-2" }, [
-    Label({ class: "block text-xs font-medium text-zinc-600 dark:text-zinc-300" }, [
-      label,
-    ]),
-    control,
-    hint
-      ? View(
-          {
-            dataset: { t: "proxy-page-field-hint" },
-            class: "text-xs leading-5 text-zinc-500 dark:text-zinc-400",
-          },
-          [hint],
-        )
-      : null,
-  ]);
+  return View(
+    { dataset: { t: "proxy-page-field-block" }, class: "min-w-0 space-y-2" },
+    [
+      Label(
+        { class: "block text-xs font-medium text-zinc-600 dark:text-zinc-300" },
+        [label],
+      ),
+      control,
+      hint
+        ? View(
+            {
+              dataset: { t: "proxy-page-field-hint" },
+              class: "text-xs leading-5 text-zinc-500 dark:text-zinc-400",
+            },
+            [hint],
+          )
+        : null,
+    ],
+  );
 }
 
 function SwitchField(label, switchStore, value_, icon) {
@@ -203,19 +228,29 @@ function SwitchField(label, switchStore, value_, icon) {
         "flex items-center justify-between gap-3 rounded-md border border-zinc-200 bg-zinc-50 px-3 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/70",
     },
     [
-      View({ dataset: { t: "proxy-page-switch-field-label-row" }, class: "flex min-w-0 items-center gap-2" }, [
-        Icon({ name: icon, size: 15 }),
-        View({ dataset: { t: "proxy-page-switch-field-label" }, class: "truncate text-sm text-zinc-800 dark:text-zinc-100" }, [
-          label,
-        ]),
-        View(
-          {
-            dataset: { t: "proxy-page-switch-field-value" },
-            class: "text-xs text-zinc-500 dark:text-zinc-400",
-          },
-          [computed(value_, boolText)],
-        ),
-      ]),
+      View(
+        {
+          dataset: { t: "proxy-page-switch-field-label-row" },
+          class: "flex min-w-0 items-center gap-2",
+        },
+        [
+          Icon({ name: icon, size: 15 }),
+          View(
+            {
+              dataset: { t: "proxy-page-switch-field-label" },
+              class: "truncate text-sm text-zinc-800 dark:text-zinc-100",
+            },
+            [label],
+          ),
+          View(
+            {
+              dataset: { t: "proxy-page-switch-field-value" },
+              class: "text-xs text-zinc-500 dark:text-zinc-400",
+            },
+            [computed(value_, boolText)],
+          ),
+        ],
+      ),
       Switch({ store: switchStore }),
     ],
   );
@@ -224,15 +259,33 @@ function SwitchField(label, switchStore, value_, icon) {
 function ProxyPageModel(props) {
   const reqs = {
     status: new Timeless.RequestCore(fetchProxyStatus, { client: api_client$ }),
-    update: new Timeless.RequestCore(updateProxyConfig, { client: api_client$ }),
-    restart: new Timeless.RequestCore(restartProxyService, { client: api_client$ }),
+    update: new Timeless.RequestCore(updateProxyConfig, {
+      client: api_client$,
+    }),
+    restart: new Timeless.RequestCore(restartProxyService, {
+      client: api_client$,
+    }),
     start: new Timeless.RequestCore(startService, { client: api_client$ }),
     stop: new Timeless.RequestCore(stopService, { client: api_client$ }),
-    enableSystem: new Timeless.RequestCore(enableSystemProxy, { client: api_client$ }),
-    disableSystem: new Timeless.RequestCore(disableSystemProxy, { client: api_client$ }),
-    generateCert: new Timeless.RequestCore(generateProxyCertificate, { client: api_client$ }),
-    installCert: new Timeless.RequestCore(installProxyCertificate, { client: api_client$ }),
-    uninstallCert: new Timeless.RequestCore(uninstallProxyCertificate, { client: api_client$ }),
+    enableSystem: new Timeless.RequestCore(enableSystemProxy, {
+      client: api_client$,
+    }),
+    disableSystem: new Timeless.RequestCore(disableSystemProxy, {
+      client: api_client$,
+    }),
+    generateCert: new Timeless.RequestCore(generateProxyCertificate, {
+      client: api_client$,
+    }),
+    installCert: new Timeless.RequestCore(installProxyCertificate, {
+      client: api_client$,
+    }),
+    uninstallCert: new Timeless.RequestCore(uninstallProxyCertificate, {
+      client: api_client$,
+    }),
+    uninstallCertByName: new Timeless.RequestCore(
+      uninstallProxyCertificateByName,
+      { client: api_client$ },
+    ),
   };
 
   const state = {
@@ -332,7 +385,9 @@ function ProxyPageModel(props) {
 
   ui.systemSwitch.onChange((value) => state.form.system.as(!!value));
   ui.tunSwitch.onChange((value) => state.form.tun.as(!!value));
-  ui.skipCertSwitch.onChange((value) => state.form.skipInstallRootCert.as(!!value));
+  ui.skipCertSwitch.onChange((value) =>
+    state.form.skipInstallRootCert.as(!!value),
+  );
   ui.tcpRelaySwitch.onChange((value) => state.form.tcpRelayEnabled.as(!!value));
 
   function setInput(input, value) {
@@ -353,7 +408,9 @@ function ProxyPageModel(props) {
     state.form.tcpRelayEnabled.as(!!relay.enabled);
     state.form.tcpRelayHostname.as(relay.hostname || "127.0.0.1");
     state.form.tcpRelayPort.as(Number(relay.port) || 9900);
-    state.form.certName.as(cert.name || data?.certificate?.name || "wx_channels_download");
+    state.form.certName.as(
+      cert.name || data?.certificate?.name || "wx_channels_download",
+    );
 
     setInput(ui.hostname, state.form.hostname.value);
     ui.port.setValue(state.form.port.value, { silence: true });
@@ -378,7 +435,8 @@ function ProxyPageModel(props) {
       "proxy.upstreamProxy": state.form.upstreamProxy.value.trim(),
       "proxy.skipInstallRootCert": !!state.form.skipInstallRootCert.value,
       "proxy.tcpRelay.enabled": !!state.form.tcpRelayEnabled.value,
-      "proxy.tcpRelay.hostname": state.form.tcpRelayHostname.value.trim() || "127.0.0.1",
+      "proxy.tcpRelay.hostname":
+        state.form.tcpRelayHostname.value.trim() || "127.0.0.1",
       "proxy.tcpRelay.port": Number(state.form.tcpRelayPort.value) || 9900,
     };
   }
@@ -468,6 +526,33 @@ function ProxyPageModel(props) {
     togglePEM() {
       state.showPEM.as(!state.showPEM.value);
     },
+    uninstallCertByName(name) {
+      // Snapshot before optimistic update for error rollback
+      const snapshot = state.status.value;
+      const certs = snapshot?.certificate?.all_certificates;
+      if (certs) {
+        state.status.as({
+          ...snapshot,
+          certificate: {
+            ...snapshot.certificate,
+            all_certificates: certs.map((cert) =>
+              cert.name === name
+                ? { ...cert, installed: false, trusted: false }
+                : cert,
+            ),
+          },
+        });
+      }
+      return run(
+        () => reqs.uninstallCertByName.run({ name }),
+        `证书 "${name}" 已从系统中移除`,
+      ).then((data) => {
+        if (!data && certs) {
+          // Revert optimistic update on failure
+          state.status.as(snapshot);
+        }
+      });
+    },
     downloadPEM() {
       const base = String(api_client$.hostname || "").replace(/\/$/, "");
       window.open(`${base}/api/proxy/certificate/pem`, "_blank");
@@ -501,48 +586,74 @@ function ServicePanel(vm$) {
       ],
     },
     [
-      View({ dataset: { t: "proxy-page-service-summary-grid" }, class: "grid gap-3 md:grid-cols-3" }, [
-        InfoItem("状态", computed(status_, serviceStatusText), "activity", computed(status_, statusTone)),
-        InfoItem("监听", computed(service_, (s) => (s.listening ? "端口可用" : "未监听")), "network", computed(service_, (s) => (s.listening ? "success" : "danger"))),
-        InfoItem("地址", computed(service_, (s) => s.addr || "-"), "link"),
-      ]),
-      View({ dataset: { t: "proxy-page-service-actions" }, class: "mt-4 flex flex-wrap gap-2" }, [
-        Timeless.weui.Button(
-          {
-            store: new Timeless.ui.ButtonCore({
-              onClick() {
-                vm$.methods.start();
-              },
-            }),
-            disabled: vm$.state.busy,
-          },
-          [Icon({ name: "play", size: 15 }), "启动"],
-        ),
-        Timeless.weui.Button(
-          {
-            store: new Timeless.ui.ButtonCore({
-              variant: "outline",
-              onClick() {
-                vm$.methods.stop();
-              },
-            }),
-            disabled: vm$.state.busy,
-          },
-          [Icon({ name: "square", size: 15 }), "停止"],
-        ),
-        Timeless.weui.Button(
-          {
-            store: new Timeless.ui.ButtonCore({
-              variant: "secondary",
-              onClick() {
-                vm$.methods.restart();
-              },
-            }),
-            disabled: vm$.state.busy,
-          },
-          [Icon({ name: "rotate-cw", size: 15 }), "重启代理"],
-        ),
-      ]),
+      View(
+        {
+          dataset: { t: "proxy-page-service-summary-grid" },
+          class: "grid gap-3 md:grid-cols-3",
+        },
+        [
+          InfoItem(
+            "状态",
+            computed(status_, serviceStatusText),
+            "activity",
+            computed(status_, statusTone),
+          ),
+          InfoItem(
+            "监听",
+            computed(service_, (s) => (s.listening ? "端口可用" : "未监听")),
+            "network",
+            computed(service_, (s) => (s.listening ? "success" : "danger")),
+          ),
+          InfoItem(
+            "地址",
+            computed(service_, (s) => s.addr || "-"),
+            "link",
+          ),
+        ],
+      ),
+      View(
+        {
+          dataset: { t: "proxy-page-service-actions" },
+          class: "mt-4 flex flex-wrap gap-2",
+        },
+        [
+          Timeless.weui.Button(
+            {
+              store: new Timeless.ui.ButtonCore({
+                onClick() {
+                  vm$.methods.start();
+                },
+              }),
+              disabled: vm$.state.busy,
+            },
+            [Icon({ name: "play", size: 15 }), "启动"],
+          ),
+          Timeless.weui.Button(
+            {
+              store: new Timeless.ui.ButtonCore({
+                variant: "outline",
+                onClick() {
+                  vm$.methods.stop();
+                },
+              }),
+              disabled: vm$.state.busy,
+            },
+            [Icon({ name: "square", size: 15 }), "停止"],
+          ),
+          Timeless.weui.Button(
+            {
+              store: new Timeless.ui.ButtonCore({
+                variant: "secondary",
+                onClick() {
+                  vm$.methods.restart();
+                },
+              }),
+              disabled: vm$.state.busy,
+            },
+            [Icon({ name: "rotate-cw", size: 15 }), "重启代理"],
+          ),
+        ],
+      ),
     ],
   );
 }
@@ -580,28 +691,73 @@ function ConfigPanel(vm$) {
       ],
     },
     [
-      View({ dataset: { t: "proxy-page-config-form-grid" }, class: "grid gap-4 lg:grid-cols-2" }, [
-        FieldBlock("代理主机", Input({ store: vm$.ui.hostname })),
-        FieldBlock("代理端口", NumberInput({ store: vm$.ui.port })),
-        FieldBlock("上游代理", Input({ store: vm$.ui.upstreamProxy })),
-        FieldBlock("TUN 默认网卡", Input({ store: vm$.ui.defaultInterface })),
-      ]),
-      View({ dataset: { t: "proxy-page-config-switches" }, class: "mt-4 grid gap-3 lg:grid-cols-3" }, [
-        SwitchField("随服务设置系统代理", vm$.ui.systemSwitch, vm$.state.form.system, "power"),
-        SwitchField("TUN 模式", vm$.ui.tunSwitch, vm$.state.form.tun, "route"),
-        SwitchField("跳过根证书安装", vm$.ui.skipCertSwitch, vm$.state.form.skipInstallRootCert, "shield-off"),
-      ]),
+      View(
+        {
+          dataset: { t: "proxy-page-config-form-grid" },
+          class: "grid gap-4 lg:grid-cols-2",
+        },
+        [
+          FieldBlock("代理主机", Input({ store: vm$.ui.hostname })),
+          FieldBlock("代理端口", NumberInput({ store: vm$.ui.port })),
+          FieldBlock("上游代理", Input({ store: vm$.ui.upstreamProxy })),
+          FieldBlock("TUN 默认网卡", Input({ store: vm$.ui.defaultInterface })),
+        ],
+      ),
+      View(
+        {
+          dataset: { t: "proxy-page-config-switches" },
+          class: "mt-4 grid gap-3 lg:grid-cols-3",
+        },
+        [
+          SwitchField(
+            "随服务设置系统代理",
+            vm$.ui.systemSwitch,
+            vm$.state.form.system,
+            "power",
+          ),
+          SwitchField(
+            "TUN 模式",
+            vm$.ui.tunSwitch,
+            vm$.state.form.tun,
+            "route",
+          ),
+          SwitchField(
+            "跳过根证书安装",
+            vm$.ui.skipCertSwitch,
+            vm$.state.form.skipInstallRootCert,
+            "shield-off",
+          ),
+        ],
+      ),
       View(
         {
           dataset: { t: "proxy-page-tcp-relay-config" },
           class: "mt-5 border-t border-zinc-100 pt-5 dark:border-zinc-900",
         },
         [
-          View({ dataset: { t: "proxy-page-tcp-relay-row" }, class: "grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,160px)]" }, [
-            SwitchField("TCP Relay", vm$.ui.tcpRelaySwitch, vm$.state.form.tcpRelayEnabled, "cable"),
-            FieldBlock("Relay 主机", Input({ store: vm$.ui.tcpRelayHostname })),
-            FieldBlock("Relay 端口", NumberInput({ store: vm$.ui.tcpRelayPort })),
-          ]),
+          View(
+            {
+              dataset: { t: "proxy-page-tcp-relay-row" },
+              class:
+                "grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,160px)]",
+            },
+            [
+              SwitchField(
+                "TCP Relay",
+                vm$.ui.tcpRelaySwitch,
+                vm$.state.form.tcpRelayEnabled,
+                "cable",
+              ),
+              FieldBlock(
+                "Relay 主机",
+                Input({ store: vm$.ui.tcpRelayHostname }),
+              ),
+              FieldBlock(
+                "Relay 端口",
+                NumberInput({ store: vm$.ui.tcpRelayPort }),
+              ),
+            ],
+          ),
         ],
       ),
     ],
@@ -620,11 +776,31 @@ function SystemProxyPanel(vm$) {
       icon: "monitor-cog",
     },
     [
-      View({ dataset: { t: "proxy-page-system-proxy-grid" }, class: "grid gap-3 md:grid-cols-3" }, [
-        InfoItem("配置", computed(system_, (s) => boolText(s.configured)), "settings"),
-        InfoItem("当前", computed(system_, (s) => (s.enabled ? "已设置" : "未设置")), "power", computed(system_, (s) => (s.enabled ? "success" : "neutral"))),
-        InfoItem("匹配", computed(system_, (s) => (s.matched ? "匹配代理端口" : "不匹配")), "check-circle", computed(system_, (s) => (s.matched ? "success" : "warning"))),
-      ]),
+      View(
+        {
+          dataset: { t: "proxy-page-system-proxy-grid" },
+          class: "grid gap-3 md:grid-cols-3",
+        },
+        [
+          InfoItem(
+            "配置",
+            computed(system_, (s) => boolText(s.configured)),
+            "settings",
+          ),
+          InfoItem(
+            "当前",
+            computed(system_, (s) => (s.enabled ? "已设置" : "未设置")),
+            "power",
+            computed(system_, (s) => (s.enabled ? "success" : "neutral")),
+          ),
+          InfoItem(
+            "匹配",
+            computed(system_, (s) => (s.matched ? "匹配代理端口" : "不匹配")),
+            "check-circle",
+            computed(system_, (s) => (s.matched ? "success" : "warning")),
+          ),
+        ],
+      ),
       Show({
         when: computed(system_, (s) => !!s.error),
         ok() {
@@ -638,44 +814,68 @@ function SystemProxyPanel(vm$) {
           );
         },
       }),
-      View({ dataset: { t: "proxy-page-system-proxy-actions" }, class: "mt-4 flex flex-wrap gap-2" }, [
-        Timeless.weui.Button(
-          {
-            store: new Timeless.ui.ButtonCore({
-              onClick() {
-                vm$.methods.enableSystemProxy();
-              },
-            }),
-            disabled: vm$.state.busy,
-          },
-          [Icon({ name: "power", size: 15 }), "设置系统代理"],
-        ),
-        Timeless.weui.Button(
-          {
-            store: new Timeless.ui.ButtonCore({
-              variant: "outline",
-              onClick() {
-                vm$.methods.disableSystemProxy();
-              },
-            }),
-            disabled: vm$.state.busy,
-          },
-          [Icon({ name: "power-off", size: 15 }), "取消系统代理"],
-        ),
-      ]),
+      View(
+        {
+          dataset: { t: "proxy-page-system-proxy-actions" },
+          class: "mt-4 flex flex-wrap gap-2",
+        },
+        [
+          Timeless.weui.Button(
+            {
+              store: new Timeless.ui.ButtonCore({
+                onClick() {
+                  vm$.methods.enableSystemProxy();
+                },
+              }),
+              disabled: vm$.state.busy,
+            },
+            [Icon({ name: "power", size: 15 }), "设置系统代理"],
+          ),
+          Timeless.weui.Button(
+            {
+              store: new Timeless.ui.ButtonCore({
+                variant: "outline",
+                onClick() {
+                  vm$.methods.disableSystemProxy();
+                },
+              }),
+              disabled: vm$.state.busy,
+            },
+            [Icon({ name: "power-off", size: 15 }), "取消系统代理"],
+          ),
+        ],
+      ),
     ],
   );
 }
 
+function certSourceLabel(source) {
+  if (source === "sunny_net") return "SunnyNet (内置)";
+  if (source === "mitmproxy") return "mitmproxy (第三方)";
+  if (source === "configured") return "用户配置";
+  if (source === "generated") return "本机生成";
+  return source || "未知";
+}
+
 function CertificatePanel(vm$) {
   const cert_ = computed(vm$.state.status, (s) => s.certificate || {});
-  const detail_ = computed(cert_, (c) => c.detail || {});
   return SectionPanel(
     {
       title: "证书管理",
       subtitle: computed(cert_, (c) => c.name || "-"),
       icon: "shield-check",
       actions: [
+        Timeless.weui.Button(
+          {
+            store: new Timeless.ui.ButtonCore({
+              onClick() {
+                vm$.methods.generateCert(true);
+              },
+            }),
+            disabled: vm$.state.busy,
+          },
+          [Icon({ name: "badge-check", size: 15 }), "安装根证书"],
+        ),
         Timeless.weui.Button(
           {
             store: new Timeless.ui.ButtonCore({
@@ -702,27 +902,226 @@ function CertificatePanel(vm$) {
       ],
     },
     [
-      View({ dataset: { t: "proxy-page-certificate-summary-grid" }, class: "grid gap-3 md:grid-cols-3" }, [
-        InfoItem("信任状态", computed(cert_, (c) => {
-          if (!c.installed) return "未安装";
-          if (c.trusted) return "已安装并信任";
-          return "已安装，未信任";
-        }), "badge-check", computed(cert_, (c) => {
-          if (c.trusted) return "success";
-          if (c.installed) return "warning";
-          return "danger";
-        })),
-        InfoItem("有效期至", computed(detail_, (d) => asText(d.not_after)), "calendar"),
-        InfoItem("根 CA", computed(detail_, (d) => boolText(d.is_ca)), "shield"),
-      ]),
-      View({ dataset: { t: "proxy-page-certificate-detail-grid" }, class: "mt-3 grid gap-3 md:grid-cols-2" }, [
-        InfoItem("Subject CN", computed(detail_, (d) => d.subject_common_name || "-"), "user-round"),
-        InfoItem("Issuer CN", computed(detail_, (d) => d.issuer_common_name || "-"), "stamp"),
-        InfoItem("序列号", computed(detail_, (d) => d.serial_number || "-"), "hash"),
-        InfoItem("SHA256", computed(detail_, (d) => d.fingerprint_sha256 || "-"), "fingerprint"),
-      ]),
+      // Certificate cards
       Show({
-        when: computed(cert_, (c) => !!c.install_status_error || !!c.parse_error),
+        when: computed(
+          cert_,
+          (c) => !c.all_certificates || c.all_certificates.length === 0,
+        ),
+        ok() {
+          return View(
+            {
+              dataset: { t: "proxy-page-certificate-empty" },
+              class: "text-sm text-zinc-500 dark:text-zinc-400",
+            },
+            ["未检测到证书"],
+          );
+        },
+        else() {
+          return View(
+            {
+              dataset: { t: "proxy-page-certificate-cards" },
+              class: "space-y-3",
+            },
+            [
+              For({
+                each: computed(cert_, (t) => {
+                  return t.all_certificates || [];
+                }),
+                render(entry) {
+                  return View(
+                    {
+                      dataset: {
+                        t: "proxy-page-certificate-card",
+                        active: entry.is_active ? "true" : "false",
+                      },
+                      class: cn([
+                        "rounded-lg border p-4",
+                        computed(entry.is_active, (active) =>
+                          active
+                            ? "border-emerald-200 bg-emerald-50/60 dark:border-emerald-900 dark:bg-emerald-950/20"
+                            : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950",
+                        ),
+                      ]),
+                    },
+                    [
+                      View(
+                        {
+                          dataset: { t: "proxy-page-certificate-card-header" },
+                          class: "flex items-start justify-between gap-3",
+                        },
+                        [
+                          View(
+                            {
+                              dataset: {
+                                t: "proxy-page-certificate-card-title",
+                              },
+                              class: "min-w-0",
+                            },
+                            [
+                              View(
+                                {
+                                  dataset: {
+                                    t: "proxy-page-certificate-card-name-row",
+                                  },
+                                  class: "flex items-center gap-2",
+                                },
+                                [
+                                  View(
+                                    {
+                                      dataset: {
+                                        t: "proxy-page-certificate-card-name",
+                                      },
+                                      class:
+                                        "truncate text-base font-semibold text-zinc-900 dark:text-zinc-100",
+                                    },
+                                    [entry.name || "-"],
+                                  ),
+                                  Show({
+                                    when: !!entry.is_active,
+                                    ok() {
+                                      return View(
+                                        {
+                                          dataset: {
+                                            t: "proxy-page-certificate-card-active-badge",
+                                          },
+                                          class:
+                                            "inline-flex h-5 items-center rounded-full bg-emerald-100 px-2 text-xs font-medium text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300",
+                                        },
+                                        ["当前使用"],
+                                      );
+                                    },
+                                  }),
+                                ],
+                              ),
+                              View(
+                                {
+                                  dataset: {
+                                    t: "proxy-page-certificate-card-source",
+                                  },
+                                  class:
+                                    "mt-0.5 text-xs text-zinc-500 dark:text-zinc-400",
+                                },
+                                [certSourceLabel(entry.source)],
+                              ),
+                            ],
+                          ),
+                          Show({
+                            when: !!entry.installed,
+                            ok() {
+                              return Timeless.weui.Button(
+                                {
+                                  store: new Timeless.ui.ButtonCore({
+                                    variant: "outline",
+                                    size: "sm",
+                                    onClick() {
+                                      vm$.methods.uninstallCertByName(
+                                        entry.name,
+                                      );
+                                    },
+                                  }),
+                                  disabled: vm$.state.busy,
+                                },
+                                [Icon({ name: "trash-2", size: 13 }), "卸载"],
+                              );
+                            },
+                          }),
+                        ],
+                      ),
+                      View(
+                        {
+                          dataset: { t: "proxy-page-certificate-card-grid" },
+                          class: "mt-3 grid gap-3 sm:grid-cols-2",
+                        },
+                        [
+                          InfoItem({
+                            label: "信任状态",
+                            value: computed(entry, (e) => {
+                              if (!e.installed) return "未安装";
+                              if (e.trusted) return "已安装并信任";
+                              return "已安装，未信任";
+                            }),
+                            icon: "badge-check",
+                            tone: computed(entry, (e) => {
+                              if (e.trusted) return "success";
+                              if (e.installed) return "warning";
+                              return "neutral";
+                            }),
+                          }),
+                          InfoItem({
+                            label: "有效期至",
+                            value: computed(entry, (e) =>
+                              e.detail && e.detail.not_after
+                                ? String(e.detail.not_after).slice(0, 10)
+                                : "-",
+                            ),
+                            icon: "calendar",
+                          }),
+                        ],
+                      ),
+                      Show({
+                        when: computed(
+                          entry,
+                          (e) => e.risk_warnings && e.risk_warnings.length > 0,
+                        ),
+                        ok() {
+                          return View(
+                            {
+                              dataset: {
+                                t: "proxy-page-certificate-card-risks",
+                              },
+                              class:
+                                "mt-3 rounded-md border border-red-200 bg-red-50 p-3 dark:border-red-900 dark:bg-red-950/30",
+                            },
+                            [
+                              For({
+                                each: computed(entry, (t) => {
+                                  return t.risk_warnings || [];
+                                }),
+                                render(msg) {
+                                  return View(
+                                    {
+                                      dataset: {
+                                        t: "proxy-page-certificate-card-risk-item",
+                                      },
+                                      class:
+                                        "flex items-start gap-1.5 text-xs text-red-700 dark:text-red-300",
+                                    },
+                                    [
+                                      Icon({
+                                        name: "alert-triangle",
+                                        size: 13,
+                                      }),
+                                      View(
+                                        {
+                                          dataset: {
+                                            t: "proxy-page-certificate-card-risk-text",
+                                          },
+                                          class: "min-w-0",
+                                        },
+                                        [msg],
+                                      ),
+                                    ],
+                                  );
+                                },
+                              }),
+                            ],
+                          );
+                        },
+                      }),
+                    ],
+                  );
+                },
+              }),
+            ],
+          );
+        },
+      }),
+      Show({
+        when: computed(
+          cert_,
+          (c) => !!c.install_status_error || !!c.parse_error,
+        ),
         ok() {
           return View(
             {
@@ -739,67 +1138,6 @@ function CertificatePanel(vm$) {
           );
         },
       }),
-      View(
-        {
-          dataset: { t: "proxy-page-certificate-actions-and-generate" },
-          class: "mt-5 border-t border-zinc-100 pt-5 dark:border-zinc-900",
-        },
-        [
-          View({ dataset: { t: "proxy-page-certificate-generate-form" }, class: "grid gap-4 lg:grid-cols-[minmax(0,1fr)_160px]" }, [
-            FieldBlock("证书名称", Input({ store: vm$.ui.certName })),
-            FieldBlock("有效年限", NumberInput({ store: vm$.ui.certYears })),
-          ]),
-          View({ dataset: { t: "proxy-page-certificate-action-buttons" }, class: "mt-4 flex flex-wrap gap-2" }, [
-            Timeless.weui.Button(
-              {
-                store: new Timeless.ui.ButtonCore({
-                  variant: "outline",
-                  onClick() {
-                    vm$.methods.generateCert(false);
-                  },
-                }),
-                disabled: vm$.state.busy,
-              },
-              [Icon({ name: "key-round", size: 15 }), "生成"],
-            ),
-            Timeless.weui.Button(
-              {
-                store: new Timeless.ui.ButtonCore({
-                  onClick() {
-                    vm$.methods.generateCert(true);
-                  },
-                }),
-                disabled: vm$.state.busy,
-              },
-              [Icon({ name: "badge-check", size: 15 }), "生成并安装"],
-            ),
-            Timeless.weui.Button(
-              {
-                store: new Timeless.ui.ButtonCore({
-                  variant: "secondary",
-                  onClick() {
-                    vm$.methods.installCert();
-                  },
-                }),
-                disabled: vm$.state.busy,
-              },
-              [Icon({ name: "badge-check", size: 15 }), "安装/信任"],
-            ),
-            Timeless.weui.Button(
-              {
-                store: new Timeless.ui.ButtonCore({
-                  variant: "outline",
-                  onClick() {
-                    vm$.methods.uninstallCert();
-                  },
-                }),
-                disabled: vm$.state.busy,
-              },
-              [Icon({ name: "trash-2", size: 15 }), "移除"],
-            ),
-          ]),
-        ],
-      ),
       Show({
         when: vm$.state.showPEM,
         ok() {
@@ -842,58 +1180,76 @@ export default function ProxyPageView(props) {
             "border-b border-zinc-200 bg-white px-6 py-5 dark:border-zinc-800 dark:bg-zinc-950",
         },
         [
-          View({ dataset: { t: "proxy-page-header-row" }, class: "flex flex-wrap items-center justify-between gap-3" }, [
-            View({ dataset: { t: "proxy-page-header-title-block" }, class: "min-w-0" }, [
+          View(
+            {
+              dataset: { t: "proxy-page-header-row" },
+              class: "flex flex-wrap items-center justify-between gap-3",
+            },
+            [
               View(
                 {
-                  dataset: { t: "proxy-page-title" },
-                  class:
-                    "text-2xl font-semibold text-zinc-950 dark:text-zinc-50",
-                },
-                ["代理配置"],
-              ),
-              View(
-                {
-                  dataset: { t: "proxy-page-subtitle" },
-                  class: "mt-1 text-sm text-zinc-500 dark:text-zinc-400",
-                },
-                ["端口、系统代理、TUN 和根证书"],
-              ),
-            ]),
-            View({ dataset: { t: "proxy-page-header-actions" }, class: "flex flex-wrap items-center gap-2" }, [
-              Pill(
-                {
-                  tone: computed(vm$.state.status, (s) =>
-                    statusTone(s.service?.status),
-                  ),
+                  dataset: { t: "proxy-page-header-title-block" },
+                  class: "min-w-0",
                 },
                 [
-                  Icon({ name: "activity", size: 13 }),
-                  computed(vm$.state.status, (s) =>
-                    serviceStatusText(s.service?.status),
+                  View(
+                    {
+                      dataset: { t: "proxy-page-title" },
+                      class:
+                        "text-2xl font-semibold text-zinc-950 dark:text-zinc-50",
+                    },
+                    ["代理配置"],
+                  ),
+                  View(
+                    {
+                      dataset: { t: "proxy-page-subtitle" },
+                      class: "mt-1 text-sm text-zinc-500 dark:text-zinc-400",
+                    },
+                    ["端口、系统代理、TUN 和根证书"],
                   ),
                 ],
               ),
-              Timeless.weui.Button(
+              View(
                 {
-                  store: new Timeless.ui.ButtonCore({
-                    variant: "outline",
-                    onClick() {
-                      vm$.methods.load();
-                    },
-                  }),
-                  disabled: vm$.state.loading,
+                  dataset: { t: "proxy-page-header-actions" },
+                  class: "flex flex-wrap items-center gap-2",
                 },
-                [Icon({ name: "refresh-cw", size: 15 }), "刷新"],
+                [
+                  Pill(
+                    {
+                      tone: computed(vm$.state.status, (s) =>
+                        statusTone(s.service?.status),
+                      ),
+                    },
+                    [
+                      Icon({ name: "activity", size: 13 }),
+                      computed(vm$.state.status, (s) =>
+                        serviceStatusText(s.service?.status),
+                      ),
+                    ],
+                  ),
+                  Timeless.weui.Button(
+                    {
+                      store: new Timeless.ui.ButtonCore({
+                        variant: "outline",
+                        onClick() {
+                          vm$.methods.load();
+                        },
+                      }),
+                      disabled: vm$.state.loading,
+                    },
+                    [Icon({ name: "refresh-cw", size: 15 }), "刷新"],
+                  ),
+                ],
               ),
-            ]),
-          ]),
+            ],
+          ),
         ],
       ),
       ScrollView({ store: vm$.ui.scroll, class: "flex-1" }, [
         View({ dataset: { t: "proxy-page-content" }, class: "p-6" }, [
           Show({
-            when: vm$.state.error,
+            when: computed(vm$.state.error, (t) => !!t),
             ok() {
               return View(
                 {
@@ -926,7 +1282,7 @@ export default function ProxyPageView(props) {
                 [
                   ServicePanel(vm$),
                   SystemProxyPanel(vm$),
-                  ConfigPanel(vm$),
+                  // ConfigPanel(vm$),
                   CertificatePanel(vm$),
                 ],
               );

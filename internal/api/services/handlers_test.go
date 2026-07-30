@@ -32,7 +32,6 @@ func TestHandleChannelsFeedUpsert(t *testing.T) {
 	accountA := &model.Account{
 		PlatformId: "wxchannels",
 		ExternalId: "finder_a",
-		Username:   "finder_a",
 		Nickname:   "account A",
 		Timestamps: model.Timestamps{CreatedAt: 1, UpdatedAt: 1},
 	}
@@ -52,7 +51,6 @@ func TestHandleChannelsFeedUpsert(t *testing.T) {
 	accountB := &model.Account{
 		PlatformId: "wxchannels",
 		ExternalId: "finder_b",
-		Username:   "finder_b",
 		Nickname:   "account B",
 		Timestamps: model.Timestamps{CreatedAt: 2, UpdatedAt: 2},
 	}
@@ -98,7 +96,6 @@ func TestHandleChannelsFeed_NilParameters(t *testing.T) {
 	account := &model.Account{
 		PlatformId: "wxchannels",
 		ExternalId: "test",
-		Username:   "test",
 		Nickname:   "test",
 		Timestamps: model.Timestamps{CreatedAt: 1, UpdatedAt: 1},
 	}
@@ -143,7 +140,6 @@ func TestHandleChannelsFeed_AccountUpdate(t *testing.T) {
 	account1 := &model.Account{
 		PlatformId: "wxchannels",
 		ExternalId: "updater",
-		Username:   "updater",
 		Nickname:   "old nickname",
 		Timestamps: model.Timestamps{CreatedAt: 1, UpdatedAt: 1},
 	}
@@ -162,7 +158,6 @@ func TestHandleChannelsFeed_AccountUpdate(t *testing.T) {
 	account2 := &model.Account{
 		PlatformId: "wxchannels",
 		ExternalId: "updater",
-		Username:   "updater",
 		Nickname:   "new nickname",
 		Timestamps: model.Timestamps{CreatedAt: 2, UpdatedAt: 2},
 	}
@@ -202,7 +197,6 @@ func TestHandleChannelsFeed_StaleOwnerLinkRemoval(t *testing.T) {
 	legitimate := &model.Account{
 		PlatformId: "wxchannels",
 		ExternalId: "real_owner",
-		Username:   "real_owner",
 		Nickname:   "Real Owner",
 		Timestamps: model.Timestamps{CreatedAt: 1, UpdatedAt: 1},
 	}
@@ -215,7 +209,6 @@ func TestHandleChannelsFeed_StaleOwnerLinkRemoval(t *testing.T) {
 		Id:         "wxchannels:wrong_owner",
 		PlatformId: "wxchannels",
 		ExternalId: "wrong_owner",
-		Username:   "wrong_owner",
 		Nickname:   "Wrong",
 		Timestamps: model.Timestamps{CreatedAt: 2, UpdatedAt: 2},
 	}

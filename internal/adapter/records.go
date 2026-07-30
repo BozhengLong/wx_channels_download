@@ -26,7 +26,6 @@ type PlatformBrowserProfile struct {
 	ContentSourceURL  string      `json:"content_source_url"`
 	ContentCoverURL   string      `json:"content_cover_url"`
 	AccountExternalId string      `json:"account_external_id"`
-	AccountUsername   string      `json:"account_username"`
 	AccountNickname   string      `json:"account_nickname"`
 	AccountAvatarURL  string      `json:"account_avatar_url"`
 	Raw               interface{} `json:"raw"`
@@ -39,7 +38,6 @@ type BrowseRecorder interface {
 type RecordResult struct {
 	AccountReady      bool
 	AccountExternalID string
-	AccountUsername   string
 }
 
 func RecordLoadedProfile(db *gorm.DB, recorder BrowseRecorder, logger zerolog.Logger, profile *PlatformBrowserProfile) RecordResult {
@@ -49,27 +47,22 @@ func RecordLoadedProfile(db *gorm.DB, recorder BrowseRecorder, logger zerolog.Lo
 	}
 
 	result.AccountExternalID = strings.TrimSpace(profile.AccountExternalId)
-	result.AccountUsername = strings.TrimSpace(profile.AccountUsername)
-	if result.AccountExternalID == "" {
-		result.AccountExternalID = result.AccountUsername
-	}
 
 	if db != nil && result.AccountExternalID != "" {
-		result.AccountReady = UpsertAccount(db, logger, profile, result.AccountExternalID, result.AccountUsername)
+		result.AccountReady = UpsertAccount(db, logger, profile, result.AccountExternalID)
 	}
 	if recorder != nil {
-		RecordBrowse(recorder, logger, profile, result.AccountExternalID, result.AccountUsername)
+		RecordBrowse(recorder, logger, profile, result.AccountExternalID)
 	}
 	return result
 }
 
-func UpsertAccount(db *gorm.DB, logger zerolog.Logger, profile *PlatformBrowserProfile, accountExternalID, accountUsername string) bool {
+func UpsertAccount(db *gorm.DB, logger zerolog.Logger, profile *PlatformBrowserProfile, accountExternalID string) bool {
 	now := util.NowMillis()
 	acc := model.Account{
 		Id:         profile.PlatformId + ":" + accountExternalID,
 		PlatformId: profile.PlatformId,
 		ExternalId: accountExternalID,
-		Username:   accountUsername,
 		Nickname:   profile.AccountNickname,
 		AvatarURL:  profile.AccountAvatarURL,
 		Timestamps: model.Timestamps{
@@ -91,7 +84,6 @@ func UpsertAccount(db *gorm.DB, logger zerolog.Logger, profile *PlatformBrowserP
 	}
 
 	if err := db.Model(&existingAccount).Updates(map[string]any{
-		"username":   accountUsername,
 		"nickname":   profile.AccountNickname,
 		"avatar_url": profile.AccountAvatarURL,
 		"updated_at": now,
@@ -101,11 +93,10 @@ func UpsertAccount(db *gorm.DB, logger zerolog.Logger, profile *PlatformBrowserP
 	return true
 }
 
-func RecordBrowse(recorder BrowseRecorder, logger zerolog.Logger, profile *PlatformBrowserProfile, accountExternalID, accountUsername string) {
+func RecordBrowse(recorder BrowseRecorder, logger zerolog.Logger, profile *PlatformBrowserProfile, accountExternalID string) {
 	if err := recorder.RecordBrowseHistory(profile.ContentExternalId, services.BrowseHistoryInfo{
 		PlatformId:        profile.PlatformId,
 		AccountExternalId: accountExternalID,
-		AccountUsername:   accountUsername,
 		AccountNickname:   profile.AccountNickname,
 		AccountAvatarURL:  profile.AccountAvatarURL,
 		ContentType:       profile.ContentType,

@@ -20,37 +20,17 @@ func init() {
 
 // DownloadConfig 微信视频号下载配置
 type DownloadConfig struct {
-	SavePath      string  `json:"save_path"`
-	Filename      string  `json:"filename"`
-	Spec          *string `json:"spec"`
-	Suffix        string  `json:"suffix"`
-	DownloadCover bool    `json:"download_cover"`
-	Overwrite     bool    `json:"overwrite"`
-	Duplicate     bool    `json:"duplicate"`
-	ConvertMP3    bool    `json:"convert_mp3"`
-	UploadCloud   bool    `json:"upload_cloud"`
+	Filename  string  `json:"filename"`
+	Spec      *string `json:"spec"`
+	Suffix    string  `json:"suffix"`
+	Overwrite bool    `json:"overwrite"`
+	Duplicate bool    `json:"duplicate"`
 }
 
 type handler struct{}
 
 func (h *handler) PlatformID() string { return PlatformID }
 
-// joinLivePayload is a minimal struct to detect joinLive response format.
-// The frontend merges the joinLive data with feed profile info before sending.
-type joinLivePayload struct {
-	LiveSdkInfo *struct {
-		LiveCdnUrl string `json:"liveCdnUrl"`
-	} `json:"liveSdkInfo"`
-	LiveInfo *struct {
-		LiveId    string `json:"liveId"`
-		StartTime int    `json:"startTime"`
-	} `json:"liveInfo"`
-	LiveDescription string                   `json:"liveDescription"`
-	Nickname        string                   `json:"nickname"`
-	Username        string                   `json:"username"`
-	AnchorContact   *scraper.ChannelsContact `json:"anchorContact"`
-	Contact         *scraper.ChannelsContact `json:"contact"`
-}
 
 func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*types.DownloadTaskResult, error) {
 	var config DownloadConfig
@@ -59,7 +39,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	}
 
 	// 直播流检测：joinLive 响应包含 liveSdkInfo
-	var jl joinLivePayload
+	var jl scraper.JoinLivePayload
 	if json.Unmarshal(contentJSON, &jl) == nil && jl.LiveSdkInfo != nil && jl.LiveSdkInfo.LiveCdnUrl != "" {
 		return buildLiveDownloadTask(&jl, config)
 	}
@@ -84,7 +64,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	}
 	var spec string
 	if config.Spec == nil {
-		// 前端未传入 spec 字段时，根据配置决定是否自动挑选清晰度
 		if !GetChannelsConfig().DownloadDefaultHighest {
 			spec = PickSpec(&obj)
 		}
@@ -99,10 +78,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			coverURL = candidate
 		}
 	}
-	savePath := config.SavePath
-	if savePath == "" {
-		savePath = "/downloads/wx_channels"
-	}
+	savePath := "/downloads"
 
 	contact, _ := pickAccountContact(&obj)
 	decryptKey := parseKeyFromExtension(ext)
@@ -133,7 +109,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			"decode_key":   decryptKey,
 		})
 		coverResource := model.DownloadResource{
-			Name:       title + ".jpg",
+			Name:       title,
 			Kind:       "cover",
 			UniqueID:   content.ExternalId + "_cover",
 			MergeOrder: 0,
@@ -147,7 +123,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		info := &types.DownloadTaskResult{
 			Task: &model.DownloadTaskV1{
 				Name:         title,
-				UniqueID:     content.ExternalId,
+				UniqueID:     BuildDownloadTaskUniqueID(content.ExternalId, config),
 				PlatformId:   PlatformID,
 				Status:       model.TaskStatusWaiting,
 				SavePath:     savePath,
@@ -235,7 +211,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		return &types.DownloadTaskResult{
 			Task: &model.DownloadTaskV1{
 				Name:         title,
-				UniqueID:     content.ExternalId,
+				UniqueID:     BuildDownloadTaskUniqueID(content.ExternalId, config),
 				PlatformId:   PlatformID,
 				Status:       model.TaskStatusWaiting,
 				SavePath:     savePath,
@@ -266,10 +242,14 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		"content_url": content.URL,
 	})
 
+	resourceUniqueID := content.ExternalId
+	if config.Spec != nil && *config.Spec != "" {
+		resourceUniqueID = content.ExternalId + "_" + *config.Spec
+	}
 	videoResource := model.DownloadResource{
 		Name:     title,
 		Kind:     "video",
-		UniqueID: content.ExternalId,
+		UniqueID: resourceUniqueID,
 		Extra:    decryptExtraJSON,
 	}
 	if ve, ok := ext.(*model.ContentVideo); ok {
@@ -284,27 +264,11 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		DownloadResource: videoResource,
 		Endpoints: []model.DownloadEndpoint{videoEndpoint},
 	}}
-	if config.DownloadCover && coverURL != "" {
-		resources = append(resources, &types.ResourceInfo{
-			DownloadResource: model.DownloadResource{
-				Name:       title + ".jpg",
-				Kind:       "cover",
-				UniqueID:   content.ExternalId + "_cover",
-				MergeOrder: 1,
-				Extra:      baseExtraJSON,
-			},
-			Endpoints: []model.DownloadEndpoint{{
-				Protocol: "https",
-				URL:      coverURL,
-				Enabled:  1,
-			}},
-		})
-	}
 
 	return &types.DownloadTaskResult{
 		Task: &model.DownloadTaskV1{
 			Name:         title,
-			UniqueID:     content.ExternalId,
+			UniqueID:     BuildDownloadTaskUniqueID(content.ExternalId, config),
 			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
 			SavePath:     savePath,
@@ -323,7 +287,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 //
 // UniqueID 使用 liveId + sessionStartTime 组合，以区分同一直播的不同直播场次
 // （例如直播中断后又重新开播，每次开播的 startTime 不同）。
-func buildLiveDownloadTask(jl *joinLivePayload, config DownloadConfig) (*types.DownloadTaskResult, error) {
+func buildLiveDownloadTask(jl *scraper.JoinLivePayload, config DownloadConfig) (*types.DownloadTaskResult, error) {
 	liveId := ""
 	sessionStartTime := int64(0)
 	if jl.LiveInfo != nil {
@@ -362,10 +326,7 @@ func buildLiveDownloadTask(jl *joinLivePayload, config DownloadConfig) (*types.D
 		}
 	}
 
-	savePath := config.SavePath
-	if savePath == "" {
-		savePath = "/downloads/wx_channels"
-	}
+	savePath := "/downloads/wx_channels"
 
 	now := time.Now().Unix()
 	configJSON, _ := json.Marshal(buildConfigJSON(config))
@@ -397,7 +358,6 @@ func buildLiveDownloadTask(jl *joinLivePayload, config DownloadConfig) (*types.D
 		Id:         BuildAccountID(authorUsername),
 		PlatformId: wxchannels,
 		ExternalId: authorUsername,
-		Username:   authorUsername,
 		Nickname:   authorNickname,
 		AvatarURL:  authorAvatarURL,
 		Timestamps: model.Timestamps{
@@ -482,6 +442,33 @@ func sanitizeBGMName(name string) string {
 	return r.Replace(name)
 }
 
+// BuildDownloadTaskUniqueID computes a unique task ID from the content ID and download configuration.
+//
+// The ID ensures that different download modes of the same content — cover-only (.jpg),
+// mp3 conversion, picture album, or video at different quality specs — each produce
+// distinct tasks without duplicate conflicts.
+//
+// Formats:
+//   - Cover-only:            {externalID}_cover           (config.Suffix == ".jpg")
+//   - Picture album:         {externalID}_picture         (isPicture)
+//   - MP3 + spec:           {externalID}_{spec}_mp3      (config.Suffix == ".mp3", config.Spec set)
+//   - MP3 (default):         {externalID}_mp3             (config.Suffix == ".mp3")
+//   - Video + spec:         {externalID}_{spec}           (config.Spec set)
+//   - Video (default):       {externalID}                 (config.Spec is nil)
+func BuildDownloadTaskUniqueID(externalID string, config DownloadConfig) string {
+	if config.Suffix == ".jpg" {
+		return externalID + "_cover"
+	}
+	var suffix string
+	if config.Spec != nil && *config.Spec != "" {
+		suffix = "_" + *config.Spec
+	}
+	if config.Suffix == ".mp3" {
+		suffix += "_mp3"
+	}
+	return externalID + suffix
+}
+
 // buildExtraJSON 构建 resource.Extra JSON 字符串。
 // decodeKey 非空时表示该资源需要解密，会记录在 Extra 中供后处理管线判断。
 func buildExtraJSON(id, title, spec string, createdAt int64, author string, decodeKey string) string {
@@ -502,27 +489,22 @@ func buildExtraJSON(id, title, spec string, createdAt int64, author string, deco
 	return string(data)
 }
 
-// buildConfigJSON returns a map containing only the config fields whose value is true.
+// buildConfigJSON returns a map containing only the config fields whose value is set / true.
 // This keeps config_json compact by omitting empty/false fields.
 func buildConfigJSON(config DownloadConfig) map[string]any {
 	m := make(map[string]any)
 	if config.Suffix != "" {
 		m["suffix"] = config.Suffix
-	}
-	if config.DownloadCover {
-		m["download_cover"] = true
+		// Postprocess pipeline reads convert_mp3 from config_json.
+		if config.Suffix == ".mp3" {
+			m["convert_mp3"] = true
+		}
 	}
 	if config.Overwrite {
 		m["overwrite"] = true
 	}
 	if config.Duplicate {
 		m["duplicate"] = true
-	}
-	if config.ConvertMP3 {
-		m["convert_mp3"] = true
-	}
-	if config.UploadCloud {
-		m["upload_cloud"] = true
 	}
 	return m
 }

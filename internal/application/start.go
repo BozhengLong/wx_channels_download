@@ -17,8 +17,9 @@ import (
 	"github.com/ltaoo/velo"
 	velodatabase "github.com/ltaoo/velo/database"
 
-	webchannels "wx_channel/internal/adapter/wxchannels"
-	webmp "wx_channel/internal/adapter/wxmp"
+	"wx_channel/internal/adapterctx"
+	wxchannelsadapter "wx_channel/internal/adapter/wxchannels"
+	wxmpadapter "wx_channel/internal/adapter/wxmp"
 	_ "wx_channel/internal/adapter/69shuba"
 	"wx_channel/internal/admin"
 	"wx_channel/internal/api"
@@ -28,8 +29,6 @@ import (
 	"wx_channel/internal/events"
 	"wx_channel/internal/interceptor"
 	"wx_channel/internal/webassets"
-	"wx_channel/pkg/scraper/wxchannels"
-	scraperwxmp "wx_channel/pkg/scraper/wxmp"
 	"wx_channel/pkg/system"
 )
 
@@ -37,7 +36,6 @@ import (
 func Start(cfg *config.Config) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	certFiles := config.LoadCertFiles()
 
 	fmt.Printf("\nv%v\n", cfg.Version)
 	fmt.Printf("问题反馈 https://github.com/ltaoo/wx_channels_download/issues\n\n")
@@ -45,7 +43,7 @@ func Start(cfg *config.Config) {
 	zerolog.SetGlobalLevel(zerolog.InfoLevel)
 	zerolog.TimeFieldFormat = time.RFC3339Nano
 	log_filepath := filepath.Join(cfg.WorkDir, "app.log")
-	log_file, err := os.OpenFile(log_filepath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+	log_file, err := os.OpenFile(log_filepath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0666)
 	if err != nil {
 		color.Red(fmt.Sprintf("创建日志文件失败，%s\n\n", err))
 		return
@@ -68,15 +66,17 @@ func Start(cfg *config.Config) {
 
 	api_cfg := api.NewAPIConfig(cfg, false)
 	staticAssets := webassets.NewRegistry()
-	if err := wxchannels.RegisterStaticAssets(staticAssets); err != nil {
+	if err := wxchannelsadapter.RegisterStaticAssets(staticAssets); err != nil {
 		color.Red(fmt.Sprintf("注册视频号静态资源失败: %v", err))
 		return
 	}
-	if err := scraperwxmp.RegisterStaticAssets(staticAssets); err != nil {
+	if err := wxmpadapter.RegisterStaticAssets(staticAssets); err != nil {
 		color.Red(fmt.Sprintf("注册公众号静态资源失败: %v", err))
 		return
 	}
 	bus := events.NewBus()
+	adapterCtx := adapterctx.AdapterContext{DB: b.DB, Logger: logger, Bus: bus}
+	certFiles := config.LoadCertFiles()
 	interceptor_srv := interceptor.NewInterceptorServer(cfg, certFiles)
 	interceptor_srv.SetLog(log_file)
 	interceptor_srv.SubscribeEvents(bus)
@@ -90,26 +90,30 @@ func Start(cfg *config.Config) {
 	} else {
 		tableData = append(tableData, []string{"下载目录", api_cfg.DownloadDir})
 	}
-	channels_interceptor_cfg := webchannels.NewConfig(cfg)
-	channels_interceptor_cfg.RegisterPlugins(interceptor_srv.Interceptor, b.DB, logger, bus)
-	mp_interceptor_cfg := webmp.NewConfig(cfg)
-	mp_interceptor_cfg.RegisterPlugins(interceptor_srv.Interceptor, b.DB, logger, bus)
+	channels_interceptor_cfg := wxchannelsadapter.NewConfig(cfg)
+	mp_interceptor_cfg := wxmpadapter.NewConfig(cfg)
+	plugins := make([]interface{}, 0)
+	plugins = append(plugins, channels_interceptor_cfg.GetPlugins(adapterCtx)...)
+	plugins = append(plugins, mp_interceptor_cfg.GetPlugins(adapterCtx)...)
+	for _, p := range plugins {
+		interceptor_srv.Interceptor.AddPostPlugin(p)
+	}
 	if channels_interceptor_cfg.HasGlobalScript() {
 		tableData = append(tableData, []string{"全局脚本", channels_interceptor_cfg.GlobalScriptFilepath()})
 	}
 	pterm.DefaultTable.WithHasHeader().WithData(tableData).Render()
 	fmt.Println()
 
-	api_srv := api.NewAPIServer(api_cfg, &logger, b.DB, staticAssets)
-	channelsWebsocketRoutes := webchannels.NewWebsocketRoutes(api_cfg.ChannelsRefreshInterval, b.DB, api_cfg.CloudflareSphCookie, api_cfg.RemoteServerMode)
+	api_srv := api.NewAPIServer(api_cfg, &adapterCtx.Logger, adapterCtx.DB, staticAssets)
+	api_srv.SubscribeEvents(adapterCtx.Bus)
+	admin_srv := admin.NewAdminServer(cfg, b, adapterCtx.Bus)
+
+	channelsWebsocketRoutes := wxchannelsadapter.NewWebsocketRoutes(api_cfg.ChannelsRefreshInterval, adapterCtx.DB, api_cfg.CloudflareSphCookie, api_cfg.RemoteServerMode)
 	channelsWebsocketRoutes.RegisterRoutes(api_srv.APIClient)
-	mpRoutes := webmp.NewRoutes(cfg, false, &logger, b.DB)
+	mpRoutes := wxmpadapter.NewRoutes(cfg, false, &adapterCtx.Logger, adapterCtx.DB)
 	mpRoutes.RegisterRoutes(api_srv.APIClient)
-	api_srv.SubscribeEvents(bus)
-	api_srv.APIClient.SubscribeEvents(bus)
-	webchannels.RegisterLifecycleHooks(bus, b.DB, &logger)
-	webmp.RegisterLifecycleHooks(bus, b.DB, &logger)
-	admin_srv := admin.NewAdminServer(cfg, b, bus)
+	wxchannelsadapter.RegisterLifecycleHooks(adapterCtx)
+	wxmpadapter.RegisterLifecycleHooks(adapterCtx)
 
 	cleanup := func() {
 		fmt.Printf("\n正在关闭下载器...\n")

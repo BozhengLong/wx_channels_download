@@ -44,7 +44,6 @@ func TestToAccount_Media(t *testing.T) {
 	want := &model.Account{
 		PlatformId: "wxchannels",
 		ExternalId: "test_user",
-		Username:   "test_user",
 		Nickname:   "测试用户",
 		AvatarURL:  "https://example.com/avatar.jpg",
 	}
@@ -53,9 +52,6 @@ func TestToAccount_Media(t *testing.T) {
 	}
 	if got.ExternalId != want.ExternalId {
 		t.Errorf("ExternalId = %q, want %q", got.ExternalId, want.ExternalId)
-	}
-	if got.Username != want.Username {
-		t.Errorf("Username = %q, want %q", got.Username, want.Username)
 	}
 	if got.Nickname != want.Nickname {
 		t.Errorf("Nickname = %q, want %q", got.Nickname, want.Nickname)
@@ -295,7 +291,6 @@ func TestBuildBrowseRecord_MediaVideo(t *testing.T) {
 		PlatformId:        "wxchannels",
 		VisitedTimes:      1,
 		AccountExternalId: "test_user",
-		AccountUsername:   "test_user",
 		AccountNickname:   "测试用户",
 		AccountAvatarURL:  "https://img.example.com/avatar.jpg",
 		ContentType:       "media",
@@ -325,9 +320,6 @@ func TestBuildBrowseRecord_TrimWhitespace(t *testing.T) {
 	if r.AccountExternalId != "user_with_spaces" {
 		t.Errorf("AccountExternalId = %q, want %q", r.AccountExternalId, "user_with_spaces")
 	}
-	if r.AccountUsername != "user_with_spaces" {
-		t.Errorf("AccountUsername = %q, want %q", r.AccountUsername, "user_with_spaces")
-	}
 }
 
 func TestBuildBrowseRecord_ExtraDataDefaults(t *testing.T) {
@@ -342,7 +334,6 @@ func TestBuildBrowseRecord_ExtraDataDefaults(t *testing.T) {
 		PlatformId:        "wxchannels",
 		VisitedTimes:      1,
 		AccountExternalId: "user_003",
-		AccountUsername:   "user_003",
 		AccountNickname:   "",
 		AccountAvatarURL:  "",
 		ContentType:       "",
