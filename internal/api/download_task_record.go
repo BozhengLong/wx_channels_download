@@ -13,22 +13,27 @@ import (
 // DownloadTaskRecord 是下载任务的统一摘要结构。
 // REST 列表项和 WebSocket task 字段必须共同使用该结构。
 type DownloadTaskRecord struct {
-	ID         int                      `json:"id"`
-	Name       string                   `json:"name"`
-	Status     int                      `json:"status"`
-	SavePath   string                   `json:"save_path"`
+	ID           int                      `json:"id"`
+	ContentID    *string                  `json:"content_id,omitempty"`
+	ParentTaskID *int                     `json:"parent_task_id,omitempty"`
+	RootTaskID   int                      `json:"root_task_id"`
+	RelationType string                   `json:"relation_type,omitempty"`
+	ChildCount   int                      `json:"child_count"`
+	Name         string                   `json:"name"`
+	Status       int                      `json:"status"`
+	SavePath     string                   `json:"save_path"`
 	ConfigJSON   string                   `json:"config_json"`
 	MetadataJSON string                   `json:"metadata_json"`
-	URL        string                   `json:"url"`
-	Size       int64                    `json:"size"`
-	Downloaded int64                    `json:"downloaded"`
-	Speed      int64                    `json:"speed"`
-	Progress   float64                  `json:"progress"`
-	Error      string                   `json:"error"`
-	Files      []DownloadTaskFileRecord `json:"files"`
-	FileCount  int                      `json:"file_count"`
-	CreatedAt  int64                    `json:"created_at"`
-	UpdatedAt  int64                    `json:"updated_at"`
+	URL          string                   `json:"url"`
+	Size         int64                    `json:"size"`
+	Downloaded   int64                    `json:"downloaded"`
+	Speed        int64                    `json:"speed"`
+	Progress     float64                  `json:"progress"`
+	Error        string                   `json:"error"`
+	Files        []DownloadTaskFileRecord `json:"files"`
+	FileCount    int                      `json:"file_count"`
+	CreatedAt    int64                    `json:"created_at"`
+	UpdatedAt    int64                    `json:"updated_at"`
 }
 
 // DownloadTaskFileRecord 是 Task 下单个 Resource 的前端文件节点。
@@ -186,6 +191,23 @@ func (c *APIClient) buildDownloadTaskRecords(tasks []model.DownloadTaskV1) ([]Do
 		speedByResource[aggregate.ResourceID] = aggregate.Speed
 	}
 
+	type childAggregate struct {
+		ParentTaskID int `gorm:"column:parent_task_id"`
+		Count        int `gorm:"column:count"`
+	}
+	var childAggregates []childAggregate
+	if err := c.db.Model(&model.DownloadTaskV1{}).
+		Select("parent_task_id, COUNT(*) AS count").
+		Where("parent_task_id IN ? AND deleted_at IS NULL", taskIDs).
+		Group("parent_task_id").
+		Scan(&childAggregates).Error; err != nil {
+		return nil, err
+	}
+	childCountByTask := make(map[int]int, len(childAggregates))
+	for _, aggregate := range childAggregates {
+		childCountByTask[aggregate.ParentTaskID] = aggregate.Count
+	}
+
 	for _, task := range tasks {
 		totalSize := sizeByTask[task.Id]
 		if totalSize <= 0 {
@@ -235,9 +257,14 @@ func (c *APIClient) buildDownloadTaskRecords(tasks []model.DownloadTaskV1) ([]Do
 			})
 		}
 		records = append(records, DownloadTaskRecord{
-			ID:     task.Id,
-			Name:   task.Name,
-			Status: task.Status,
+			ID:           task.Id,
+			ContentID:    task.ContentId,
+			ParentTaskID: task.ParentTaskID,
+			RootTaskID:   task.RootTaskID,
+			RelationType: task.RelationType,
+			ChildCount:   childCountByTask[task.Id],
+			Name:         task.Name,
+			Status:       task.Status,
 			SavePath:     task.SavePath,
 			ConfigJSON:   task.ConfigJSON,
 			MetadataJSON: task.MetadataJSON,

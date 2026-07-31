@@ -91,7 +91,8 @@ func NewScenario(maxConcurrent int) *ScenarioBuilder {
 		Tracker: &EventTracker{},
 	}
 	b.Store = NewMockStore(nil)
-	b.Engine = hermes.New(b.Store, nil, b.Tracker.Record, maxConcurrent, "")
+	b.Engine = hermes.New(b.Store, nil, maxConcurrent, "")
+	b.Engine.SetEventHandler(b.Tracker.Record)
 	return b
 }
 
@@ -192,22 +193,22 @@ func taskFilePath(info *hermes.Task, endpointURL string) (string, error) {
 // SingleFileHTTPTask creates a Task for a single-file HTTP download.
 func SingleFileHTTPTask(id int, name string, saveDir string, url string) *hermes.Task {
 	return &hermes.Task{
-		ID:           id,
-		Name:         name,
-		SavePath:     saveDir,
-		ResourceID:   id * 100,
-		URL:          url,
+		ID:         id,
+		Name:       name,
+		SavePath:   saveDir,
+		ResourceID: id * 100,
+		URL:        url,
 	}
 }
 
 // CollectionTask creates a Task with multiple resources.
 func CollectionTask(id int, saveDir string, resources ...hermes.Resource) *hermes.Task {
 	return &hermes.Task{
-		ID:        id,
-		Name:      "collection",
-		SavePath:  saveDir,
+		ID:         id,
+		Name:       "collection",
+		SavePath:   saveDir,
 		ResourceID: 0,
-		Resources: resources,
+		Resources:  resources,
 	}
 }
 

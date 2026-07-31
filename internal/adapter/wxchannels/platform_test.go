@@ -4,11 +4,10 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"wx_channel/internal/database/model"
 	scraper "wx_channel/pkg/scraper/wxchannels"
+	"wx_channel/pkg/testui/assert"
+	"wx_channel/pkg/testui/require"
 )
 
 func TestBuildDownloadTaskVideoCreatesSingleResource(t *testing.T) {
@@ -104,6 +103,8 @@ func TestBuildDownloadTask_LiveStream_DetectsJoinLiveContent(t *testing.T) {
 
 	// ---- Verify DownloadTaskV1 ----
 	t.Run("DownloadTaskV1", func(t *testing.T) {
+		require.NotNil(t, info.Task.ContentId)
+		assert.Equal(t, "wxchannels:2078967496773105135", *info.Task.ContentId)
 		assert.Equal(t, "谁可以无缘无故给我刷个岛", info.Task.Name)
 		assert.Equal(t, model.TaskStatusWaiting, info.Task.Status)
 		assert.Equal(t, "/downloads/wx_channels", info.Task.SavePath)

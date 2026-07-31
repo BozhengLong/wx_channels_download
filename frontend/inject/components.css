@@ -12,6 +12,7 @@
   --popup-menu-bg-color: #dcdcdc;
   --popup-menu-hover-color: #d0d0d0;
   --wx-dl-card-gap: 12px;
+  --wx-dl-page-card-width: 928px;
   --wx-skeleton-bg: rgba(0, 0, 0, 0.08);
   --wx-skeleton-highlight: rgba(255, 255, 255, 0.56);
 }

@@ -3,6 +3,7 @@ package wxmp
 import (
 	"testing"
 
+	"wx_channel/internal/database/model"
 	scraper "wx_channel/pkg/scraper/wxmp"
 )
 
@@ -14,6 +15,7 @@ func TestArticleConversions(t *testing.T) {
 		CommentID:       "comment-id",
 		UserName:        "gh_example",
 		NickName:        "示例公众号",
+		Signature:       "示例签名",
 		RoundHeadImg:    "https://example.com/avatar.jpg",
 		Title:           "文章标题",
 		Desc:            "文章摘要",
@@ -33,7 +35,7 @@ func TestArticleConversions(t *testing.T) {
 	if content.Id != "wxmp:biz-id" || content.PlatformId != PlatformID {
 		t.Fatalf("content identity = (%q, %q)", content.Id, content.PlatformId)
 	}
-	if content.ContentType != "article" || content.ExternalId2 != "comment-id" {
+	if content.ContentType != "article" || content.ExternalId2 != "123" {
 		t.Fatalf("content = %#v", content)
 	}
 
@@ -44,12 +46,15 @@ func TestArticleConversions(t *testing.T) {
 	if account.Id != "wxmp:gh_example" {
 		t.Fatalf("account = %#v", account)
 	}
+	if account.Signature != "示例签名" {
+		t.Fatalf("account signature = %q", account.Signature)
+	}
 
 	history, err := ArticleToHistory(data)
 	if err != nil {
 		t.Fatalf("ArticleToHistory: %v", err)
 	}
-	if history.PlatformId != PlatformID || history.ContentExternalId != "biz-id" {
+	if history.PlatformId != PlatformID || history.ExternalId != "biz-id" {
 		t.Fatalf("history = %#v", history)
 	}
 
@@ -57,7 +62,7 @@ func TestArticleConversions(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ArticleToContentArticle: %v", err)
 	}
-	if article.ContentId != content.Id || article.AuthorName != "作者" {
+	if article.Id != content.Id || article.Type != model.ContentArticleTypeHTML || article.HTML != "<p>正文</p>" || article.WordCount != 2 {
 		t.Fatalf("article = %#v", article)
 	}
 }

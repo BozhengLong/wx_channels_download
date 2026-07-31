@@ -94,12 +94,8 @@ func (c *APIClient) handleCompatContentListWithType(ctx *gin.Context, forceConte
 	}
 
 	contentIDs := make([]string, 0, len(contents))
-	downloadTaskIDs := make([]int, 0, len(contents))
 	for _, content := range contents {
 		contentIDs = append(contentIDs, content.Id)
-		if content.DownloadTaskId != nil && *content.DownloadTaskId > 0 {
-			downloadTaskIDs = append(downloadTaskIDs, *content.DownloadTaskId)
-		}
 	}
 
 	accountsByContentID := map[string][]gin.H{}
@@ -133,15 +129,6 @@ func (c *APIClient) handleCompatContentListWithType(ctx *gin.Context, forceConte
 		}
 	}
 
-	tasksByID := map[int]model.DownloadTask{}
-	if len(downloadTaskIDs) > 0 {
-		var tasks []model.DownloadTask
-		_ = db.Where("id IN ?", downloadTaskIDs).Find(&tasks).Error
-		for _, task := range tasks {
-			tasksByID[task.Id] = task
-		}
-	}
-
 	list := make([]gin.H, 0, len(contents))
 	for _, content := range contents {
 		publishTime := int64(0)
@@ -149,11 +136,6 @@ func (c *APIClient) handleCompatContentListWithType(ctx *gin.Context, forceConte
 			publishTime = *content.PublishTime
 		}
 		// metadata := platformJSONMap(content.Metadata)
-		var task model.DownloadTask
-		if content.DownloadTaskId != nil {
-			task = tasksByID[*content.DownloadTaskId]
-		}
-		downloadPath := firstNonEmpty(content.DownloadPath, task.Filepath, task.OutputPath)
 		// mimeType := firstNonEmpty(
 		// 	toCompatString(metadata["mime_type"]),
 		// 	task.MimeType,
@@ -168,31 +150,30 @@ func (c *APIClient) handleCompatContentListWithType(ctx *gin.Context, forceConte
 		// 	platformOutputFormatFromMimeType(mimeType),
 		// )
 		list = append(list, gin.H{
-			"id":                   content.Id,
-			"platform_id":          content.PlatformId,
-			"platform_name":        platformNameOf(content.PlatformId),
+			"id":            content.Id,
+			"platform_id":   content.PlatformId,
+			"platform_name": platformNameOf(content.PlatformId),
 			// "platform_favicon_url": scraper.FaviconDataURL(content.PlatformId),
-			"content_type":         content.ContentType,
+			"content_type": content.ContentType,
 			// "source_content_type":  toCompatString(metadata["source_content_type"]),
 			// "output_format":        outputFormat,
 			// "mime_type":            mimeType,
-			"external_id":          content.ExternalId,
-			"external_id1":         content.ExternalId,
-			"external_id2":         content.ExternalId2,
-			"external_id3":         content.ExternalId3,
-			"title":                content.Title,
-			"description":          content.Description,
-			"url":                  content.URL,
-			"content_url":          content.URL,
-			"source_url":           content.SourceURL,
-			"cover_url":            content.CoverURL,
-			"file_size":            content.FileSize,
-			"publish_time":         publishTime,
-			"download_task_id":     content.DownloadTaskId,
-			"download_status":      content.DownloadStatus,
-			"download_path":        downloadPath,
-			"error_msg":            content.ErrorMsg,
-			"accounts":             accountsByContentID[content.Id],
+			"external_id":     content.ExternalId,
+			"external_id1":    content.ExternalId,
+			"external_id2":    content.ExternalId2,
+			"external_id3":    content.ExternalId3,
+			"title":           content.Title,
+			"description":     content.Description,
+			"url":             content.URL,
+			"content_url":     content.URL,
+			"source_url":      content.SourceURL,
+			"cover_url":       content.CoverURL,
+			"file_size":       content.FileSize,
+			"publish_time":    publishTime,
+			"download_status": content.DownloadStatus,
+			"download_path":   content.DownloadPath,
+			"error_msg":       content.ErrorMsg,
+			"accounts":        accountsByContentID[content.Id],
 		})
 	}
 	result.Ok(ctx, gin.H{"list": list, "page": page, "page_size": size, "total": total})

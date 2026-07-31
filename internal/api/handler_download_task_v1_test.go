@@ -13,10 +13,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/rs/zerolog"
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 	"github.com/glebarez/sqlite"
+	"github.com/rs/zerolog"
 	"gorm.io/gorm"
 
 	"wx_channel/internal/database/model"
@@ -24,6 +22,8 @@ import (
 	"wx_channel/internal/download/types"
 	"wx_channel/pkg/hermes"
 	"wx_channel/pkg/hermes/protocol"
+	"wx_channel/pkg/testui/assert"
+	"wx_channel/pkg/testui/require"
 )
 
 type savePathTestPlatformHandler struct {
@@ -56,6 +56,13 @@ func (h *savePathTestPlatformHandler) BuildDownloadTask(_ json.RawMessage, confi
 			Status:     model.TaskStatusWaiting,
 			SavePath:   "/platform/hard-coded/path",
 		},
+		Content: &model.Content{
+			Id:          "api_test_save_path:content-1",
+			PlatformId:  "api_test_save_path",
+			ContentType: "video",
+			ExternalId:  "content-1",
+			Title:       "platform-file.bin",
+		},
 		Resources: []*types.ResourceInfo{{
 			DownloadResource: videoResource,
 			Endpoints:        []model.DownloadEndpoint{videoEndpoint},
@@ -64,7 +71,7 @@ func (h *savePathTestPlatformHandler) BuildDownloadTask(_ json.RawMessage, confi
 	if cfg.DownloadCover {
 		info.Resources = append(info.Resources, &types.ResourceInfo{
 			DownloadResource: model.DownloadResource{Name: "platform-file.jpg", Kind: "cover", MergeOrder: 1},
-			Endpoints: []model.DownloadEndpoint{{Protocol: "HTTP", URL: h.endpointURL + "/cover", Enabled: 1}},
+			Endpoints:        []model.DownloadEndpoint{{Protocol: "HTTP", URL: h.endpointURL + "/cover", Enabled: 1}},
 		})
 	}
 	return info, nil
@@ -79,6 +86,7 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 	require.NoError(t, err)
 	sqlDB.SetMaxOpenConns(1)
 	require.NoError(t, db.AutoMigrate(
+		&model.Content{},
 		&model.DownloadTaskV1{},
 		&model.DownloadResource{},
 		&model.DownloadEndpoint{},
@@ -107,7 +115,7 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 			DownloadDir: expectedSaveDir,
 		},
 	}
-	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, nil, 1, "")
+	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, 1, "")
 	client.downloader.RegisterProtocol(protocol.NewHTTPDriver())
 	defer client.downloader.PauseAll()
 
@@ -139,6 +147,10 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 
 	result := response.Data.Tasks[0].Data
 	assert.Equal(t, model.TaskStatusPreparing, result.Task.Status)
+	require.NotNil(t, result.Task.ContentId)
+	assert.Equal(t, "api_test_save_path:content-1", *result.Task.ContentId)
+	assert.Nil(t, result.Task.ParentTaskID)
+	assert.Equal(t, result.Task.Id, result.Task.RootTaskID)
 	var cfg map[string]any
 	require.NoError(t, json.Unmarshal(savePathTestHandler.config, &cfg))
 	assert.True(t, cfg["download_cover"].(bool))
@@ -151,6 +163,8 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 
 	var persisted model.DownloadTaskV1
 	require.NoError(t, db.First(&persisted, result.Task.Id).Error)
+	require.NotNil(t, persisted.ContentId)
+	assert.Equal(t, "api_test_save_path:content-1", *persisted.ContentId)
 	assert.Equal(t, expectedSaveDir, persisted.SavePath)
 	assert.DirExists(t, expectedSaveDir)
 
@@ -170,6 +184,8 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 	record, err := client.buildDownloadTaskRecord(persisted.Id)
 	require.NoError(t, err)
 	require.NotNil(t, record)
+	assert.Equal(t, persisted.Id, record.RootTaskID)
+	assert.Zero(t, record.ChildCount)
 	require.Len(t, record.Files, 2)
 	assert.Equal(t, 2, record.FileCount)
 	assert.Equal(t, "video", record.Files[0].Kind)
@@ -210,7 +226,7 @@ func TestHandleCreateDownloadTaskByURLV1InfersFilenameExtension(t *testing.T) {
 		logger: &nopLogger,
 		cfg:    &APIConfig{WorkDir: workDir, DownloadDir: workDir},
 	}
-	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, nil, 1, "")
+	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, 1, "")
 	client.downloader.RegisterProtocol(protocol.NewHTTPDriver())
 	defer client.downloader.PauseAll()
 
@@ -304,6 +320,74 @@ func TestHandleListDownloadTaskV1IncludesLatestFailure(t *testing.T) {
 	assert.Equal(t, response.Data.List[0], message.Tasks[0])
 }
 
+func TestHandleListDownloadTaskV1FiltersAndReportsLineage(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(
+		&model.DownloadTaskV1{},
+		&model.DownloadResource{},
+		&model.DownloadEndpoint{},
+		&model.DownloadSegment{},
+		&model.DownloadConnection{},
+	))
+
+	now := time.Now().UnixMilli()
+	root := model.DownloadTaskV1{
+		Name:       "root",
+		PlatformId: "wxchannels",
+		Status:     model.TaskStatusWaiting,
+		SavePath:   t.TempDir(),
+		Timestamps: model.Timestamps{CreatedAt: now, UpdatedAt: now},
+	}
+	require.NoError(t, db.Create(&root).Error)
+	root.RootTaskID = root.Id
+	require.NoError(t, db.Model(&root).Update("root_task_id", root.RootTaskID).Error)
+
+	childOne := model.DownloadTaskV1{
+		ParentTaskID: &root.Id,
+		RootTaskID:   root.Id,
+		RelationType: model.TaskRelationDiscovered,
+		Name:         "child-one",
+		PlatformId:   "wxchannels",
+		Status:       model.TaskStatusWaiting,
+		SavePath:     root.SavePath,
+		Timestamps:   model.Timestamps{CreatedAt: now, UpdatedAt: now},
+	}
+	childTwo := childOne
+	childTwo.Name = "child-two"
+	require.NoError(t, db.Create(&childOne).Error)
+	require.NoError(t, db.Create(&childTwo).Error)
+
+	nopLogger := zerolog.Nop()
+	client := &APIClient{db: db, logger: &nopLogger}
+	rootRecord, err := client.buildDownloadTaskRecord(root.Id)
+	require.NoError(t, err)
+	require.NotNil(t, rootRecord)
+	assert.Equal(t, 2, rootRecord.ChildCount)
+
+	recorder := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(recorder)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/v1/download_task/list?parent_task_id="+strconv.Itoa(root.Id), nil)
+	client.handleListDownloadTaskV1(ctx)
+
+	var response struct {
+		Code int `json:"code"`
+		Data struct {
+			List []DownloadTaskRecord `json:"list"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+	assert.Zero(t, response.Code, recorder.Body.String())
+	require.Len(t, response.Data.List, 2)
+	for _, record := range response.Data.List {
+		require.NotNil(t, record.ParentTaskID)
+		assert.Equal(t, root.Id, *record.ParentTaskID)
+		assert.Equal(t, root.Id, record.RootTaskID)
+		assert.Equal(t, model.TaskRelationDiscovered, record.RelationType)
+	}
+}
+
 func TestHandleListDownloadTaskV1ReturnsFractionalProgress(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -318,10 +402,10 @@ func TestHandleListDownloadTaskV1ReturnsFractionalProgress(t *testing.T) {
 
 	now := time.Now().UnixMilli()
 	task := model.DownloadTaskV1{
-		Name:         "progress.bin",
-		Status:       model.TaskStatusDownloading,
-		SavePath:     t.TempDir(),
-		Timestamps:   model.Timestamps{CreatedAt: now, UpdatedAt: now},
+		Name:       "progress.bin",
+		Status:     model.TaskStatusDownloading,
+		SavePath:   t.TempDir(),
+		Timestamps: model.Timestamps{CreatedAt: now, UpdatedAt: now},
 	}
 	require.NoError(t, db.Create(&task).Error)
 	resource := model.DownloadResource{
@@ -416,7 +500,7 @@ func TestHandleCreateDownloadTaskByURLV1AppliesFilenameTemplate(t *testing.T) {
 		logger: &nopLogger,
 		cfg:    &APIConfig{WorkDir: workDir, DownloadDir: workDir, FilenameTemplate: template},
 	}
-	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, nil, 1, template)
+	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, 1, template)
 	client.downloader.RegisterProtocol(protocol.NewHTTPDriver())
 	defer client.downloader.PauseAll()
 
@@ -466,4 +550,3 @@ func TestHandleCreateDownloadTaskByURLV1AppliesFilenameTemplate(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []byte("png-data"), content)
 }
-

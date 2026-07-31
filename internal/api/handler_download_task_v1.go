@@ -17,10 +17,11 @@ import (
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/tasklineage"
 	"wx_channel/internal/download/types"
 	"wx_channel/internal/events"
-	"wx_channel/pkg/hermes"
 	result "wx_channel/internal/util"
+	"wx_channel/pkg/hermes"
 )
 
 // CreateDownloadTaskV1Request 创建下载任务请求
@@ -30,22 +31,24 @@ type CreateDownloadTaskV1Request struct {
 
 // CreateDownloadTaskV1Body 创建下载任务请求体
 type CreateDownloadTaskV1Body struct {
-	Platform string          `json:"platform"` // 内容平台
-	Content  json.RawMessage `json:"content"`  // 平台内容原始 JSON
-	Config   DownloadConfig  `json:"config"`   // 下载配置
+	Platform     string          `json:"platform"`       // 内容平台
+	Content      json.RawMessage `json:"content"`        // 平台内容原始 JSON
+	Config       DownloadConfig  `json:"config"`         // 下载配置
+	ParentTaskID *int            `json:"parent_task_id"` // 可选，发现当前内容的父任务
+	RelationType string          `json:"relation_type"`  // 可选，默认 discovered
 }
 
 // DownloadConfig 下载配置
 type DownloadConfig struct {
-	SavePath      string `json:"save_path"`
-	Filename      string `json:"filename"`
+	SavePath      string          `json:"save_path"`
+	Filename      string          `json:"filename"`
 	Spec          json.RawMessage `json:"spec"`
-	Suffix        string `json:"suffix"`       // 文件后缀，如 ".mp3" 表示下载后转换为 mp3
-	DownloadCover bool   `json:"download_cover"`
-	Overwrite     bool   `json:"overwrite"`
-	Duplicate     bool   `json:"duplicate"`
-	ConvertMP3    bool   `json:"convert_mp3"`  // 下载后转换为 mp3
-	UploadCloud   bool   `json:"upload_cloud"` // 下载后上传云存储
+	Suffix        string          `json:"suffix"` // 文件后缀，如 ".mp3" 表示下载后转换为 mp3
+	DownloadCover bool            `json:"download_cover"`
+	Overwrite     bool            `json:"overwrite"`
+	Duplicate     bool            `json:"duplicate"`
+	ConvertMP3    bool            `json:"convert_mp3"`  // 下载后转换为 mp3
+	UploadCloud   bool            `json:"upload_cloud"` // 下载后上传云存储
 }
 
 // taskV1IDBody 通用 task_id 请求体
@@ -60,10 +63,12 @@ type CreateDownloadTaskByURLRequest struct {
 
 // CreateDownloadTaskByURLBody 通过资源地址创建下载任务请求体
 type CreateDownloadTaskByURLBody struct {
-	URL      string         `json:"url"`       // 资源下载地址，必填
-	SavePath string         `json:"save_path"` // 保存路径
-	Filename string         `json:"filename"`  // 文件名（可选，默认从URL提取）
-	Config   DownloadConfig `json:"config"`    // 下载配置
+	URL          string         `json:"url"`       // 资源下载地址，必填
+	SavePath     string         `json:"save_path"` // 保存路径
+	Filename     string         `json:"filename"`  // 文件名（可选，默认从URL提取）
+	Config       DownloadConfig `json:"config"`    // 下载配置
+	ParentTaskID *int           `json:"parent_task_id"`
+	RelationType string         `json:"relation_type"`
 }
 
 // resolveDownloadSaveDir 统一解析下载任务保存目录。
@@ -191,12 +196,12 @@ func (c *APIClient) prepareDownloadTaskV1Single(body CreateDownloadTaskV1Body) (
 		"platform":       body.Platform,
 		"task_name":      info.Task.Name,
 		"save_path":      savePath,
-		"resources":       resources,
-		"tree":            tree,
-		"resource_count":  len(info.Resources),
-		"endpoint_count":  totalEndpoints,
-		"content":         info.Content,
-		"account":         info.Account,
+		"resources":      resources,
+		"tree":           tree,
+		"resource_count": len(info.Resources),
+		"endpoint_count": totalEndpoints,
+		"content":        info.Content,
+		"account":        info.Account,
 	}, nil
 }
 
@@ -550,24 +555,32 @@ func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (r
 	// 写入数据库
 	now := time.Now().UnixMilli()
 	task = *info.Task
+	if content != nil && content.Id != "" {
+		contentID := content.Id
+		task.ContentId = &contentID
+	}
 	task.Name = taskName
 	task.Status = model.TaskStatusWaiting
 	task.SavePath = savePath
 	task.CreatedAt = now
 	task.UpdatedAt = now
+	if err := tasklineage.Apply(c.db, &task, body.ParentTaskID, body.RelationType); err != nil {
+		return nil, err
+	}
 	if err := c.db.Create(&task).Error; err != nil {
 		c.logger.Error().Str("platform", body.Platform).Err(err).Msg("下载任务写入数据库失败")
 		return nil, fmt.Errorf("创建下载任务失败: %w", err)
 	}
+	if err := tasklineage.FinalizeRoot(c.db, &task); err != nil {
+		return nil, err
+	}
 	c.logger.Info().Int("task_id", task.Id).Str("task_name", task.Name).Str("platform", body.Platform).Str("save_path", task.SavePath).Msg("下载任务已写入数据库")
 
-	// 将 Content 关联到下载任务，供后处理管道使用
+	// 保存 Content
 	if content != nil {
-		taskID := task.Id
-		content.DownloadTaskId = &taskID
 		content.UpdatedAt = now
 		if err := c.db.Save(content).Error; err != nil {
-			return nil, fmt.Errorf("保存 Content 关联失败: %w", err)
+			return nil, fmt.Errorf("保存 Content 失败: %w", err)
 		}
 	}
 
@@ -763,9 +776,15 @@ func (c *APIClient) createDownloadTaskByURLV1Single(body CreateDownloadTaskByURL
 	task.CreatedAt = now
 	task.UpdatedAt = now
 
+	if err := tasklineage.Apply(c.db, &task, body.ParentTaskID, body.RelationType); err != nil {
+		return nil, err
+	}
 	if err := c.db.Create(&task).Error; err != nil {
 		c.logger.Error().Str("url", body.URL).Err(err).Msg("URL 下载任务写入数据库失败")
 		return nil, fmt.Errorf("创建下载任务失败: %w", err)
+	}
+	if err := tasklineage.FinalizeRoot(c.db, &task); err != nil {
+		return nil, err
 	}
 
 	c.logger.Info().Int("task_id", task.Id).Str("url", body.URL).Str("save_path", savePath).Msg("URL 下载任务已写入数据库")
@@ -1078,6 +1097,12 @@ func (c *APIClient) handleListDownloadTaskV1(ctx *gin.Context) {
 	var total int64
 
 	query := c.db.Model(&model.DownloadTaskV1{}).Where("deleted_at IS NULL")
+	if parentTaskID, err := strconv.Atoi(ctx.Query("parent_task_id")); err == nil && parentTaskID > 0 {
+		query = query.Where("parent_task_id = ?", parentTaskID)
+	}
+	if rootTaskID, err := strconv.Atoi(ctx.Query("root_task_id")); err == nil && rootTaskID > 0 {
+		query = query.Where("root_task_id = ?", rootTaskID)
+	}
 	if statusFilter != "" {
 		parts := strings.Split(statusFilter, ",")
 		ints := make([]int, 0, len(parts))
@@ -1117,11 +1142,11 @@ func (c *APIClient) handleListDownloadTaskV1(ctx *gin.Context) {
 
 // ResourceTreeNode 资源树节点，用于前端渲染文件目录结构。
 type ResourceTreeNode struct {
-	Name     string              `json:"name"`
-	Type     string              `json:"type"` // "file" | "directory"
-	Kind     string              `json:"kind,omitempty"`
-	Endpoints []gin.H            `json:"endpoints,omitempty"`
-	Children []*ResourceTreeNode `json:"children,omitempty"`
+	Name      string              `json:"name"`
+	Type      string              `json:"type"` // "file" | "directory"
+	Kind      string              `json:"kind,omitempty"`
+	Endpoints []gin.H             `json:"endpoints,omitempty"`
+	Children  []*ResourceTreeNode `json:"children,omitempty"`
 }
 
 // buildResourceTree 将扁平的资源列表按路径拆分为目录树。

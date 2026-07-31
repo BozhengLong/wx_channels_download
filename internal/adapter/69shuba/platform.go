@@ -36,6 +36,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 
 	now := util.NowMillis()
 	content := &model.Content{
+		Id:          platformID + ":" + novel.ProfileURL,
 		PlatformId:  platformID,
 		ExternalId:  novel.ProfileURL,
 		ContentType: "novel",
@@ -68,5 +69,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	}
 	info.Account = account
 	info.Content = content
+	info.Task.ContentId = &content.Id
 	return info, nil
 }

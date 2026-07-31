@@ -3,6 +3,7 @@ package wxchannels
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog"
@@ -81,9 +82,15 @@ func BuildBrowseRecordFromObject(obj *scraper.ChannelsObject) *model.BrowseHisto
 	}
 
 	coverURL := ""
+	coverWidth := ""
+	coverHeight := ""
 	if len(obj.ObjectDesc.Media) > 0 {
-		coverURL = obj.ObjectDesc.Media[0].ThumbUrl
+		media := obj.ObjectDesc.Media[0]
+		coverURL = media.ThumbUrl
+		coverWidth = strconv.Itoa(int(media.Width))
+		coverHeight = strconv.Itoa(int(media.Height))
 	}
+	publishTime := int64(obj.CreateTime)
 
 	return &model.BrowseHistory{
 		Id:                browseID,
@@ -92,12 +99,15 @@ func BuildBrowseRecordFromObject(obj *scraper.ChannelsObject) *model.BrowseHisto
 		AccountExternalId: accountUsername,
 		AccountNickname:   obj.Contact.Nickname,
 		AccountAvatarURL:  obj.Contact.HeadUrl,
-		ContentType:       "video",
-		ContentExternalId: obj.ID,
-		ContentTitle:      obj.ObjectDesc.Description,
-		ContentURL:        ObjectURL(obj),
-		ContentSourceURL:  contentSourceURL,
-		ContentCoverURL:   coverURL,
+		Type:              "video",
+		ExternalId:        obj.ID,
+		Title:             obj.ObjectDesc.Description,
+		URL:               ObjectURL(obj),
+		SourceURL:         contentSourceURL,
+		CoverURL:          coverURL,
+		CoverWidth:        coverWidth,
+		CoverHeight:       coverHeight,
+		PublishTime:       &publishTime,
 		ExtraData:         string(extraData),
 		Timestamps: model.Timestamps{
 			CreatedAt: now,
@@ -128,12 +138,12 @@ func BuildBrowseRecord(profile *scraper.MediaProfile) *model.BrowseHistory {
 		AccountExternalId: accountUsername,
 		AccountNickname:   profile.Contact.Nickname,
 		AccountAvatarURL:  profile.Contact.AvatarURL,
-		ContentType:       profile.Type,
-		ContentExternalId: profile.Id,
-		ContentTitle:      profile.Title,
-		ContentURL:        profile.URL,
-		ContentSourceURL:  contentSourceURL,
-		ContentCoverURL:   profile.CoverURL,
+		Type:              profile.Type,
+		ExternalId:        profile.Id,
+		Title:             profile.Title,
+		URL:               profile.URL,
+		SourceURL:         contentSourceURL,
+		CoverURL:          profile.CoverURL,
 		ExtraData:         string(extraData),
 		Timestamps: model.Timestamps{
 			CreatedAt: now,

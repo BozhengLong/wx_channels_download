@@ -53,11 +53,11 @@ const (
 )
 
 const (
-	defaultSegmentCount  = 32
-	minimumSegmentSize   = int64(25 * 1024 * 1024)
-	progressInterval     = 500 * time.Millisecond
-	progressLogInterval  = 3 * time.Second
-	maxReadAttempts      = 3
+	defaultSegmentCount = 32
+	minimumSegmentSize  = int64(25 * 1024 * 1024)
+	progressInterval    = 500 * time.Millisecond
+	progressLogInterval = 3 * time.Second
+	maxReadAttempts     = 3
 )
 
 // Endpoint 是协议驱动需要的下载源信息。Headers 和 Cookies 仅传给驱动，
@@ -82,18 +82,18 @@ type Task struct {
 	ResourceID       int
 	Endpoints        []Endpoint
 	Resources        []Resource
-	Config   string // ConfigJSON from DB, download configuration for hooks
-	Metadata string // MetadataJSON from DB, content metadata for hooks
+	Config           string // ConfigJSON from DB, download configuration for hooks
+	Metadata         string // MetadataJSON from DB, content metadata for hooks
 }
 
 // Resource 是 Task 中可独立下载的文件资源。
 type Resource struct {
-	ID                int
-	Name              string
-	ResourceType      string            // "FILE" | "STREAM"
-	Endpoints         []Endpoint
-	Extra             map[string]string // 用户自定义字段，与下载无关，透传到 hook
-	Extension         string            // 用户指定的后缀，Content-Type 和 magic bytes 都不可用时使用（如 ".mp4"）
+	ID           int
+	Name         string
+	ResourceType string // "FILE" | "STREAM"
+	Endpoints    []Endpoint
+	Extra        map[string]string // 用户自定义字段，与下载无关，透传到 hook
+	Extension    string            // 用户指定的后缀，Content-Type 和 magic bytes 都不可用时使用（如 ".mp4"）
 }
 
 // SegmentRange 是协议无关的有限字节范围，两端均包含。
@@ -206,6 +206,7 @@ type OutputNameStore interface {
 // FILE 和 COLLECTION 由同一任务调度，STREAM 由录制调度器处理。
 type Engine struct {
 	mu               sync.Mutex
+	eventMu          sync.RWMutex
 	maxConcurrent    int
 	sem              chan struct{}
 	jobs             map[int]*job
@@ -249,7 +250,7 @@ func (j *job) cancellationReason() cancellationReason {
 	return j.reason
 }
 
-func New(store Store, logger Logger, onEvent EventHandler, maxConcurrent int, filenameTemplate string) *Engine {
+func New(store Store, logger Logger, maxConcurrent int, filenameTemplate string) *Engine {
 	if maxConcurrent <= 0 {
 		maxConcurrent = 3
 	}
@@ -259,11 +260,17 @@ func New(store Store, logger Logger, onEvent EventHandler, maxConcurrent int, fi
 		jobs:             make(map[int]*job),
 		store:            store,
 		logger:           logger,
-		onEvent:          onEvent,
 		drivers:          make(map[string]ProtocolDriver),
 		filenameTemplate: filenameTemplate,
 	}
 	return d
+}
+
+// SetEventHandler 设置任务生命周期和进度事件处理器。传入 nil 禁用事件回调。
+func (d *Engine) SetEventHandler(handler EventHandler) {
+	d.eventMu.Lock()
+	defer d.eventMu.Unlock()
+	d.onEvent = handler
 }
 
 // SetHooks 设置 JS hook 管理器。传入 nil 禁用 hook。
@@ -746,22 +753,22 @@ func extensionForContentType(contentType string) string {
 // contentTypeExtMap 精确 MIME type → 扩展名映射。
 // 优先于 mime.ExtensionsByType，用于处理特殊情况（如 .jpg vs .jpe）。
 var contentTypeExtMap = map[string]string{
-	"image/jpeg":         ".jpg",
-	"image/png":          ".png",
-	"image/gif":          ".gif",
-	"image/webp":         ".webp",
-	"image/avif":         ".avif",
-	"video/mp4":          ".mp4",
-	"video/webm":         ".webm",
-	"video/quicktime":    ".mov",
-	"video/x-msvideo":    ".avi",
-	"video/x-matroska":   ".mkv",
-	"audio/mpeg":         ".mp3",
-	"audio/mp4":          ".m4a",
-	"audio/aac":          ".aac",
-	"audio/ogg":          ".ogg",
-	"application/pdf":    ".pdf",
-	"application/zip":    ".zip",
+	"image/jpeg":       ".jpg",
+	"image/png":        ".png",
+	"image/gif":        ".gif",
+	"image/webp":       ".webp",
+	"image/avif":       ".avif",
+	"video/mp4":        ".mp4",
+	"video/webm":       ".webm",
+	"video/quicktime":  ".mov",
+	"video/x-msvideo":  ".avi",
+	"video/x-matroska": ".mkv",
+	"audio/mpeg":       ".mp3",
+	"audio/mp4":        ".m4a",
+	"audio/aac":        ".aac",
+	"audio/ogg":        ".ogg",
+	"application/pdf":  ".pdf",
+	"application/zip":  ".zip",
 }
 
 // detectContentTypeFromBytes 通过 magic bytes 检测文件类型。
@@ -1474,11 +1481,11 @@ func (d *Engine) invokeFinishHook(taskID int, filePathsStr string) {
 			})
 		}
 		resources = append(resources, ResourceInfo{
-			ID:         r.ID,
-			Name:       r.Name,
-			Kind:       r.ResourceType,
-			Extra:      r.Extra,
-			Endpoints:  endpoints,
+			ID:        r.ID,
+			Name:      r.Name,
+			Kind:      r.ResourceType,
+			Extra:     r.Extra,
+			Endpoints: endpoints,
 		})
 	}
 
@@ -1518,8 +1525,11 @@ func (d *Engine) failTask(taskID int, errMsg string) {
 }
 
 func (d *Engine) emit(taskID int, event EventType) {
-	if d.onEvent != nil {
-		d.onEvent(taskID, event)
+	d.eventMu.RLock()
+	handler := d.onEvent
+	d.eventMu.RUnlock()
+	if handler != nil {
+		handler(taskID, event)
 	}
 }
 

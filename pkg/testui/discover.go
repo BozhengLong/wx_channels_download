@@ -13,10 +13,10 @@ import (
 
 // TestFileInfo holds metadata for a single test file.
 type TestFileInfo struct {
-	Path        string     `json:"path"`         // "internal/testui/server_test.go"
-	Dir         string     `json:"dir"`          // "internal/testui"
+	Path        string     `json:"path"`         // "pkg/testui/server_test.go"
+	Dir         string     `json:"dir"`          // "pkg/testui"
 	Name        string     `json:"name"`         // "server_test.go"
-	PackagePath string     `json:"package_path"` // "wx_channel/internal/testui"
+	PackagePath string     `json:"package_path"` // "wx_channel/pkg/testui"
 	Tests       []TestInfo `json:"tests"`
 }
 

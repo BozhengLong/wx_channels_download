@@ -18,7 +18,7 @@ func TestBuildBrowseRecord(t *testing.T) {
 	if record == nil {
 		t.Fatal("BuildBrowseRecord returned nil")
 	}
-	if record.PlatformId != PlatformID || record.ContentExternalId != "biz_123_1_signature" {
+	if record.PlatformId != PlatformID || record.ExternalId != "biz_123_1_signature" {
 		t.Fatalf("record = %#v", record)
 	}
 	if record.AccountExternalId != "biz" || record.CreatedAt == 0 {

@@ -8,7 +8,7 @@ import (
 //go:embed tests.html
 var testUI embed.FS
 
-// TestUIPage returns the embedded test management HTML page.
+// TestUIPage returns the embedded reusable test management HTML page.
 func TestUIPage() (string, error) {
 	data, err := testUI.ReadFile("tests.html")
 	if err != nil {

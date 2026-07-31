@@ -17,9 +17,9 @@ import (
 )
 
 // PostProcessPipeline 根据用户提交的下载配置构建后处理管道。
-// pc.Values["config"] 即创建任务时提交的完整配置（包含 convert_mp3、upload_cloud、suffix 等字段）。
+// pc.Values["config"] 即创建任务时提交的完整配置。
 //
-// 管道链: decrypt → [convert_mp3] → [upload_cloud] → finalize
+// 管道链: decrypt → [convert_mp3] → finalize
 // decrypt 和 finalize 必然执行，中间节点按配置决定。
 func (h *handler) PostProcessPipeline(pc *pipeline.Context) *pipeline.Pipeline {
 	builder := pipeline.NewBuilder("wxchannels_postprocess").
@@ -27,20 +27,14 @@ func (h *handler) PostProcessPipeline(pc *pipeline.Context) *pipeline.Pipeline {
 		Add("finalize", finalizeNode)
 
 	cfg, _ := pc.Values["config"].(map[string]any)
-	enableConvertMP3, _ := cfg["convert_mp3"].(bool)
-	enableUploadCloud, _ := cfg["upload_cloud"].(bool)
+	suffix, _ := cfg["suffix"].(string)
+	enableConvertMP3 := suffix == ".mp3" || suffix == "mp3"
 
 	prevNode := "decrypt"
 	if enableConvertMP3 {
 		builder.Add("convert_mp3", convertMP3Node)
 		builder.Chain("decrypt", "convert_mp3")
 		prevNode = "convert_mp3"
-	}
-
-	if enableUploadCloud {
-		builder.Add("upload_cloud", uploadCloudNode)
-		builder.Chain(prevNode, "upload_cloud")
-		prevNode = "upload_cloud"
 	}
 
 	builder.Chain(prevNode, "finalize")
@@ -51,7 +45,6 @@ func (h *handler) PostProcessPipeline(pc *pipeline.Context) *pipeline.Pipeline {
 // Context values:
 //   - "input_file": path to the downloaded file
 //   - "decode_key": decrypt key as uint64
-//   - "enc_limit": encryption limit as uint64
 //   - "save_path": output directory
 //
 // Output:
@@ -73,10 +66,8 @@ var decryptNode = pipeline.NewFuncNode("decrypt", "decrypt", func(ctx context.Co
 		return fmt.Errorf("解析 decode_key 失败: %w", err)
 	}
 
-	encLimit, _ := pc.Values["enc_limit"].(uint64)
-
 	tmpFile := inputFile + ".tmp"
-	if err := scraper.DecryptFile(inputFile, tmpFile, key, encLimit); err != nil {
+	if err := scraper.DecryptFile(inputFile, tmpFile, key, 131072); err != nil {
 		_ = os.Remove(tmpFile)
 		return err
 	}
@@ -121,31 +112,6 @@ var convertMP3Node = pipeline.NewFuncNode("convert_mp3", "convert_mp3", func(ctx
 	}
 
 	pc.Values["mp3_file"] = mp3File
-	return nil
-})
-
-// uploadCloudNode uploads the MP3 file to cloud storage.
-// Context values:
-//   - "mp3_file": path to the MP3 file (如果未转 MP3 则为 decrypted_file)
-//   - "decrypted_file": fallback input if mp3_file is not set
-//
-// Output:
-//   - "upload_url": URL of the uploaded file (placeholder)
-var uploadCloudNode = pipeline.NewFuncNode("upload_cloud", "upload_cloud", func(ctx context.Context, pc *pipeline.Context) error {
-	uploadFile, _ := pc.Values["mp3_file"].(string)
-	if uploadFile == "" {
-		uploadFile, _ = pc.Values["decrypted_file"].(string)
-	}
-	if uploadFile == "" {
-		return fmt.Errorf("缺少待上传文件路径")
-	}
-
-	if _, err := os.Stat(uploadFile); err != nil {
-		return fmt.Errorf("待上传文件不存在: %w", err)
-	}
-
-	// TODO: implement actual cloud upload
-	pc.Values["upload_url"] = ""
 	return nil
 })
 

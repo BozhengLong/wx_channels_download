@@ -18,6 +18,7 @@ import (
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
+	"wx_channel/internal/download/tasklineage"
 	"wx_channel/internal/download/types"
 	"wx_channel/pkg/hermes"
 )
@@ -27,12 +28,12 @@ import (
 // ---------------------------------------------------------------------------
 
 type DownloadTaskService struct {
-	db           *gorm.DB
-	logger       *zerolog.Logger
-	downloader   *hermes.Engine
-	hookManager  *hermes.HookManager
-	workDir      string
-	downloadDir  string
+	db          *gorm.DB
+	logger      *zerolog.Logger
+	downloader  *hermes.Engine
+	hookManager *hermes.HookManager
+	workDir     string
+	downloadDir string
 }
 
 func NewDownloadTaskService(
@@ -66,9 +67,11 @@ type CreateDownloadTaskV1Request struct {
 }
 
 type CreateDownloadTaskV1Body struct {
-	Platform string          `json:"platform"`
-	Content  json.RawMessage `json:"content"`
-	Config   DownloadConfig   `json:"config"`
+	Platform     string          `json:"platform"`
+	Content      json.RawMessage `json:"content"`
+	Config       DownloadConfig  `json:"config"`
+	ParentTaskID *int            `json:"parent_task_id"`
+	RelationType string          `json:"relation_type"`
 }
 
 type DownloadConfig struct {
@@ -92,10 +95,12 @@ type CreateDownloadTaskByURLRequest struct {
 }
 
 type CreateDownloadTaskByURLBody struct {
-	URL      string         `json:"url"`
-	SavePath string         `json:"save_path"`
-	Filename string         `json:"filename"`
-	Config   DownloadConfig `json:"config"`
+	URL          string         `json:"url"`
+	SavePath     string         `json:"save_path"`
+	Filename     string         `json:"filename"`
+	Config       DownloadConfig `json:"config"`
+	ParentTaskID *int           `json:"parent_task_id"`
+	RelationType string         `json:"relation_type"`
 }
 
 // ---------------------------------------------------------------------------
@@ -148,15 +153,15 @@ type ResourceTreeNode struct {
 }
 
 type PrepareTaskResult struct {
-	Platform      string           `json:"platform"`
-	TaskName      string           `json:"task_name"`
-	SavePath      string           `json:"save_path"`
-	Resources     []ResourceDetail `json:"resources"`
+	Platform      string            `json:"platform"`
+	TaskName      string            `json:"task_name"`
+	SavePath      string            `json:"save_path"`
+	Resources     []ResourceDetail  `json:"resources"`
 	Tree          *ResourceTreeNode `json:"tree"`
-	ResourceCount int              `json:"resource_count"`
-	EndpointCount int              `json:"endpoint_count"`
-	Content       any              `json:"content"`
-	Account       any              `json:"account"`
+	ResourceCount int               `json:"resource_count"`
+	EndpointCount int               `json:"endpoint_count"`
+	Content       any               `json:"content"`
+	Account       any               `json:"account"`
 }
 
 type PrepareTaskByURLResult struct {
@@ -170,13 +175,13 @@ type PrepareTaskByURLResult struct {
 }
 
 type CreateTaskResult struct {
-	Task      model.DownloadTaskV1   `json:"task"`
-	Resource  model.DownloadResource `json:"resource"`
-	Endpoint  model.DownloadEndpoint `json:"endpoint"`
+	Task      model.DownloadTaskV1     `json:"task"`
+	Resource  model.DownloadResource   `json:"resource"`
+	Endpoint  model.DownloadEndpoint   `json:"endpoint"`
 	Resources []model.DownloadResource `json:"resources"`
 	Endpoints []model.DownloadEndpoint `json:"endpoints"`
-	Content   any                    `json:"content"`
-	Account   any                    `json:"account"`
+	Content   any                      `json:"content"`
+	Account   any                      `json:"account"`
 }
 
 type CreateTaskByURLResult struct {
@@ -198,6 +203,11 @@ type TaskListResult struct {
 
 type DownloadTaskRecord struct {
 	ID           int                      `json:"id"`
+	ContentID    *string                  `json:"content_id,omitempty"`
+	ParentTaskID *int                     `json:"parent_task_id,omitempty"`
+	RootTaskID   int                      `json:"root_task_id"`
+	RelationType string                   `json:"relation_type,omitempty"`
+	ChildCount   int                      `json:"child_count"`
 	Name         string                   `json:"name"`
 	Status       int                      `json:"status"`
 	SavePath     string                   `json:"save_path"`
@@ -465,24 +475,32 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 	// 写入数据库
 	now := time.Now().UnixMilli()
 	task = *info.Task
+	if content != nil && content.Id != "" {
+		contentID := content.Id
+		task.ContentId = &contentID
+	}
 	task.Name = taskName
 	task.Status = model.TaskStatusWaiting
 	task.SavePath = saveDir
 	task.CreatedAt = now
 	task.UpdatedAt = now
+	if err := tasklineage.Apply(s.db, &task, body.ParentTaskID, body.RelationType); err != nil {
+		return nil, err
+	}
 	if err := s.db.Create(&task).Error; err != nil {
 		s.logger.Error().Str("platform", body.Platform).Err(err).Msg("下载任务写入数据库失败")
 		return nil, fmt.Errorf("创建下载任务失败: %w", err)
 	}
+	if err := tasklineage.FinalizeRoot(s.db, &task); err != nil {
+		return nil, err
+	}
 	s.logger.Info().Int("task_id", task.Id).Str("task_name", task.Name).Str("platform", body.Platform).Str("save_path", task.SavePath).Msg("下载任务已写入数据库")
 
-	// 将 Content 关联到下载任务
+	// 保存 Content
 	if content != nil {
-		taskID := task.Id
-		content.DownloadTaskId = &taskID
 		content.UpdatedAt = now
 		if err := s.db.Save(content).Error; err != nil {
-			return nil, fmt.Errorf("保存 Content 关联失败: %w", err)
+			return nil, fmt.Errorf("保存 Content 失败: %w", err)
 		}
 	}
 
@@ -621,9 +639,15 @@ func (s *DownloadTaskService) CreateTaskByURL(body CreateDownloadTaskByURLBody) 
 	task.CreatedAt = now
 	task.UpdatedAt = now
 
+	if err := tasklineage.Apply(s.db, &task, body.ParentTaskID, body.RelationType); err != nil {
+		return nil, err
+	}
 	if err := s.db.Create(&task).Error; err != nil {
 		s.logger.Error().Str("url", body.URL).Err(err).Msg("URL 下载任务写入数据库失败")
 		return nil, fmt.Errorf("创建下载任务失败: %w", err)
+	}
+	if err := tasklineage.FinalizeRoot(s.db, &task); err != nil {
+		return nil, err
 	}
 
 	s.logger.Info().Int("task_id", task.Id).Str("url", body.URL).Str("save_path", savePath).Msg("URL 下载任务已写入数据库")
@@ -1104,6 +1128,23 @@ func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTaskV1) ([]
 		speedByResource[agg.ResourceID] = agg.Speed
 	}
 
+	type childAggregate struct {
+		ParentTaskID int `gorm:"column:parent_task_id"`
+		Count        int `gorm:"column:count"`
+	}
+	var childAggregates []childAggregate
+	if err := s.db.Model(&model.DownloadTaskV1{}).
+		Select("parent_task_id, COUNT(*) AS count").
+		Where("parent_task_id IN ? AND deleted_at IS NULL", taskIDs).
+		Group("parent_task_id").
+		Scan(&childAggregates).Error; err != nil {
+		return nil, err
+	}
+	childCountByTask := make(map[int]int, len(childAggregates))
+	for _, aggregate := range childAggregates {
+		childCountByTask[aggregate.ParentTaskID] = aggregate.Count
+	}
+
 	for _, task := range tasks {
 		totalSize := sizeByTask[task.Id]
 		if totalSize <= 0 {
@@ -1154,6 +1195,11 @@ func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTaskV1) ([]
 		}
 		records = append(records, DownloadTaskRecord{
 			ID:           task.Id,
+			ContentID:    task.ContentId,
+			ParentTaskID: task.ParentTaskID,
+			RootTaskID:   task.RootTaskID,
+			RelationType: task.RelationType,
+			ChildCount:   childCountByTask[task.Id],
 			Name:         task.Name,
 			Status:       task.Status,
 			SavePath:     task.SavePath,

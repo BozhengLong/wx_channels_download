@@ -15,12 +15,11 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/ltaoo/velo"
-	velodatabase "github.com/ltaoo/velo/database"
 
-	"wx_channel/internal/adapterctx"
+	_ "wx_channel/internal/adapter/69shuba"
 	wxchannelsadapter "wx_channel/internal/adapter/wxchannels"
 	wxmpadapter "wx_channel/internal/adapter/wxmp"
-	_ "wx_channel/internal/adapter/69shuba"
+	"wx_channel/internal/adapterctx"
 	"wx_channel/internal/admin"
 	"wx_channel/internal/api"
 	"wx_channel/internal/buildtags"
@@ -57,8 +56,7 @@ func Start(cfg *config.Config) {
 		Logger()
 
 	b := velo.NewApp(&velo.VeloAppOpt{Mode: velo.ModeHttp})
-	dbCfg := &velodatabase.DBConfig{Type: velodatabase.DBTypeSQLite, Path: cfg.DBPath}
-	if err := b.UseDatabase(dbCfg, &database.Migrations); err != nil {
+	if err := b.Migrate(&velo.VeloDatabaseOpt{ DBType: velo.DBTypeSQLite, DBPath: cfg.DBPath, Migrations: &database.Migrations }); err != nil {
 		color.Red(fmt.Sprintf("数据库初始化失败，%s\n\n", err))
 		os.Exit(0)
 		return

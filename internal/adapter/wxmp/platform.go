@@ -35,14 +35,10 @@ func (h *handler) PlatformID() string { return PlatformID }
 
 // DownloadConfig 微信公众号下载配置
 type DownloadConfig struct {
-	SavePath      string `json:"save_path"`
-	Filename      string `json:"filename"`
-	Suffix        string `json:"suffix"`
-	DownloadCover bool   `json:"download_cover"`
-	Overwrite     bool   `json:"overwrite"`
-	Duplicate     bool   `json:"duplicate"`
-	ConvertMP3    bool   `json:"convert_mp3"`
-	UploadCloud   bool   `json:"upload_cloud"`
+	Filename  string `json:"filename"`
+	Suffix    string `json:"suffix"`
+	Overwrite bool   `json:"overwrite"`
+	Duplicate bool   `json:"duplicate"`
 }
 
 func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*types.DownloadTaskResult, error) {
@@ -75,27 +71,29 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		title = strings.TrimSpace(data.Title)
 	}
 
-	savePath := config.SavePath
-	if savePath == "" {
-		savePath = "/downloads/wx_mp"
-	}
+	savePath := "/downloads/wx_mp"
 
 	configJSON, _ := json.Marshal(buildConfigJSON(config))
+	bizType := contentBizType(&data)
 	metadataJSON, _ := json.Marshal(map[string]any{
 		"platform":    PlatformID,
 		"external_id": externalID,
 		"author":      strings.TrimSpace(data.NickName),
 		"created_at":  articlePublishTimeVal(&data),
-		"biz_type":    data.BizType,
+		"biz_type":    bizType,
 	})
 
 	extraJSON := buildExtraJSON(externalID, title, strings.TrimSpace(data.NickName), articlePublishTimeVal(&data))
 
 	// Parse images based on content type
 	var imageResources []*types.ResourceInfo
-	if data.BizType == 2 {
-		// Album: images from PicturePageInfoList
-		imageResources = parseAlbumImages(data.PicturePageInfoList, externalID, extraJSON)
+	if bizType == 2 {
+		// Album: images from the platform-neutral ContentAlbum representation.
+		album, ok := ext.(*model.ContentAlbum)
+		if !ok {
+			return nil, fmt.Errorf("图集内容缺少图集详情")
+		}
+		imageResources = parseAlbumImages(album.Images, externalID, extraJSON)
 	} else {
 		// Article: parse images from ContentNoencode HTML
 		imageResources = parseContentImages(data.ContentNoencode, externalID, extraJSON)
@@ -103,6 +101,10 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 
 	// Cover image resource (placed after content images in merge order)
 	coverURL := strings.TrimSpace(data.CdnURL)
+	sourceURL := strings.TrimSpace(data.SourceURL)
+	if sourceURL == "" {
+		sourceURL = strings.TrimSpace(data.Link)
+	}
 	coverMergeOrder := 100 + len(imageResources)
 	coverResource := model.DownloadResource{
 		Name:       title + "_cover.jpg",
@@ -131,31 +133,54 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	resources := make([]*types.ResourceInfo, 0, len(imageResources)+2)
 	resources = append(resources, &types.ResourceInfo{
 		DownloadResource: htmlResource,
-		Endpoints: nil,
+		Endpoints:        nil,
 	})
 	for _, r := range imageResources {
 		resources = append(resources, r)
 	}
 	resources = append(resources, &types.ResourceInfo{
 		DownloadResource: coverResource,
-		Endpoints: []model.DownloadEndpoint{coverEndpoint},
+		Endpoints:        []model.DownloadEndpoint{coverEndpoint},
 	})
 
 	return &types.DownloadTaskResult{
 		Task: &model.DownloadTaskV1{
+			ContentId:    &content.Id,
 			Name:         title,
-			UniqueID:     externalID,
+			Title:        content.Title,
+			UniqueID:     buildDownloadTaskUniqueID(externalID, config.Suffix),
 			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
 			SavePath:     savePath,
+			SourceURL:    sourceURL,
+			CoverURL:     coverURL,
 			ConfigJSON:   string(configJSON),
 			MetadataJSON: string(metadataJSON),
 		},
-		Resources: resources,
+		Resources:     resources,
 		ContentDetail: ext,
-		Account:   account,
-		Content:   content,
+		Account:       account,
+		Content:       content,
 	}, nil
+}
+
+func buildDownloadTaskUniqueID(externalID, suffix string) string {
+	suffix = strings.TrimSpace(suffix)
+	suffix = strings.TrimPrefix(suffix, ".")
+	if suffix == "" {
+		return externalID
+	}
+	return externalID + "_" + suffix
+}
+
+// contentBizType normalizes WeChat's picture-message markers for downstream
+// processing. Real album responses commonly keep biz_type=1 and identify the
+// content through item_show_type=8.
+func contentBizType(data *scraper.ArticleCgiDataNew) int {
+	if data.ItemShowType == 8 || data.RealItemShowType == 8 {
+		return 2
+	}
+	return data.BizType
 }
 
 // parseContentImages 解析 ContentNoencode HTML，为每张内嵌图片创建 DownloadResource
@@ -200,24 +225,25 @@ func parseContentImages(contentHTML, externalID, extraJSON string) []*types.Reso
 		}
 		resources = append(resources, &types.ResourceInfo{
 			DownloadResource: res,
-			Endpoints: []model.DownloadEndpoint{ep},
+			Endpoints:        []model.DownloadEndpoint{ep},
 		})
 	})
 
 	return resources
 }
 
-// parseAlbumImages 解析 PicturePageInfoList，为图集中每张图片创建 DownloadResource
-func parseAlbumImages(pictureList []scraper.PicturePageInfo, externalID, extraJSON string) []*types.ResourceInfo {
-	if len(pictureList) == 0 {
+// parseAlbumImages 解析 ContentAlbum.Images，为图集中每张图片创建 DownloadResource。
+func parseAlbumImages(imagesJSON, externalID, extraJSON string) []*types.ResourceInfo {
+	var images []model.ContentAlbumImage
+	if err := json.Unmarshal([]byte(imagesJSON), &images); err != nil || len(images) == 0 {
 		return nil
 	}
 
 	var resources []*types.ResourceInfo
 	mergeBase := 100
 
-	for i, pic := range pictureList {
-		imgURL := normalizeImageURL(pic.CdnUrl)
+	for i, image := range images {
+		imgURL := normalizeImageURL(image.URL)
 		if imgURL == "" {
 			continue
 		}
@@ -240,7 +266,7 @@ func parseAlbumImages(pictureList []scraper.PicturePageInfo, externalID, extraJS
 		}
 		resources = append(resources, &types.ResourceInfo{
 			DownloadResource: res,
-			Endpoints: []model.DownloadEndpoint{ep},
+			Endpoints:        []model.DownloadEndpoint{ep},
 		})
 	}
 
@@ -298,20 +324,11 @@ func buildConfigJSON(config DownloadConfig) map[string]any {
 	if config.Suffix != "" {
 		m["suffix"] = config.Suffix
 	}
-	if config.DownloadCover {
-		m["download_cover"] = true
-	}
 	if config.Overwrite {
 		m["overwrite"] = true
 	}
 	if config.Duplicate {
 		m["duplicate"] = true
-	}
-	if config.ConvertMP3 {
-		m["convert_mp3"] = true
-	}
-	if config.UploadCloud {
-		m["upload_cloud"] = true
 	}
 	return m
 }

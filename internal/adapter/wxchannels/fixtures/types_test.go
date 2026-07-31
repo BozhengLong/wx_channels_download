@@ -49,9 +49,10 @@ func makeVideoObject() *adapter.ChannelsObject {
 		SourceURL:     "https://channels.weixin.qq.com/web/pages/feed?oid=feed123",
 		Type:          "media",
 		Contact: adapter.ChannelsContact{
-			Username: "author",
-			Nickname: "作者",
-			HeadUrl:  "https://image.example.com/avatar.jpg",
+			Username:  "author",
+			Nickname:  "作者",
+			HeadUrl:   "https://image.example.com/avatar.jpg",
+			Signature: "作者签名",
 		},
 		ObjectDesc: adapter.ChannelsObjectDesc{
 			Description: "测试视频",
@@ -222,6 +223,12 @@ func TestToContent_Video(t *testing.T) {
 	if got.URL != "https://video.example.com/video.mp4?encfilekey=filekey&token=token" {
 		t.Errorf("URL = %q", got.URL)
 	}
+	if got.CoverWidth != "1920" {
+		t.Errorf("CoverWidth = %q, want %q", got.CoverWidth, "1920")
+	}
+	if got.CoverHeight != "1080" {
+		t.Errorf("CoverHeight = %q, want %q", got.CoverHeight, "1080")
+	}
 }
 
 func TestToContent_Nil(t *testing.T) {
@@ -291,6 +298,12 @@ func TestToContent_Picture(t *testing.T) {
 	}
 	if got.CoverURL != "https://example.com/pic_cover.jpg" {
 		t.Errorf("CoverURL = %q", got.CoverURL)
+	}
+	if got.CoverWidth != "1280" {
+		t.Errorf("CoverWidth = %q, want %q", got.CoverWidth, "1280")
+	}
+	if got.CoverHeight != "720" {
+		t.Errorf("CoverHeight = %q, want %q", got.CoverHeight, "720")
 	}
 }
 
@@ -373,6 +386,12 @@ func TestToContent_FullConversion(t *testing.T) {
 	if got.URL != wantURL {
 		t.Errorf("ContentURL = %q, want %q", got.URL, wantURL)
 	}
+	if got.CoverWidth != "1920" {
+		t.Errorf("CoverWidth = %q, want %q", got.CoverWidth, "1920")
+	}
+	if got.CoverHeight != "1080" {
+		t.Errorf("CoverHeight = %q, want %q", got.CoverHeight, "1080")
+	}
 
 	// Verify ID building
 	if id := adapter.BuildContentID(got.ExternalId); id != "wxchannels:14885057406549363320" {
@@ -391,6 +410,9 @@ func TestToAccount(t *testing.T) {
 	}
 	if got.Nickname != "作者" {
 		t.Errorf("Nickname = %q, want \"作者\"", got.Nickname)
+	}
+	if got.Signature != "作者签名" {
+		t.Errorf("Signature = %q, want \"作者签名\"", got.Signature)
 	}
 	if id := adapter.BuildAccountID(got.ExternalId); id != "wxchannels:author" {
 		t.Errorf("BuildAccountID = %q, want \"wxchannels:author\"", id)

@@ -16,16 +16,16 @@ func (c *APIClient) CreateBrowseHistory(browse *model.BrowseHistory) error {
 	if browse == nil {
 		return ErrInvalidInput
 	}
-	return c.RecordBrowseHistory(browse.ContentExternalId, services.BrowseHistoryInfo{
+	return c.RecordBrowseHistory(browse.ExternalId, services.BrowseHistoryInfo{
 		PlatformId:        browse.PlatformId,
 		AccountExternalId: browse.AccountExternalId,
 		AccountNickname:   browse.AccountNickname,
 		AccountAvatarURL:  browse.AccountAvatarURL,
-		ContentType:       browse.ContentType,
-		ContentTitle:      browse.ContentTitle,
-		ContentURL:        browse.ContentURL,
-		ContentSourceURL:  browse.ContentSourceURL,
-		ContentCoverURL:   browse.ContentCoverURL,
+		ContentType:       browse.Type,
+		ContentTitle:      browse.Title,
+		ContentURL:        browse.URL,
+		ContentSourceURL:  browse.SourceURL,
+		ContentCoverURL:   browse.CoverURL,
 		ExtraDataJSON:     browse.ExtraData,
 	})
 }

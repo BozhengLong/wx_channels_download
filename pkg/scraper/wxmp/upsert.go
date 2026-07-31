@@ -343,18 +343,17 @@ func (c *OfficialAccountClient) UpsertArticleWithDownloadTask(profile *ArticlePr
 		return content, nil, fmt.Errorf("查询 download_task 失败: %w", err)
 	}
 
-	// 4. 关联 content -> download_task
+	// 4. 更新 content 下载状态
 	downloadPath := rec.OutputPath
 	if downloadPath == "" {
 		downloadPath = rec.Filepath
 	}
 	if err := c.db.Model(&model.Content{}).Where("id = ?", content.Id).Updates(map[string]any{
-		"download_task_id": rec.Id,
-		"download_status":  rec.Status,
-		"download_path":    downloadPath,
-		"updated_at":       now,
+		"download_status": rec.Status,
+		"download_path":   downloadPath,
+		"updated_at":      now,
 	}).Error; err != nil {
-		return content, &rec, fmt.Errorf("关联 content 和 download_task 失败: %w", err)
+		return content, &rec, fmt.Errorf("更新 content 下载状态失败: %w", err)
 	}
 
 	return content, &rec, nil

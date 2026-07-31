@@ -6,8 +6,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"wx_channel/pkg/testui/assert"
+	"wx_channel/pkg/testui/require"
 )
 
 func TestFilenameProcessorSanitizeFilename(t *testing.T) {

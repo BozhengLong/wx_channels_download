@@ -206,8 +206,8 @@ func (c *APIClient) handleCompatAccountList(ctx *gin.Context) {
 		_ = c.db.Table("content_account").Where("account_id = ?", acc.Id).Count(&contentAccountCount).Error
 
 		list = append(list, gin.H{
-			"id":       acc.Id,
-			"nickname": acc.Nickname,
+			"id":            acc.Id,
+			"nickname":      acc.Nickname,
 			"avatar_url":    acc.AvatarURL,
 			"external_id":   acc.ExternalId,
 			"created_at":    acc.CreatedAt,
@@ -279,7 +279,6 @@ func accountContentPayload(content model.Content) gin.H {
 	// 	"size":                 content.Size,
 	// 	"duration":             content.Duration,
 	// 	"publish_time":         publishTime,
-	// 	"download_task_id":     content.DownloadTaskId,
 	// 	"download_status":      content.DownloadStatus,
 	// 	"download_path":        content.DownloadPath,
 	// 	"error_msg":            content.ErrorMsg,

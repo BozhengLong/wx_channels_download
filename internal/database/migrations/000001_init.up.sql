@@ -126,9 +126,9 @@ CREATE TABLE IF NOT EXISTS `account` (
   `platform_id` TEXT NOT NULL, -- 所属平台
   `influencer_id` INTEGER, -- 归属的网红 (可为空，表示尚未归纳或独立帐号)
   `external_id` TEXT NOT NULL, -- 平台侧的用户ID (如 openid, uid)
-  `username` TEXT, -- 用户名 (如 @abc)
   `alias` TEXT, -- 别名 (如 张三)
   `nickname` TEXT, -- 昵称
+  `signature` TEXT, -- 签名
   `avatar_url` TEXT, -- 头像
   `profile_url` TEXT, -- 主页链接
   `is_listen` INTEGER DEFAULT 0, -- 是否监控帐号内容
@@ -392,7 +392,6 @@ CREATE TABLE IF NOT EXISTS `content` (
   `collect_count` INTEGER DEFAULT 0, -- 收藏数
   
   -- 下载状态
-  `download_task_id` INTEGER,
   `download_status` INTEGER DEFAULT 0, -- 0:未下载, 1:下载中, 2:已完成, 3:失败
   `download_path` TEXT, -- 本地存储路径
   `file_size` INTEGER, -- 文件大小 (bytes)
@@ -419,21 +418,23 @@ CREATE TABLE IF NOT EXISTS `content` (
 
 -- 视频内容扩展表 (ContentVideo) - 视频/短视频特定字段
 CREATE TABLE IF NOT EXISTS `content_video` (
-  `content_id` TEXT PRIMARY KEY,
+  `id` TEXT PRIMARY KEY,
   `duration` INTEGER, -- 时长 (秒)
   `width` INTEGER, -- 视频宽度
   `height` INTEGER, -- 视频高度
+  `cover_width` TEXT,
+  `cover_height` TEXT,
   `fps` INTEGER, -- 帧率
   `bitrate` INTEGER, -- 码率 (kbps)
+  `size` INTEGER,
   `codec` TEXT, -- 编码格式 (h264, h265, vp9, etc.)
   `format` TEXT, -- 文件格式 (mp4, mov, flv, etc.)
   `has_subtitle` INTEGER DEFAULT 0, -- 是否有字幕
   `subtitle_url` TEXT, -- 字幕文件链接
   `audio_track_count` INTEGER DEFAULT 1, -- 音轨数量
-  
-  -- 微信视频号特定字段 (兼容现有逻辑)
-  `nonce_id` TEXT,
-  `decode_key` TEXT,
+  `url` TEXT,
+  `metadata` TEXT,
+  `play_times` INTEGER NOT NULL DEFAULT 0,
   `deleted_at` INTEGER
 );
 
@@ -467,6 +468,23 @@ CREATE TABLE IF NOT EXISTS `content_audio` (
   `episode_number` INTEGER, -- 集数
   `season_number` INTEGER, -- 季数
   `series_name` TEXT -- 系列名称
+);
+
+-- 文章内容扩展表 (ContentArticle) - 文章/小说特定字段
+CREATE TABLE IF NOT EXISTS `content_article` (
+  `id` TEXT PRIMARY KEY,
+  `type` TEXT NOT NULL DEFAULT '',
+  `word_count` INTEGER NOT NULL DEFAULT 0,
+  `reading_time` INTEGER NOT NULL DEFAULT 0,
+  `content_text` TEXT,
+  `html` TEXT,
+  `content_markdown` TEXT,
+  `chapter_number` INTEGER NOT NULL DEFAULT 0,
+  `volume_number` INTEGER NOT NULL DEFAULT 0,
+  `series_name` TEXT,
+  `is_finished` INTEGER NOT NULL DEFAULT 0,
+  `publish_platform` TEXT,
+  `is_original` INTEGER NOT NULL DEFAULT 0
 );
 
 -- 内容与帐号关联表 (多对多) - 记录内容归属的帐号
@@ -503,16 +521,17 @@ CREATE TABLE IF NOT EXISTS `browse_history` (
   `account_id` TEXT,
   `influencer_id` INTEGER,
   `account_external_id` TEXT,
-  `account_username` TEXT,
   `account_nickname` TEXT,
   `account_avatar_url` TEXT,
-  `content_id` TEXT,
-  `content_type` TEXT,
-  `content_external_id` TEXT,
-  `content_title` TEXT,
-  `content_url` TEXT,
-  `content_source_url` TEXT,
-  `content_cover_url` TEXT,
+  `type` TEXT,
+  `external_id` TEXT,
+  `title` TEXT,
+  `url` TEXT,
+  `source_url` TEXT,
+  `cover_url` TEXT,
+  `cover_width` TEXT,
+  `cover_height` TEXT,
+  `publish_time` INTEGER,
   `extra_data` TEXT,
   `created_at` INTEGER NOT NULL DEFAULT 0,
   `updated_at` INTEGER NOT NULL DEFAULT 0,
@@ -520,10 +539,8 @@ CREATE TABLE IF NOT EXISTS `browse_history` (
 );
 
 CREATE INDEX IF NOT EXISTS idx_browse_history_time ON `browse_history` (`visited_times`);
-CREATE INDEX IF NOT EXISTS idx_browse_history_content_external
-ON `browse_history` (`platform_id`, `content_external_id`);
-CREATE INDEX IF NOT EXISTS idx_browse_history_content_id
-ON `browse_history` (`content_id`);
+CREATE INDEX IF NOT EXISTS idx_browse_history_external
+ON `browse_history` (`platform_id`, `external_id`);
 CREATE INDEX IF NOT EXISTS idx_browse_history_platform_account_updated
 ON `browse_history` (`platform_id`, `account_id`, `updated_at`);
 CREATE INDEX IF NOT EXISTS idx_browse_history_platform_influencer_updated
@@ -565,9 +582,20 @@ ON `platform_workflow_run` (`download_task_id`);
 
 CREATE TABLE IF NOT EXISTS `download_task_v1` (
   `id` INTEGER PRIMARY KEY AUTOINCREMENT,
+  `content_id` TEXT,
+  `parent_task_id` INTEGER,
+  `root_task_id` INTEGER NOT NULL DEFAULT 0,
+  `relation_type` TEXT NOT NULL DEFAULT '',
   `name` TEXT NOT NULL,
+  `platform_id` TEXT NOT NULL DEFAULT '',
+  `unique_id` TEXT,
   `status` INTEGER NOT NULL DEFAULT 0,
   `save_path` TEXT NOT NULL,
+  `title` TEXT,
+  `source_url` TEXT,
+  `cover_url` TEXT,
+  `cover_width` TEXT,
+  `cover_height` TEXT,
   `config_json` TEXT,
   `metadata_json` TEXT,
   `error_message` TEXT,
@@ -577,6 +605,10 @@ CREATE TABLE IF NOT EXISTS `download_task_v1` (
 );
 
 CREATE INDEX IF NOT EXISTS idx_download_task_v1_status ON `download_task_v1` (`status`);
+CREATE INDEX IF NOT EXISTS idx_task_unique_id ON `download_task_v1` (`unique_id`);
+CREATE INDEX IF NOT EXISTS idx_download_task_v1_content ON `download_task_v1` (`content_id`);
+CREATE INDEX IF NOT EXISTS idx_download_task_v1_parent ON `download_task_v1` (`parent_task_id`);
+CREATE INDEX IF NOT EXISTS idx_download_task_v1_root ON `download_task_v1` (`root_task_id`);
 
 CREATE TABLE IF NOT EXISTS `download_resource` (
   `id` INTEGER PRIMARY KEY AUTOINCREMENT,

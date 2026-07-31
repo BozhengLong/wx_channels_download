@@ -20,29 +20,29 @@ func TestBrowseHistoryListOrdersRepeatedVisitsByLatestUpdate(t *testing.T) {
 
 	service := NewBrowseService(db)
 	if err := (&model.BrowseHistory{
-		PlatformId:        "wxchannels",
-		VisitedTimes:      1,
-		ContentExternalId: "old_then_latest",
-		ContentTitle:      "old then latest",
-		Timestamps:        model.Timestamps{CreatedAt: 1000, UpdatedAt: 1000},
+		PlatformId:   "wxchannels",
+		VisitedTimes: 1,
+		ExternalId:   "old_then_latest",
+		Title:        "old then latest",
+		Timestamps:   model.Timestamps{CreatedAt: 1000, UpdatedAt: 1000},
 	}).Upsert(db); err != nil {
 		t.Fatalf("create old record: %v", err)
 	}
 	if err := (&model.BrowseHistory{
-		PlatformId:        "wxchannels",
-		VisitedTimes:      1,
-		ContentExternalId: "middle",
-		ContentTitle:      "middle",
-		Timestamps:        model.Timestamps{CreatedAt: 2000, UpdatedAt: 2000},
+		PlatformId:   "wxchannels",
+		VisitedTimes: 1,
+		ExternalId:   "middle",
+		Title:        "middle",
+		Timestamps:   model.Timestamps{CreatedAt: 2000, UpdatedAt: 2000},
 	}).Upsert(db); err != nil {
 		t.Fatalf("create middle record: %v", err)
 	}
 	if err := (&model.BrowseHistory{
-		PlatformId:        "wxchannels",
-		VisitedTimes:      1,
-		ContentExternalId: "old_then_latest",
-		ContentTitle:      "old then latest again",
-		Timestamps:        model.Timestamps{CreatedAt: 3000, UpdatedAt: 3000},
+		PlatformId:   "wxchannels",
+		VisitedTimes: 1,
+		ExternalId:   "old_then_latest",
+		Title:        "old then latest again",
+		Timestamps:   model.Timestamps{CreatedAt: 3000, UpdatedAt: 3000},
 	}).Upsert(db); err != nil {
 		t.Fatalf("revisit old record: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestBrowseHistoryListOrdersRepeatedVisitsByLatestUpdate(t *testing.T) {
 	if len(histories) != 2 {
 		t.Fatalf("expected 2 browse histories, got %d: %#v", len(histories), histories)
 	}
-	if histories[0].ContentExternalId != "old_then_latest" {
+	if histories[0].ExternalId != "old_then_latest" {
 		t.Fatalf("expected revisited record first, got %#v", histories[0])
 	}
 	if histories[0].VisitedTimes != 2 {
@@ -78,9 +78,9 @@ func TestBrowseHistoryListPlatforms(t *testing.T) {
 	}
 
 	for _, history := range []model.BrowseHistory{
-		{PlatformId: "wxchannels", VisitedTimes: 1, ContentExternalId: "video_1", Timestamps: model.Timestamps{CreatedAt: 1000, UpdatedAt: 1000}},
-		{PlatformId: "wxmp", VisitedTimes: 1, ContentExternalId: "article_1", Timestamps: model.Timestamps{CreatedAt: 2000, UpdatedAt: 2000}},
-		{PlatformId: "douyin", VisitedTimes: 1, ContentExternalId: "douyin_1", Timestamps: model.Timestamps{CreatedAt: 3000, UpdatedAt: 3000}},
+		{PlatformId: "wxchannels", VisitedTimes: 1, ExternalId: "video_1", Timestamps: model.Timestamps{CreatedAt: 1000, UpdatedAt: 1000}},
+		{PlatformId: "wxmp", VisitedTimes: 1, ExternalId: "article_1", Timestamps: model.Timestamps{CreatedAt: 2000, UpdatedAt: 2000}},
+		{PlatformId: "douyin", VisitedTimes: 1, ExternalId: "douyin_1", Timestamps: model.Timestamps{CreatedAt: 3000, UpdatedAt: 3000}},
 	} {
 		if err := history.Upsert(db); err != nil {
 			t.Fatalf("create history: %v", err)
@@ -94,7 +94,7 @@ func TestBrowseHistoryListPlatforms(t *testing.T) {
 	if len(histories) != 2 {
 		t.Fatalf("expected 2 histories, got %d: %#v", len(histories), histories)
 	}
-	if histories[0].ContentExternalId != "article_1" || histories[1].ContentExternalId != "video_1" {
+	if histories[0].ExternalId != "article_1" || histories[1].ExternalId != "video_1" {
 		t.Fatalf("unexpected histories: %#v", histories)
 	}
 }

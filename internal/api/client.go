@@ -114,15 +114,16 @@ func NewAPIClient(cfg *APIConfig, parent_logger *zerolog.Logger, db *gorm.DB, st
 
 	apiClient.downloader = hermes.New(&dbTaskStore{db: db, logger: &logger},
 		&zerologAdapter{logger: &logger},
-		func(taskID int, event hermes.EventType) {
-			logger.Debug().Int("task_id", taskID).Str("event", string(event)).Msg("Hermes task event")
-			apiClient.broadcastDownloadTaskUpsert([]int{taskID})
-			if event == hermes.EventFinished && apiClient.bus != nil {
-				go func() {
-					apiClient.bus.Publish(events.DownloadTaskFinished{TaskID: taskID})
-				}()
-			}
-		}, cfg.MaxRunning, cfg.FilenameTemplate)
+		cfg.MaxRunning, cfg.FilenameTemplate)
+	apiClient.downloader.SetEventHandler(func(taskID int, event hermes.EventType) {
+		logger.Debug().Int("task_id", taskID).Str("event", string(event)).Msg("Hermes task event")
+		apiClient.broadcastDownloadTaskUpsert([]int{taskID})
+		if event == hermes.EventFinished && apiClient.bus != nil {
+			go func() {
+				apiClient.bus.Publish(events.DownloadTaskFinished{TaskID: taskID})
+			}()
+		}
+	})
 	apiClient.hookManager = hookManager
 	apiClient.downloader.SetHooks(hookManager)
 	apiClient.downloader.RegisterProtocol(protocol.NewHTTPDriver())
@@ -182,19 +183,19 @@ func (c *APIClient) SubscribeEvents(bus *events.Bus) {
 			return
 		}
 		b := ev.Browse
-		if err := c.RecordBrowseHistory(b.ContentExternalId, services.BrowseHistoryInfo{
+		if err := c.RecordBrowseHistory(b.ExternalId, services.BrowseHistoryInfo{
 			PlatformId:        b.PlatformId,
 			AccountExternalId: b.AccountExternalId,
 			AccountNickname:   b.AccountNickname,
 			AccountAvatarURL:  b.AccountAvatarURL,
-			ContentType:       b.ContentType,
-			ContentTitle:      b.ContentTitle,
-			ContentURL:        b.ContentURL,
-			ContentSourceURL:  b.ContentSourceURL,
-			ContentCoverURL:   b.ContentCoverURL,
+			ContentType:       b.Type,
+			ContentTitle:      b.Title,
+			ContentURL:        b.URL,
+			ContentSourceURL:  b.SourceURL,
+			ContentCoverURL:   b.CoverURL,
 			ExtraDataJSON:     b.ExtraData,
 		}); err != nil {
-			c.logger.Error().Err(err).Str("content_external_id", b.ContentExternalId).Msg("create browse history failed")
+			c.logger.Error().Err(err).Str("external_id", b.ExternalId).Msg("create browse history failed")
 		}
 	})
 	bus.Subscribe(events.TypeServiceStatusChanged, func(e events.Event) {
@@ -489,8 +490,8 @@ func (s *dbTaskStore) LoadTask(taskID int) (*hermes.Task, error) {
 		ResourceID: primary.ID,
 		Endpoints:  primary.Endpoints,
 		Resources:  resourceInfos,
-		Config:   task.ConfigJSON,
-		Metadata: task.MetadataJSON,
+		Config:     task.ConfigJSON,
+		Metadata:   task.MetadataJSON,
 	}, nil
 }
 

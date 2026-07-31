@@ -19,18 +19,33 @@ const (
 	ResourceTypeStream     = "STREAM"
 )
 
+// TaskRelationType enum for DownloadTaskV1 lineage.
+const (
+	TaskRelationDiscovered = "discovered"
+	TaskRelationDerived    = "derived"
+	TaskRelationDependency = "dependency"
+)
+
 // DownloadTaskV1 下载任务主表（纯容器，类型和流字段已下沉到 DownloadResource）
 type DownloadTaskV1 struct {
-	Id           int    `gorm:"primaryKey;autoIncrement" json:"id"`
-	Name         string `gorm:"not null" json:"name"`
-	PlatformId   string `gorm:"not null" json:"platform_id"`
-	UniqueID     string `gorm:"column:unique_id;index:idx_task_unique_id" json:"unique_id"`
-	Status       int    `gorm:"not null;default:0" json:"status"`
-	SavePath     string `gorm:"not null" json:"save_path"`
-	SourceURL    string `json:"source_url"`
-	ConfigJSON   string `gorm:"column:config_json" json:"config_json"`
-	MetadataJSON string `gorm:"column:metadata_json" json:"metadata_json"`
-	ErrorMessage string `gorm:"column:error_message" json:"error_message"`
+	Id           int     `gorm:"primaryKey;autoIncrement" json:"id"`
+	ContentId    *string `gorm:"column:content_id;index:idx_download_task_v1_content" json:"content_id,omitempty"`
+	ParentTaskID *int    `gorm:"column:parent_task_id;index:idx_download_task_v1_parent" json:"parent_task_id,omitempty"`
+	RootTaskID   int     `gorm:"column:root_task_id;index:idx_download_task_v1_root" json:"root_task_id"`
+	RelationType string  `gorm:"column:relation_type" json:"relation_type,omitempty"`
+	Name         string  `gorm:"not null" json:"name"`
+	Title        string  `json:"title"`
+	PlatformId   string  `gorm:"not null" json:"platform_id"`
+	UniqueID     string  `gorm:"column:unique_id;index:idx_task_unique_id" json:"unique_id"`
+	Status       int     `gorm:"not null;default:0" json:"status"`
+	SavePath     string  `gorm:"not null" json:"save_path"`
+	SourceURL    string  `json:"source_url"`
+	CoverURL     string  `json:"cover_url"`
+	CoverWidth   string  `json:"cover_width"`
+	CoverHeight  string  `json:"cover_height"`
+	ConfigJSON   string  `gorm:"column:config_json" json:"config_json"`
+	MetadataJSON string  `gorm:"column:metadata_json" json:"metadata_json"`
+	ErrorMessage string  `gorm:"column:error_message" json:"error_message"`
 	Timestamps
 }
 
@@ -38,9 +53,9 @@ func (DownloadTaskV1) TableName() string { return "download_task_v1" }
 
 // DownloadResource 任务中的资源
 type DownloadResource struct {
-	Id         int    `gorm:"primaryKey;autoIncrement" json:"id"`
-	TaskId     int    `gorm:"not null;index:idx_resource_task" json:"task_id"`
-	Name       string `json:"name"`
+	Id       int    `gorm:"primaryKey;autoIncrement" json:"id"`
+	TaskId   int    `gorm:"not null;index:idx_resource_task" json:"task_id"`
+	Name     string `json:"name"`
 	Kind     string `gorm:"not null;default:file" json:"kind"`
 	UniqueID string `gorm:"column:unique_id;index:idx_resource_unique_id" json:"unique_id"`
 	// ResourceType 资源类型: "file" | "stream"
@@ -114,4 +129,3 @@ type DownloadConnection struct {
 }
 
 func (DownloadConnection) TableName() string { return "download_connection" }
-

@@ -394,16 +394,15 @@ var WXU = (() => {
           error_cb();
         }, 5000);
       }
-      var timer2 = setInterval(() => {
-        var $existing = document.querySelector(selector);
-        if (!$existing) {
-          return;
-        }
-        // console.log("query selector", selector, $existing);
-        cb($existing);
-        clearInterval(timer2);
-        observer.disconnect();
-      }, 600);
+      // var timer2 = setInterval(() => {
+      //   var $existing = document.querySelector(selector);
+      //   if (!$existing) {
+      //     return;
+      //   }
+      //   cb($existing);
+      //   clearInterval(timer2);
+      //   observer.disconnect();
+      // }, 600);
       function startObserve() {
         const $root = document.getElementById("app");
         if (!$root) {

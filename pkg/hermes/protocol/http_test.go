@@ -8,11 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
-
 	"wx_channel/pkg/hermes"
 	"wx_channel/pkg/hermes/protocol"
+	"wx_channel/pkg/testui/assert"
+	"wx_channel/pkg/testui/require"
 )
 
 func TestHTTPPrepareDoesNotWaitForHEAD(t *testing.T) {

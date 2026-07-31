@@ -16,6 +16,8 @@ type Content struct {
 	URL            string `json:"url"`
 	SourceURL      string `json:"source_url"`
 	CoverURL       string `json:"cover_url"`
+	CoverWidth     string `json:"cover_width"`
+	CoverHeight    string `json:"cover_height"`
 	PublishTime    *int64 `json:"publish_time"`
 	UpdateTime     *int64 `json:"update_time"`
 	IsPrivate      int    `json:"is_private"`
@@ -24,7 +26,6 @@ type Content struct {
 	CommentCount   int64  `json:"comment_count"`
 	ShareCount     int64  `json:"share_count"`
 	CollectCount   int64  `json:"collect_count"`
-	DownloadTaskId *int   `json:"download_task_id"`
 	DownloadStatus int    `json:"download_status"`
 	DownloadPath   string `json:"download_path"`
 	FileSize       int64  `json:"file_size"`
@@ -48,7 +49,7 @@ func (c *Content) BeforeCreate(tx *gorm.DB) error {
 }
 
 type ContentVideo struct {
-	ContentId       string `gorm:"primaryKey" json:"content_id"`
+	Id              string `gorm:"primaryKey" json:"id"`
 	Duration        int64  `json:"duration"`
 	Width           int    `json:"width"`
 	Height          int    `json:"height"`
@@ -62,10 +63,7 @@ type ContentVideo struct {
 	HasSubtitle     int    `json:"has_subtitle"`
 	SubtitleURL     string `json:"subtitle_url"`
 	AudioTrackCount int    `json:"audio_track_count"`
-	NonceId         string `json:"nonce_id"`
-	DecodeKey       string `json:"decode_key"`
 	URL             string `json:"url"`
-	ContentURL      string `json:"content_url"`
 	Metadata        string `json:"metadata"`
 	PlayTimes       int64  `json:"play_times"`
 	DeletedAt       *int64 `gorm:"column:deleted_at;index" json:"deleted_at"`
@@ -108,23 +106,27 @@ type ContentAudio struct {
 func (ContentAudio) TableName() string { return "content_audio" }
 
 type ContentArticle struct {
-	ContentId       string `gorm:"primaryKey" json:"content_id"`
+	Id              string `gorm:"primaryKey" json:"id"`
+	Type            string `json:"type"`
 	WordCount       int    `json:"word_count"`
 	ReadingTime     int    `json:"reading_time"`
 	ContentText     string `json:"content_text"`
-	ContentHTML     string `json:"content_html"`
+	HTML            string `gorm:"type:longtext" json:"html"`
 	ContentMarkdown string `json:"content_markdown"`
 	ChapterNumber   int    `json:"chapter_number"`
 	VolumeNumber    int    `json:"volume_number"`
 	SeriesName      string `json:"series_name"`
 	IsFinished      int    `json:"is_finished"`
-	AuthorName      string `json:"author_name"`
 	PublishPlatform string `json:"publish_platform"`
 	IsOriginal      int    `json:"is_original"`
-	ExtraData       string `json:"extra_data"`
 }
 
 func (ContentArticle) TableName() string { return "content_article" }
+
+const (
+	ContentArticleTypeHTML = "html"
+	ContentArticleTypeText = "text"
+)
 
 type ContentAccount struct {
 	ContentId string `gorm:"primaryKey;index:idx_content_account_account" json:"content_id"`
@@ -147,16 +149,16 @@ func (ContentInfluencer) TableName() string { return "content_influencer" }
 // --- New extension tables ---
 
 type ContentLive struct {
-	ContentId    string `gorm:"primaryKey" json:"content_id"`
-	Duration     int64  `json:"duration"`
-	StreamURL    string `json:"stream_url"`
-	CoverWidth   int    `json:"cover_width"`
-	CoverHeight  int    `json:"cover_height"`
-	ViewerCount  int64  `json:"viewer_count"`
-	Format       string `json:"format"`
-	Bitrate      int    `json:"bitrate"`
-	Size         int64  `json:"size"`
-	Metadata     string `json:"metadata"`
+	ContentId   string `gorm:"primaryKey" json:"content_id"`
+	Duration    int64  `json:"duration"`
+	StreamURL   string `json:"stream_url"`
+	CoverWidth  int    `json:"cover_width"`
+	CoverHeight int    `json:"cover_height"`
+	ViewerCount int64  `json:"viewer_count"`
+	Format      string `json:"format"`
+	Bitrate     int    `json:"bitrate"`
+	Size        int64  `json:"size"`
+	Metadata    string `json:"metadata"`
 }
 
 func (ContentLive) TableName() string { return "content_live" }
@@ -186,6 +188,14 @@ type ContentAlbum struct {
 }
 
 func (ContentAlbum) TableName() string { return "content_album" }
+
+// ContentAlbumImage is the platform-neutral representation stored in ContentAlbum.Images.
+type ContentAlbumImage struct {
+	URL    string `json:"url"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	Size   int64  `json:"size"`
+}
 
 type ContentPodcast struct {
 	ContentId     string `gorm:"primaryKey" json:"content_id"`
@@ -230,15 +240,15 @@ type ContentCourse struct {
 func (ContentCourse) TableName() string { return "content_course" }
 
 type ContentComic struct {
-	ContentId       string `gorm:"primaryKey" json:"content_id"`
-	ChapterNumber   int    `json:"chapter_number"`
-	VolumeNumber    int    `json:"volume_number"`
-	SeriesName      string `json:"series_name"`
-	PageCount       int    `json:"page_count"`
-	AuthorName      string `json:"author_name"`
-	ArtistName      string `json:"artist_name"`
-	Format          string `json:"format"`
-	IsFinished      int    `json:"is_finished"`
+	ContentId        string `gorm:"primaryKey" json:"content_id"`
+	ChapterNumber    int    `json:"chapter_number"`
+	VolumeNumber     int    `json:"volume_number"`
+	SeriesName       string `json:"series_name"`
+	PageCount        int    `json:"page_count"`
+	AuthorName       string `json:"author_name"`
+	ArtistName       string `json:"artist_name"`
+	Format           string `json:"format"`
+	IsFinished       int    `json:"is_finished"`
 	ReadingDirection string `json:"reading_direction"`
 }
 

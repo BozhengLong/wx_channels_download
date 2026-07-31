@@ -61,6 +61,7 @@ func ToAccount(obj *scraper.ChannelsObject) (*model.Account, error) {
 		PlatformId: wxchannels,
 		ExternalId: accountUsername,
 		Nickname:   contact.Nickname,
+		Signature:  strings.TrimSpace(contact.Signature),
 		AvatarURL:  contact.HeadUrl,
 		Timestamps: model.Timestamps{
 			CreatedAt: now,
@@ -133,6 +134,8 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, any, error) {
 		c.Title = obj.ObjectDesc.Description
 		c.Description = obj.ObjectDesc.Description
 		c.CoverURL = files[0].CoverUrl
+		c.CoverWidth = strconv.Itoa(int(files[0].Width))
+		c.CoverHeight = strconv.Itoa(int(files[0].Height))
 		if obj.CreateTime > 0 {
 			publishTime := int64(obj.CreateTime)
 			c.PublishTime = &publishTime
@@ -163,6 +166,8 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, any, error) {
 	c.Description = obj.ObjectDesc.Description
 	c.URL = cleanMediaURL(media.URL) + media.URLToken
 	c.CoverURL = media.ThumbUrl
+	c.CoverWidth = strconv.Itoa(int(media.Width))
+	c.CoverHeight = strconv.Itoa(int(media.Height))
 	if c.SourceURL == "" {
 		_, contactUsername := pickAccountContact(obj)
 		c.SourceURL = BuildJumpURLFromParts(obj.ID, obj.ObjectNonceId, "", contactUsername)
@@ -175,18 +180,15 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, any, error) {
 
 	md, _ := json.Marshal(metadataKV{Key: media.DecodeKey})
 	ext := &model.ContentVideo{
-		ContentId:   c.Id,
+		Id:          c.Id,
 		Duration:    int64(media.VideoPlayLen),
 		Width:       int(media.Width),
 		Height:      int(media.Height),
 		CoverWidth:  strconv.Itoa(int(media.Width)),
 		CoverHeight: strconv.Itoa(int(media.Height)),
 		Size:        int64(media.FileSize),
-		DecodeKey:   media.DecodeKey,
 		URL:         c.URL,
-		ContentURL:  c.URL,
 		Metadata:    string(md),
-		NonceId:     obj.ObjectNonceId,
 	}
 
 	return c, ext, nil

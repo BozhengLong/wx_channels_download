@@ -31,7 +31,6 @@ type handler struct{}
 
 func (h *handler) PlatformID() string { return PlatformID }
 
-
 func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.RawMessage) (*types.DownloadTaskResult, error) {
 	var config DownloadConfig
 	if err := json.Unmarshal(configRaw, &config); err != nil {
@@ -92,22 +91,32 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			decryptKey = files[0].DecodeKey
 		}
 	}
-	baseExtraJSON := buildExtraJSON(obj.ID, title, spec, int64(obj.CreateTime), contact.Nickname, "")
-	decryptExtraJSON := buildExtraJSON(obj.ID, title, spec, int64(obj.CreateTime), contact.Nickname, decryptKey)
+	baseExtraJSON := buildResourceExtraJSON(obj.ID, title, spec, int64(obj.CreateTime), contact.Nickname, "")
+	decryptExtraJSON := buildResourceExtraJSON(obj.ID, title, spec, int64(obj.CreateTime), contact.Nickname, decryptKey)
+	task := func(configJSON []byte) *model.DownloadTaskV1 {
+		contentID := content.Id
+		task := &model.DownloadTaskV1{
+			ContentId:  &contentID,
+			Name:       title,
+			Title:      content.Title,
+			UniqueID:   BuildDownloadTaskUniqueID(content.ExternalId, config),
+			PlatformId: PlatformID,
+			Status:     model.TaskStatusWaiting,
+			SavePath:   savePath,
+			SourceURL:  content.SourceURL,
+			CoverURL:   content.CoverURL,
+			ConfigJSON: string(configJSON),
+		}
+		if video, ok := ext.(*model.ContentVideo); ok {
+			task.CoverWidth = video.CoverWidth
+			task.CoverHeight = video.CoverHeight
+		}
+		return task
+	}
 
 	// 封面下载：仅创建封面资源
 	if config.Suffix == ".jpg" && coverURL != "" {
 		configJSON, _ := json.Marshal(buildConfigJSON(config))
-		metadataJSON, _ := json.Marshal(map[string]any{
-			"platform":     PlatformID,
-			"id":           content.ExternalId,
-			"external_id":  content.ExternalId,
-			"nonce_id":     content.ExternalId2,
-			"created_at":   obj.CreateTime,
-			"author":       contact.Nickname,
-			"download_at":  time.Now().Unix(),
-			"decode_key":   decryptKey,
-		})
 		coverResource := model.DownloadResource{
 			Name:       title,
 			Kind:       "cover",
@@ -121,22 +130,14 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			Enabled:  1,
 		}
 		info := &types.DownloadTaskResult{
-			Task: &model.DownloadTaskV1{
-				Name:         title,
-				UniqueID:     BuildDownloadTaskUniqueID(content.ExternalId, config),
-				PlatformId:   PlatformID,
-				Status:       model.TaskStatusWaiting,
-				SavePath:     savePath,
-				ConfigJSON:   string(configJSON),
-				MetadataJSON: string(metadataJSON),
-			},
+			Task: task(configJSON),
 			Resources: []*types.ResourceInfo{{
 				DownloadResource: coverResource,
-				Endpoints: []model.DownloadEndpoint{coverEndpoint},
+				Endpoints:        []model.DownloadEndpoint{coverEndpoint},
 			}},
 			ContentDetail: ext,
-			Account:   account,
-			Content:   content,
+			Account:       account,
+			Content:       content,
 		}
 		return info, nil
 	}
@@ -196,32 +197,13 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		}
 
 		configJSON, _ := json.Marshal(buildConfigJSON(config))
-		metadataJSON, _ := json.Marshal(map[string]any{
-			"platform":     PlatformID,
-			"id":           content.ExternalId,
-			"external_id":  content.ExternalId,
-			"nonce_id":     content.ExternalId2,
-			"content_type": "picture",
-			"created_at":   obj.CreateTime,
-			"author":       contact.Nickname,
-			"download_at":  time.Now().Unix(),
-			"decode_key":   content.ExternalId3,
-		})
 
 		return &types.DownloadTaskResult{
-			Task: &model.DownloadTaskV1{
-				Name:         title,
-				UniqueID:     BuildDownloadTaskUniqueID(content.ExternalId, config),
-				PlatformId:   PlatformID,
-				Status:       model.TaskStatusWaiting,
-				SavePath:     savePath,
-				ConfigJSON:   string(configJSON),
-				MetadataJSON: string(metadataJSON),
-			},
-			Resources: resources,
+			Task:          task(configJSON),
+			Resources:     resources,
 			ContentDetail: ext,
-			Account:   account,
-			Content:   content,
+			Account:       account,
+			Content:       content,
 		}, nil
 	}
 
@@ -232,15 +214,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	}
 
 	configJSON, _ := json.Marshal(buildConfigJSON(config))
-	metadataJSON, _ := json.Marshal(map[string]any{
-		"platform":    PlatformID,
-		"external_id": content.ExternalId,
-		"nonce_id":    content.ExternalId2,
-		"spec":        spec,
-		"source_url":  content.SourceURL,
-		"url":         content.URL,
-		"content_url": content.URL,
-	})
 
 	resourceUniqueID := content.ExternalId
 	if config.Spec != nil && *config.Spec != "" {
@@ -262,23 +235,15 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	}
 	resources := []*types.ResourceInfo{{
 		DownloadResource: videoResource,
-		Endpoints: []model.DownloadEndpoint{videoEndpoint},
+		Endpoints:        []model.DownloadEndpoint{videoEndpoint},
 	}}
 
 	return &types.DownloadTaskResult{
-		Task: &model.DownloadTaskV1{
-			Name:         title,
-			UniqueID:     BuildDownloadTaskUniqueID(content.ExternalId, config),
-			PlatformId:   PlatformID,
-			Status:       model.TaskStatusWaiting,
-			SavePath:     savePath,
-			ConfigJSON:   string(configJSON),
-			MetadataJSON: string(metadataJSON),
-		},
-		Resources: resources,
+		Task:          task(configJSON),
+		Resources:     resources,
 		ContentDetail: ext,
-		Account:   account,
-		Content:   content,
+		Account:       account,
+		Content:       content,
 	}, nil
 }
 
@@ -389,6 +354,7 @@ func buildLiveDownloadTask(jl *scraper.JoinLivePayload, config DownloadConfig) (
 
 	return &types.DownloadTaskResult{
 		Task: &model.DownloadTaskV1{
+			ContentId:    &content.Id,
 			Name:         title,
 			UniqueID:     uniqueID,
 			PlatformId:   PlatformID,
@@ -399,11 +365,11 @@ func buildLiveDownloadTask(jl *scraper.JoinLivePayload, config DownloadConfig) (
 		},
 		Resources: []*types.ResourceInfo{{
 			DownloadResource: streamResource,
-			Endpoints: []model.DownloadEndpoint{streamEndpoint},
+			Endpoints:        []model.DownloadEndpoint{streamEndpoint},
 		}},
 		ContentDetail: nil,
-		Account:   account,
-		Content:   content,
+		Account:       account,
+		Content:       content,
 	}, nil
 }
 
@@ -469,22 +435,22 @@ func BuildDownloadTaskUniqueID(externalID string, config DownloadConfig) string 
 	return externalID + suffix
 }
 
-// buildExtraJSON 构建 resource.Extra JSON 字符串。
+// buildResourceExtraJSON 构建 resource.Extra JSON 字符串。
 // decodeKey 非空时表示该资源需要解密，会记录在 Extra 中供后处理管线判断。
-func buildExtraJSON(id, title, spec string, createdAt int64, author string, decodeKey string) string {
+func buildResourceExtraJSON(id, title, spec string, createdAt int64, author string, decodeKey string) string {
 	type extra struct {
 		ID        string `json:"id"`
 		Title     string `json:"title"`
 		CreatedAt string `json:"created_at"`
 		Author    string `json:"author"`
-		Key       string `json:"key,omitempty"`
+		DecodeKey string `json:"decode_key,omitempty"`
 	}
 	data, _ := json.Marshal(extra{
 		ID:        id,
 		Title:     title,
 		CreatedAt: strconv.FormatInt(createdAt, 10),
 		Author:    author,
-		Key:       decodeKey,
+		DecodeKey: decodeKey,
 	})
 	return string(data)
 }
@@ -495,10 +461,6 @@ func buildConfigJSON(config DownloadConfig) map[string]any {
 	m := make(map[string]any)
 	if config.Suffix != "" {
 		m["suffix"] = config.Suffix
-		// Postprocess pipeline reads convert_mp3 from config_json.
-		if config.Suffix == ".mp3" {
-			m["convert_mp3"] = true
-		}
 	}
 	if config.Overwrite {
 		m["overwrite"] = true
@@ -516,8 +478,11 @@ func parseKeyFromExtension(ext any) string {
 	}
 	switch e := ext.(type) {
 	case *model.ContentVideo:
-		if e.DecodeKey != "" {
-			return e.DecodeKey
+		var kv struct {
+			Key string `json:"key"`
+		}
+		if e.Metadata != "" && json.Unmarshal([]byte(e.Metadata), &kv) == nil {
+			return kv.Key
 		}
 	case *model.ContentImage:
 		var kv struct {

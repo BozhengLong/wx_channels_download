@@ -757,6 +757,7 @@ type ArticleCgiDataNew struct {
 	FilterTime               int                 `json:"filter_time"`
 	AppmsgFeFilter           string              `json:"appmsg_fe_filter"`
 	IsLogin                  int                 `json:"is_login"`
+	PageType                 int                 `json:"page_type"`
 	ItemShowType             int                 `json:"item_show_type"`
 	VoiceInAppmsg            []interface{}       `json:"voice_in_appmsg"`
 	VideoPageInfo            VideoPageInfo       `json:"video_page_info"`
@@ -851,8 +852,8 @@ type ArticleCgiDataNew struct {
 	AIChatInfo               AIChatInfo          `json:"ai_chat_info"`
 	SpecialBiz               bool                `json:"special_biz"`
 	PreloadCommentItemList   []interface{}       `json:"preload_comment_item_list"`
-	RewardWording    string `json:"reward_wording"`
-	RewardMoney      int    `json:"reward_money"`
-	RewardAuthorHead string `json:"reward_author_head"`
-	AuthorID         string `json:"author_id"`
+	RewardWording            string              `json:"reward_wording"`
+	RewardMoney              int                 `json:"reward_money"`
+	RewardAuthorHead         string              `json:"reward_author_head"`
+	AuthorID                 string              `json:"author_id"`
 }

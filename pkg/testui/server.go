@@ -10,13 +10,13 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Server wraps the test UI HTTP server.
+// Server wraps the reusable test UI HTTP server.
 type Server struct {
-	engine  *gin.Engine
-	disc    *discoverer
-	run     *runner
-	modDir  string
-	addr    string
+	engine *gin.Engine
+	disc   *discoverer
+	run    *runner
+	modDir string
+	addr   string
 }
 
 // NewServer creates a new test UI server.

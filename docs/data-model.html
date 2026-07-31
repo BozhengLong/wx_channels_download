@@ -200,7 +200,6 @@
     <h2>model.Video <span class="badge db">SQLite</span></h2>
     <table class="field-table">
       <tr><td class="name">Id</td><td class="type">int <span class="pk">PK</span></td><td class="desc">自增主键</td></tr>
-      <tr><td class="name">DownloadTaskId</td><td class="type">*int <span class="fk">FK</span></td><td class="desc">→ DownloadTask.Id，<strong>一个视频对应一个下载任务</strong></td></tr>
       <tr><td class="name">PlatformId</td><td class="type">string</td><td class="desc">"wxchannels"</td></tr>
       <tr><td class="name">ExternalId1</td><td class="type">string</td><td class="desc">ObjectId（视频号 feed ID）</td></tr>
       <tr><td class="name">ExternalId2</td><td class="type">string</td><td class="desc">ObjectNonceId</td></tr>
@@ -251,7 +250,6 @@
     <span style="color:#805ad5">┌──────┴──────┐</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">┌───┴──────────────┐</span><br>
     <span style="color:#805ad5">│</span>&nbsp;VideoAccount&nbsp;<span style="color:#805ad5">│</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span>&nbsp;&nbsp;Video&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span><br>
     <span style="color:#805ad5">│</span>&nbsp;VideoId&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span>&nbsp;Id&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span><br>
-    <span style="color:#805ad5">│</span>&nbsp;AccountId&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span>&nbsp;DownloadTaskId&nbsp;<span style="color:#805ad5">│</span>&nbsp;→&nbsp;DownloadTask.Id<br>
     <span style="color:#805ad5">│</span>&nbsp;Role&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span>&nbsp;PlatformId&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span><br>
     <span style="color:#805ad5">└─────────────┘</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span>&nbsp;ExternalId1&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span>&nbsp;&nbsp;ObjectId<br>
     &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span>&nbsp;Title&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span style="color:#805ad5">│</span><br>
@@ -317,33 +315,6 @@
         }
     })
 }
-</div>
-
-<!-- ── Query pattern ── -->
-<div class="section-title" style="margin-top:36px">
-  <span style="font-size:20px">🔍</span> 查询下载进度（按视频号 ObjectId）
-</div>
-
-<div class="code-block">
-<span class="cm">-- 通过 ObjectId 找到对应的下载任务及最新进度</span>
-<span class="kw">SELECT</span>
-    v.title,
-    v.external_id1 <span class="kw">AS</span> object_id,
-    dt.task_id,
-    <span class="kw">CASE</span> dt.status
-        <span class="kw">WHEN</span> 0 <span class="kw">THEN</span> <span class="str">'ready'</span>
-        <span class="kw">WHEN</span> 1 <span class="kw">THEN</span> <span class="str">'running'</span>
-        <span class="kw">WHEN</span> 2 <span class="kw">THEN</span> <span class="str">'paused'</span>
-        <span class="kw">WHEN</span> 4 <span class="kw">THEN</span> <span class="str">'done'</span>
-        <span class="kw">WHEN</span> 5 <span class="kw">THEN</span> <span class="str">'error'</span>
-    <span class="kw">END</span> <span class="kw">AS</span> status,
-    dt.progress,       <span class="cm">-- JSON: {"downloaded":1234,"speed":567}</span>
-    dt.filepath,
-    dt.error
-<span class="kw">FROM</span> video v
-<span class="kw">JOIN</span> download_task dt <span class="kw">ON</span> dt.id = v.download_task_id
-<span class="kw">WHERE</span> v.platform_id = <span class="str">'wx_channels'</span>
-  <span class="kw">AND</span> v.external_id1 = <span class="str">'&lt;objectId&gt;'</span>;
 </div>
 
 <div class="note">

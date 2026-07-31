@@ -8,116 +8,93 @@ import (
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
 	"wx_channel/internal/download/types"
+	"wx_channel/pkg/testui"
+	example "wx_channel/scraper_examples"
 )
 
-const articleFixtureJSON = `{
-	"user_name": "gh_10597bfef9cf",
-	"nick_name": "猫猫的理想国度",
-	"round_head_img": "http://mmbiz.qpic.cn/mmbiz_png/wfz3GtheTU0vN63OTFCU1NIu9TFlsnzc44XW31w5CWEoRMX0UHApPrPNaI8cXIX62U16JY9iagqN7Y2Ldc1EkpOQrhUBXhOAsJZufOZrlic2A/0?wx_fmt=png",
-	"title": "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
-	"desc": "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景",
-	"content_noencode": "<p>test content</p><span leaf=\"\"><img data-src=\"https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg\" alt=\"浏览器指纹识别原理\" class=\"rich_pages wxw-img\" data-ratio=\"1\" data-w=\"1080\" style=\"max-width: 100%;height: auto;margin: 0px auto;display: block;\" title=\"浏览器指纹识别原理\" data-aistatus=\"1\" /></span><em><span leaf=\"\">图：FingerprintJS指纹生成逻辑</span></em>",
-	"create_time": "2026-07-27 11:38",
-	"cdn_url": "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
-	"link": "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
-	"source_url": "",
-	"alias": "catyaoyao18",
-	"author": "邻家的猫",
-	"ori_create_time": 1785123529,
-	"comment_id": "4622646753560035337",
-	"copyright_info": {
-		"copyright_stat": 1,
-		"ori_article_type": "",
-		"is_cartoon_copyright": 0
-	},
-	"picture_page_info_list": [
-		{
-			"cdn_url": "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg",
-			"width": 1080,
-			"height": 1080
-		}
-	],
-	"bizuin": "MzkyNjQ2NjI2NA==",
-	"mid": 2247484478,
-	"idx": 1,
-	"hd_head_img": "http://wx.qlogo.cn/mmhead/ChCs6YSVOGWNPP4VuNSdhpGZwst40ANdjHTicichbk7msYics5N9rzphUElOfjhmPypTyicLibpKZDU0/0",
-	"ori_head_img_url": "http://wx.qlogo.cn/mmhead/ChCs6YSVOGWNPP4VuNSdhpGZwst40ANdjHTicichbk7msYics5N9rzphUElOfjhmPypTyicLibpKZDU0/132"
-}`
+var (
+	expectedArticleContentID   = "wxmp:MzkyNjQ2NjI2NA=="
+	expectedArticlePublishTime = int64(1785123529)
+)
+
+func articleFixture(t *testing.T) ([]byte, wxmp.ArticleCgiDataNew) {
+	t.Helper()
+
+	raw, err := example.Load("mp/260728/article.json")
+	if err != nil {
+		t.Fatalf("read article fixture: %v", err)
+	}
+
+	var data wxmp.ArticleCgiDataNew
+	if err := json.Unmarshal(raw, &data); err != nil {
+		t.Fatalf("Unmarshal article fixture: %v", err)
+	}
+	return raw, data
+}
 
 func TestToAccount_FromArticleFixture(t *testing.T) {
-	var data wxmp.ArticleCgiDataNew
-	if err := json.Unmarshal([]byte(articleFixtureJSON), &data); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
-	}
+	_, data := articleFixture(t)
 
 	account, err := wxmp.ToAccount(&data)
 	if err != nil {
 		t.Fatalf("ToAccount: %v", err)
 	}
+	account.Timestamps = model.Timestamps{}
 
 	expected := model.Account{
 		Id:         "wxmp:gh_10597bfef9cf",
 		PlatformId: "wxmp",
 		ExternalId: "gh_10597bfef9cf",
 		Nickname:   "猫猫的理想国度",
-		Alias:      "猫猫的理想国度,catyaoyao18",
+		Alias:      "catyaoyao18",
+		Signature:  "猫小贱的独家记忆",
 		AvatarURL:  "http://mmbiz.qpic.cn/mmbiz_png/wfz3GtheTU0vN63OTFCU1NIu9TFlsnzc44XW31w5CWEoRMX0UHApPrPNaI8cXIX62U16JY9iagqN7Y2Ldc1EkpOQrhUBXhOAsJZufOZrlic2A/0?wx_fmt=png",
-		Timestamps: account.Timestamps,
 	}
 
-	expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
-	actualJSON, _ := json.MarshalIndent(account, "", "  ")
-	if string(expectedJSON) != string(actualJSON) {
-		t.Errorf("Account mismatch:\n--- expected\n+++ actual\n%s\n%s",
-			string(expectedJSON), string(actualJSON))
-	}
+	testui.AssertStrictEqual(t, "Account", expected, account)
 }
 
 func TestToContent_FromArticleFixture(t *testing.T) {
-	var data wxmp.ArticleCgiDataNew
-	if err := json.Unmarshal([]byte(articleFixtureJSON), &data); err != nil {
-		t.Fatalf("Unmarshal: %v", err)
-	}
+	_, data := articleFixture(t)
 
-	content, _, err := wxmp.ToContent(&data)
+	content, contentArticle, err := wxmp.ToContent(&data)
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
 	}
+	normalizeArticleOutput(t, content, contentArticle)
 
-	publishTime := int64(1785123529)
 	expected := model.Content{
 		Id:          "wxmp:MzkyNjQ2NjI2NA==",
 		PlatformId:  "wxmp",
 		ContentType: "article",
 		ExternalId:  "MzkyNjQ2NjI2NA==",
-		ExternalId2: "4622646753560035337",
+		ExternalId2: "2247484478",
 		Title:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
-		Description: "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景",
+		Description: "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景\n\n这个工具我劝你别",
 		URL:         "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 		CoverURL:    "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
-		PublishTime: &publishTime,
-		Timestamps:  content.Timestamps,
+		PublishTime: &expectedArticlePublishTime,
 	}
 
-	expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
-	actualJSON, _ := json.MarshalIndent(content, "", "  ")
-	if string(expectedJSON) != string(actualJSON) {
-		t.Errorf("Content mismatch:\n--- expected\n+++ actual\n%s\n%s",
-			string(expectedJSON), string(actualJSON))
-	}
+	testui.AssertStrictEqual(t, "Content", expected, content)
+	testui.AssertStrictEqual(t, "ContentArticle", &model.ContentArticle{
+		Id:         "wxmp:MzkyNjQ2NjI2NA==",
+		Type:       model.ContentArticleTypeHTML,
+		WordCount:  1363,
+		IsOriginal: 1,
+	}, contentArticle)
 }
 
 func TestBuildDownloadTask_FromContent(t *testing.T) {
-	contentJSON := json.RawMessage(articleFixtureJSON)
+	raw, _ := articleFixture(t)
+	contentJSON := json.RawMessage(raw)
 
 	h := registry.Get(wxmp.PlatformID)
 	if h == nil {
 		t.Fatal("handler not registered for platform wxmp")
 	}
 
-	config := wxmp.DownloadConfig{
-		SavePath: "/downloads/wx_mp",
-	}
+	config := wxmp.DownloadConfig{}
 	configJSON, err := json.Marshal(config)
 	if err != nil {
 		t.Fatalf("marshal config: %v", err)
@@ -128,6 +105,8 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 	}
 	content := info.Content
 	account := info.Account
+	account.Timestamps = model.Timestamps{}
+	normalizeArticleOutput(t, content, info.ContentDetail)
 
 	// --- verify account ---
 	expectedAccount := model.Account{
@@ -135,57 +114,49 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		PlatformId: "wxmp",
 		ExternalId: "gh_10597bfef9cf",
 		Nickname:   "猫猫的理想国度",
-		Alias:      "猫猫的理想国度,catyaoyao18",
+		Alias:      "catyaoyao18",
+		Signature:  "猫小贱的独家记忆",
 		AvatarURL:  "http://mmbiz.qpic.cn/mmbiz_png/wfz3GtheTU0vN63OTFCU1NIu9TFlsnzc44XW31w5CWEoRMX0UHApPrPNaI8cXIX62U16JY9iagqN7Y2Ldc1EkpOQrhUBXhOAsJZufOZrlic2A/0?wx_fmt=png",
-		Timestamps: account.Timestamps,
 	}
-	expectedJSON, _ := json.MarshalIndent(expectedAccount, "", "  ")
-	actualJSON, _ := json.MarshalIndent(account, "", "  ")
-	if string(expectedJSON) != string(actualJSON) {
-		t.Errorf("Account mismatch:\n--- expected\n+++ actual\n%s\n%s",
-			string(expectedJSON), string(actualJSON))
-	}
+	testui.AssertStrictEqual(t, "Account", expectedAccount, account)
 
 	// --- verify content ---
-	publishTime := int64(1785123529)
 	expectedContent := model.Content{
 		Id:          "wxmp:MzkyNjQ2NjI2NA==",
 		PlatformId:  "wxmp",
 		ContentType: "article",
 		ExternalId:  "MzkyNjQ2NjI2NA==",
-		ExternalId2: "4622646753560035337",
+		ExternalId2: "2247484478",
 		Title:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
-		Description: "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景",
+		Description: "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景\n\n这个工具我劝你别",
 		URL:         "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 		CoverURL:    "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
-		PublishTime: &publishTime,
-		Timestamps:  content.Timestamps,
+		PublishTime: &expectedArticlePublishTime,
 	}
-	expectedJSON, _ = json.MarshalIndent(expectedContent, "", "  ")
-	actualJSON, _ = json.MarshalIndent(content, "", "  ")
-	if string(expectedJSON) != string(actualJSON) {
-		t.Errorf("Content mismatch:\n--- expected\n+++ actual\n%s\n%s",
-			string(expectedJSON), string(actualJSON))
-	}
+	testui.AssertStrictEqual(t, "Content", expectedContent, content)
 
 	// --- verify DownloadInfo ---
-	imageURL := `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg`
-	coverURL := `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg`
-	wechatHeaderJSON := `{"Referer":"https://mp.weixin.qq.com/","User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50(0x1800322f) NetType/WIFI Language/zh_CN"}`
-	extraJSON := `{"author":"猫猫的理想国度","created_at":"1785123529","id":"MzkyNjQ2NjI2NA==","title":"fingerprintjs/fingerprintjs，我用了两周，说说真实感受"}`
-	metadataJSON := `{"author":"猫猫的理想国度","biz_type":0,"created_at":1785123529,"external_id":"MzkyNjQ2NjI2NA==","platform":"wxmp"}`
-	coverName := "fingerprintjs/fingerprintjs，我用了两周，说说真实感受_cover.jpg"
+	const imageURL = `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg`
+	const imageURL2 = `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3msa1awM8pAkrhBXylo6tVbl4nJhbiaic8h3UjtBPQn1cpX0Jfib9atibSib8bqwAYAbicxbn6LG6OY69azNOjsqCoicNLproWWLSq5Y/640?wx_fmt=jpeg`
+	const coverURL = `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg`
+	const wechatHeaderJSON = `{"Referer":"https://mp.weixin.qq.com/","User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50(0x1800322f) NetType/WIFI Language/zh_CN"}`
+	const extraJSON = `{"author":"猫猫的理想国度","created_at":"1785123529","id":"MzkyNjQ2NjI2NA==","title":"fingerprintjs/fingerprintjs，我用了两周，说说真实感受"}`
+	const metadataJSON = `{"author":"猫猫的理想国度","biz_type":1,"created_at":1785123529,"external_id":"MzkyNjQ2NjI2NA==","platform":"wxmp"}`
+	const coverName = "fingerprintjs/fingerprintjs，我用了两周，说说真实感受_cover.jpg"
 
 	expectedInfo := types.DownloadTaskResult{
 		Task: &model.DownloadTaskV1{
+			ContentId:    &expectedArticleContentID,
 			Name:         "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
+			Title:        "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
 			UniqueID:     "MzkyNjQ2NjI2NA==",
 			PlatformId:   "wxmp",
 			Status:       model.TaskStatusWaiting,
 			SavePath:     "/downloads/wx_mp",
+			SourceURL:    "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
+			CoverURL:     coverURL,
 			ConfigJSON:   "{}",
 			MetadataJSON: metadataJSON,
-			Timestamps:   info.Task.Timestamps,
 		},
 		Resources: []*types.ResourceInfo{
 			{
@@ -214,10 +185,25 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 			},
 			{
 				DownloadResource: model.DownloadResource{
+					Name:       "eda58626e16f6fc49b1f37cd9da1bae0",
+					Kind:       "image",
+					UniqueID:   "MzkyNjQ2NjI2NA==_img_1",
+					MergeOrder: 101,
+					Extra:      extraJSON,
+				},
+				Endpoints: []model.DownloadEndpoint{{
+					Protocol: "https",
+					URL:      imageURL2,
+					Enabled:  1,
+					Headers:  wechatHeaderJSON,
+				}},
+			},
+			{
+				DownloadResource: model.DownloadResource{
 					Name:       coverName,
 					Kind:       "cover",
 					UniqueID:   "MzkyNjQ2NjI2NA==_cover",
-					MergeOrder: 101,
+					MergeOrder: 102,
 					Extra:      extraJSON,
 				},
 				Endpoints: []model.DownloadEndpoint{{
@@ -228,20 +214,40 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 				}},
 			},
 		},
+		ContentDetail: &model.ContentArticle{
+			Id:         "wxmp:MzkyNjQ2NjI2NA==",
+			Type:       model.ContentArticleTypeHTML,
+			WordCount:  1363,
+			IsOriginal: 1,
+		},
+		Account: &model.Account{
+			Id:         "wxmp:gh_10597bfef9cf",
+			PlatformId: "wxmp",
+			ExternalId: "gh_10597bfef9cf",
+			Nickname:   "猫猫的理想国度",
+			Alias:      "catyaoyao18",
+			Signature:  "猫小贱的独家记忆",
+			AvatarURL:  "http://mmbiz.qpic.cn/mmbiz_png/wfz3GtheTU0vN63OTFCU1NIu9TFlsnzc44XW31w5CWEoRMX0UHApPrPNaI8cXIX62U16JY9iagqN7Y2Ldc1EkpOQrhUBXhOAsJZufOZrlic2A/0?wx_fmt=png",
+		},
+		Content: &model.Content{
+			Id:          "wxmp:MzkyNjQ2NjI2NA==",
+			PlatformId:  "wxmp",
+			ContentType: "article",
+			ExternalId:  "MzkyNjQ2NjI2NA==",
+			ExternalId2: "2247484478",
+			Title:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
+			Description: "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景\n\n这个工具我劝你别",
+			URL:         "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
+			CoverURL:    "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
+			PublishTime: &expectedArticlePublishTime,
+		},
 	}
-	expectedInfo.ContentDetail = info.ContentDetail
-	expectedInfo.Account = info.Account
-	expectedInfo.Content = info.Content
-	expectedJSON, _ = json.MarshalIndent(expectedInfo, "", "  ")
-	actualJSON, _ = json.MarshalIndent(info, "", "  ")
-	if string(expectedJSON) != string(actualJSON) {
-		t.Errorf("DownloadInfo mismatch:\n--- expected\n+++ actual\n%s\n%s",
-			string(expectedJSON), string(actualJSON))
-	}
+	testui.AssertStrictEqual(t, "DownloadTaskResult", expectedInfo, info)
 }
 
 func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
-	contentJSON := json.RawMessage(articleFixtureJSON)
+	raw, _ := articleFixture(t)
+	contentJSON := json.RawMessage(raw)
 
 	h := registry.Get(wxmp.PlatformID)
 	if h == nil {
@@ -249,10 +255,9 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 	}
 
 	config := wxmp.DownloadConfig{
-		SavePath:      "/custom/path",
-		Filename:      "自定义文件名",
-		DownloadCover: true,
-		Overwrite:     true,
+		Filename:  "自定义文件名",
+		Suffix:    ".html",
+		Overwrite: true,
 	}
 	configJSON, err := json.Marshal(config)
 	if err != nil {
@@ -262,22 +267,28 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BuildDownloadTask: %v", err)
 	}
+	info.Account.Timestamps = model.Timestamps{}
+	normalizeArticleOutput(t, info.Content, info.ContentDetail)
 
-	extraJSON := `{"author":"猫猫的理想国度","created_at":"1785123529","id":"MzkyNjQ2NjI2NA==","title":"自定义文件名"}`
-	wechatHeaderJSON := `{"Referer":"https://mp.weixin.qq.com/","User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50(0x1800322f) NetType/WIFI Language/zh_CN"}`
-	imageURL := `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg`
-	coverURL := `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg`
+	const extraJSON = `{"author":"猫猫的理想国度","created_at":"1785123529","id":"MzkyNjQ2NjI2NA==","title":"自定义文件名"}`
+	const wechatHeaderJSON = `{"Referer":"https://mp.weixin.qq.com/","User-Agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 MicroMessenger/8.0.50(0x1800322f) NetType/WIFI Language/zh_CN"}`
+	const imageURL = `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3Leslhe27eP6af4PIZOvdics3IwBCtKPy3pviczVWed3nribsUlxCISLqUw0rlKBrunWBhuI1eEnLJzruKmyiaUaoIfGiaknWBLrmc/640?wx_fmt=jpeg`
+	const imageURL2 = `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU3msa1awM8pAkrhBXylo6tVbl4nJhbiaic8h3UjtBPQn1cpX0Jfib9atibSib8bqwAYAbicxbn6LG6OY69azNOjsqCoicNLproWWLSq5Y/640?wx_fmt=jpeg`
+	const coverURL = `https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg`
 
 	expectedInfo := types.DownloadTaskResult{
 		Task: &model.DownloadTaskV1{
+			ContentId:    &expectedArticleContentID,
 			Name:         "自定义文件名",
-			UniqueID:     "MzkyNjQ2NjI2NA==",
+			Title:        "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
+			UniqueID:     "MzkyNjQ2NjI2NA==_html",
 			PlatformId:   "wxmp",
 			Status:       model.TaskStatusWaiting,
-			SavePath:     "/custom/path",
-			ConfigJSON:   `{"download_cover":true,"filename":"自定义文件名","overwrite":true}`,
-			MetadataJSON: `{"author":"猫猫的理想国度","biz_type":0,"created_at":1785123529,"external_id":"MzkyNjQ2NjI2NA==","platform":"wxmp"}`,
-			Timestamps:   info.Task.Timestamps,
+			SavePath:     "/downloads/wx_mp",
+			SourceURL:    "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
+			CoverURL:     coverURL,
+			ConfigJSON:   `{"filename":"自定义文件名","overwrite":true,"suffix":".html"}`,
+			MetadataJSON: `{"author":"猫猫的理想国度","biz_type":1,"created_at":1785123529,"external_id":"MzkyNjQ2NjI2NA==","platform":"wxmp"}`,
 		},
 		Resources: []*types.ResourceInfo{
 			{
@@ -307,12 +318,28 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 				}},
 			},
 			{
-				// 3. 封面图片
+				// 3. content_noencode 中的第二张图片
+				DownloadResource: model.DownloadResource{
+					Name:       "eda58626e16f6fc49b1f37cd9da1bae0",
+					Kind:       "image",
+					UniqueID:   "MzkyNjQ2NjI2NA==_img_1",
+					MergeOrder: 101,
+					Extra:      extraJSON,
+				},
+				Endpoints: []model.DownloadEndpoint{{
+					Protocol: "https",
+					URL:      imageURL2,
+					Enabled:  1,
+					Headers:  wechatHeaderJSON,
+				}},
+			},
+			{
+				// 4. 封面图片
 				DownloadResource: model.DownloadResource{
 					Name:       "自定义文件名_cover.jpg",
 					Kind:       "cover",
 					UniqueID:   "MzkyNjQ2NjI2NA==_cover",
-					MergeOrder: 101,
+					MergeOrder: 102,
 					Extra:      extraJSON,
 				},
 				Endpoints: []model.DownloadEndpoint{{
@@ -323,15 +350,47 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 				}},
 			},
 		},
+		ContentDetail: &model.ContentArticle{
+			Id:         "wxmp:MzkyNjQ2NjI2NA==",
+			Type:       model.ContentArticleTypeHTML,
+			WordCount:  1363,
+			IsOriginal: 1,
+		},
+		Account: &model.Account{
+			Id:         "wxmp:gh_10597bfef9cf",
+			PlatformId: "wxmp",
+			ExternalId: "gh_10597bfef9cf",
+			Nickname:   "猫猫的理想国度",
+			Alias:      "catyaoyao18",
+			Signature:  "猫小贱的独家记忆",
+			AvatarURL:  "http://mmbiz.qpic.cn/mmbiz_png/wfz3GtheTU0vN63OTFCU1NIu9TFlsnzc44XW31w5CWEoRMX0UHApPrPNaI8cXIX62U16JY9iagqN7Y2Ldc1EkpOQrhUBXhOAsJZufOZrlic2A/0?wx_fmt=png",
+		},
+		Content: &model.Content{
+			Id:          "wxmp:MzkyNjQ2NjI2NA==",
+			PlatformId:  "wxmp",
+			ContentType: "article",
+			ExternalId:  "MzkyNjQ2NjI2NA==",
+			ExternalId2: "2247484478",
+			Title:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
+			Description: "两周实测FingerprintJS，分享浏览器指纹识别工具的真实效果、优缺点和适用场景\n\n这个工具我劝你别",
+			URL:         "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
+			CoverURL:    "https://mmbiz.qpic.cn/mmbiz_jpg/wfz3GtheTU1beBeFmQGgoEPus7qt4zRcE0mt6ibWSOZzxKQeicR8HiapGWUBkrRCbCNATtKH6oS9t0ene3UH1gkzcBicEmVXQ3NHYprLDD970xw/0?wx_fmt=jpeg",
+			PublishTime: &expectedArticlePublishTime,
+		},
 	}
-	expectedInfo.ContentDetail = info.ContentDetail
-	expectedInfo.Account = info.Account
-	expectedInfo.Content = info.Content
 
-	expectedJSON, _ := json.MarshalIndent(expectedInfo, "", "  ")
-	actualJSON, _ := json.MarshalIndent(info, "", "  ")
-	if string(expectedJSON) != string(actualJSON) {
-		t.Errorf("DownloadInfo mismatch:\n--- expected\n+++ actual\n%s\n%s",
-			string(expectedJSON), string(actualJSON))
+	testui.AssertStrictEqual(t, "DownloadTaskResult", expectedInfo, info)
+}
+
+func normalizeArticleOutput(t *testing.T, content *model.Content, detail any) {
+	t.Helper()
+	content.Timestamps = model.Timestamps{}
+	article, ok := detail.(*model.ContentArticle)
+	if !ok {
+		t.Fatalf("unexpected content detail type: %T", detail)
 	}
+	if len(article.HTML) != 6705 {
+		t.Fatalf("unexpected article HTML length: %d", len(article.HTML))
+	}
+	article.HTML = ""
 }

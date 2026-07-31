@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"wx_channel/pkg/testui/assert"
+	"wx_channel/pkg/testui/require"
 )
 
 // ---------------------------------------------------------------------------
@@ -301,9 +301,35 @@ func (t *eventTracker) waitFor(event EventType, timeout time.Duration) bool {
 // Tests
 // ---------------------------------------------------------------------------
 
+func newTestEngine(store Store, logger Logger, handler EventHandler, maxConcurrent int, filenameTemplate string) *Engine {
+	engine := New(store, logger, maxConcurrent, filenameTemplate)
+	engine.SetEventHandler(handler)
+	return engine
+}
+
+func TestEngineSetEventHandler(t *testing.T) {
+	engine := New(nil, nil, 1, "")
+	var gotTaskID int
+	var gotEvent EventType
+
+	engine.SetEventHandler(func(taskID int, event EventType) {
+		gotTaskID = taskID
+		gotEvent = event
+	})
+	engine.emit(42, EventFinished)
+
+	assert.Equal(t, 42, gotTaskID)
+	assert.Equal(t, EventFinished, gotEvent)
+
+	engine.SetEventHandler(nil)
+	engine.emit(99, EventFailed)
+	assert.Equal(t, 42, gotTaskID)
+	assert.Equal(t, EventFinished, gotEvent)
+}
+
 func TestEngineInfersExtensionFromContentTypeBeforeWriting(t *testing.T) {
 	store := &mockTaskStore{}
-	engine := New(store, nil, nil, 1, "")
+	engine := newTestEngine(store, nil, nil, 1, "")
 	saveDir := t.TempDir()
 	task := &Task{
 		ID:         1,
@@ -327,12 +353,12 @@ func TestEngineInfersExtensionFromContentTypeIgnoresUserExtension(t *testing.T) 
 	// 用户输入的文件名中即使包含 ".mp4"，也应当做纯文件名处理，
 	// 系统根据 Content-Type 追加正确的扩展名。
 	store := &mockTaskStore{}
-	engine := New(store, nil, nil, 1, "")
+	engine := newTestEngine(store, nil, nil, 1, "")
 	for _, testCase := range []struct {
-		name         string
-		contentType  string
-		wantChanged  bool
-		wantName     string
+		name        string
+		contentType string
+		wantChanged bool
+		wantName    string
 	}{
 		{name: "video.mp4", contentType: "image/png", wantChanged: true, wantName: "video.mp4.png"},
 		{name: "video", contentType: "application/octet-stream", wantChanged: false, wantName: "video"},
@@ -348,12 +374,12 @@ func TestEngineInfersExtensionFromContentTypeIgnoresUserExtension(t *testing.T) 
 
 func TestEngineDoesNotRenameResumedResource(t *testing.T) {
 	store := &mockTaskStore{segmentInfo: []Segment{{ID: 1, Size: 8, Downloaded: 2}}}
-	engine := New(store, nil, nil, 1, "")
+	engine := newTestEngine(store, nil, nil, 1, "")
 	task := &Task{
-		ID:           1,
-		ResourceID:   2,
-		Name:         "cover",
-		SavePath: filepath.Join(t.TempDir(), "cover"),
+		ID:         1,
+		ResourceID: 2,
+		Name:       "cover",
+		SavePath:   filepath.Join(t.TempDir(), "cover"),
 	}
 
 	changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name)
@@ -367,13 +393,13 @@ func TestEngineInfersExtensionForLongFilenames(t *testing.T) {
 	for _, length := range []int{100, 200, 300} {
 		t.Run(fmt.Sprintf("%d_characters", length), func(t *testing.T) {
 			store := &mockTaskStore{}
-			engine := New(store, nil, nil, 1, "")
+			engine := newTestEngine(store, nil, nil, 1, "")
 			name := strings.Repeat("a", length)
 			task := &Task{
-				ID:           1,
-				ResourceID:   2,
-				Name:         name,
-				SavePath: filepath.Join(t.TempDir(), name),
+				ID:         1,
+				ResourceID: 2,
+				Name:       name,
+				SavePath:   filepath.Join(t.TempDir(), name),
 			}
 
 			changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name)
@@ -415,7 +441,7 @@ func TestDetectContentTypeFromBytes(t *testing.T) {
 
 func TestEngineExtensionFallback(t *testing.T) {
 	store := &mockTaskStore{}
-	engine := New(store, nil, nil, 1, "")
+	engine := newTestEngine(store, nil, nil, 1, "")
 
 	// Content-Type 和 magic bytes 都没有 → 使用用户指定的 fallback
 	task := &Task{
@@ -433,7 +459,7 @@ func TestEngineExtensionFallback(t *testing.T) {
 
 func TestEngineMagicBytesTakesPriorityOverFallback(t *testing.T) {
 	store := &mockTaskStore{}
-	engine := New(store, nil, nil, 1, "")
+	engine := newTestEngine(store, nil, nil, 1, "")
 
 	// Content-Type 为空，但 ProbeData 有 PNG magic bytes → 使用 magic bytes 结果
 	task := &Task{
@@ -453,7 +479,7 @@ func TestEngineMagicBytesTakesPriorityOverFallback(t *testing.T) {
 
 func TestEngineContentTypeTakesPriorityOverMagicBytes(t *testing.T) {
 	store := &mockTaskStore{}
-	engine := New(store, nil, nil, 1, "")
+	engine := newTestEngine(store, nil, nil, 1, "")
 
 	// Content-Type 和 magic bytes 都有 → Content-Type 优先
 	task := &Task{
@@ -476,8 +502,8 @@ func TestEngine_RetriesEndpointPreparation(t *testing.T) {
 	data := []byte("retry succeeded")
 	driver := &flakyPrepareDriver{data: data}
 	store := &mockTaskStore{taskInfo: &Task{
-		ID:           1,
-		Name:         "retry.bin",
+		ID:         1,
+		Name:       "retry.bin",
 		SavePath:   t.TempDir(),
 		ResourceID: 1,
 		Endpoints: []Endpoint{{
@@ -487,7 +513,7 @@ func TestEngine_RetriesEndpointPreparation(t *testing.T) {
 		}},
 	}}
 	tracker := &eventTracker{}
-	engine := New(store, nil, tracker.record, 1, "")
+	engine := newTestEngine(store, nil, tracker.record, 1, "")
 	engine.RegisterProtocol(driver)
 
 	if err := engine.Start(1); err != nil {
@@ -506,16 +532,16 @@ func TestEngine_DownloadsCollectionResources(t *testing.T) {
 	data := []byte("multi-resource")
 	saveDir := t.TempDir()
 	store := &mockTaskStore{taskInfo: &Task{
-		ID:           1,
-		Name:         "video.bin",
-		SavePath:     saveDir,
+		ID:       1,
+		Name:     "video.bin",
+		SavePath: saveDir,
 		Resources: []Resource{
 			{ID: 11, Name: "video.bin", Endpoints: []Endpoint{{Protocol: "memory", URL: "memory://video"}}},
 			{ID: 12, Name: "cover.jpg", Endpoints: []Endpoint{{Protocol: "memory", URL: "memory://cover"}}},
 		},
 	}}
 	tracker := &eventTracker{}
-	engine := New(store, nil, tracker.record, 1, "")
+	engine := newTestEngine(store, nil, tracker.record, 1, "")
 	engine.RegisterProtocol(&memoryProtocolDriver{data: data})
 
 	if err := engine.Start(1); err != nil {
@@ -561,7 +587,7 @@ func TestEngine_DownloadWithProgress(t *testing.T) {
 	// event tracker
 	tracker := &eventTracker{}
 
-	d := New(store, nil, tracker.record, 1, "")
+	d := newTestEngine(store, nil, tracker.record, 1, "")
 	d.RegisterProtocol(&testHTTPDriver{})
 
 	// 启动下载
@@ -634,7 +660,7 @@ func TestEngine_FileSmallerThanBuffer(t *testing.T) {
 	}
 
 	tracker := &eventTracker{}
-	d := New(store, nil, tracker.record, 1, "")
+	d := newTestEngine(store, nil, tracker.record, 1, "")
 	d.RegisterProtocol(&testHTTPDriver{})
 
 	if err := d.Start(1); err != nil {
@@ -663,7 +689,7 @@ func TestEngine_EmptyFile(t *testing.T) {
 		ID: 1, Name: "empty.bin", SavePath: filepath.Join(tmpDir, "downloads"), URL: ts.URL, ResourceID: 1,
 	}}
 	tracker := &eventTracker{}
-	d := New(store, nil, tracker.record, 1, "")
+	d := newTestEngine(store, nil, tracker.record, 1, "")
 	d.RegisterProtocol(&testHTTPDriver{})
 	if err := d.Start(1); err != nil {
 		t.Fatal(err)
@@ -712,7 +738,7 @@ func TestEngine_ConcurrencyLimit(t *testing.T) {
 
 	// 启动多个下载任务验证并发限制不阻塞
 	for i := 0; i < 3; i++ {
-		d := New(stores[i], nil, trackers[i].record, 3, "")
+		d := newTestEngine(stores[i], nil, trackers[i].record, 3, "")
 		d.RegisterProtocol(&testHTTPDriver{})
 		if err := d.Start(i + 1); err != nil {
 			t.Fatalf("启动任务 %d 失败: %v", i+1, err)
@@ -751,7 +777,7 @@ func TestEngine_PauseAndResume(t *testing.T) {
 	}
 
 	tracker := &eventTracker{}
-	d := New(store, nil, tracker.record, 1, "")
+	d := newTestEngine(store, nil, tracker.record, 1, "")
 	d.RegisterProtocol(&testHTTPDriver{})
 
 	if err := d.Start(1); err != nil {
@@ -775,7 +801,7 @@ func TestEngine_PauseAndResume(t *testing.T) {
 	assert.Equal(t, 1, store.deactivateCalls, "暂停时应调用 DeactivateConnections")
 
 	// 恢复
-	d2 := New(store, nil, tracker.record, 1, "")
+	d2 := newTestEngine(store, nil, tracker.record, 1, "")
 	d2.RegisterProtocol(&testHTTPDriver{})
 	if err := d2.Start(1); err != nil {
 		t.Fatalf("恢复失败: %v", err)
@@ -792,7 +818,7 @@ func TestEngine_LoadTaskError(t *testing.T) {
 		loadTaskErr: errors.New("load error"),
 	}
 	tracker := &eventTracker{}
-	d := New(store, nil, tracker.record, 1, "")
+	d := newTestEngine(store, nil, tracker.record, 1, "")
 
 	if err := d.Start(1); err != nil {
 		t.Fatalf("Start 不应返回错误: %v", err)
@@ -830,7 +856,7 @@ func TestEngine_EventSequence(t *testing.T) {
 	}
 
 	tracker := &eventTracker{}
-	d := New(store, nil, tracker.record, 1, "")
+	d := newTestEngine(store, nil, tracker.record, 1, "")
 	d.RegisterProtocol(&testHTTPDriver{})
 
 	if err := d.Start(1); err != nil {
@@ -894,7 +920,7 @@ func TestEngine_MultiSegmentConcurrent(t *testing.T) {
 	}
 
 	tracker := &eventTracker{}
-	d := New(store, nil, tracker.record, 10, "")
+	d := newTestEngine(store, nil, tracker.record, 10, "")
 	d.RegisterProtocol(&testHTTPDriver{})
 
 	if err := d.Start(1); err != nil {
@@ -968,7 +994,7 @@ func TestEngine_ServerWithoutRangeUsesSingleDownload(t *testing.T) {
 		ID: 1, Name: "no-range.bin", SavePath: saveDir, URL: ts.URL, ResourceID: 1,
 	}}
 	tracker := &eventTracker{}
-	d := New(store, nil, tracker.record, 1, "")
+	d := newTestEngine(store, nil, tracker.record, 1, "")
 	d.RegisterProtocol(&testHTTPDriver{})
 	if err := d.Start(1); err != nil {
 		t.Fatalf("启动下载失败: %v", err)
@@ -1032,7 +1058,7 @@ func TestEngine_RegisteredProtocolAndEndpointFallback(t *testing.T) {
 		},
 	}}
 	tracker := &eventTracker{}
-	d := New(store, nil, tracker.record, 1, "")
+	d := newTestEngine(store, nil, tracker.record, 1, "")
 	d.RegisterProtocol(&failingProtocolDriver{size: int64(len(data))})
 	d.RegisterProtocol(&memoryProtocolDriver{data: data})
 
@@ -1104,7 +1130,7 @@ func startSlowServer(t *testing.T, totalSize int) *httptest.Server {
 // ---------------------------------------------------------------------------
 
 func TestApplyFilenameTemplate_CurlyBraceSyntaxWithSubdirectory(t *testing.T) {
-	engine := New(nil, nil, nil, 1, "")
+	engine := newTestEngine(nil, nil, nil, 1, "")
 	task := &Task{
 		Name:             "video.mp4",
 		FilenameTemplate: "{{author}}/{{filename}}_{{spec}}",
@@ -1119,7 +1145,7 @@ func TestApplyFilenameTemplate_CurlyBraceSyntaxWithSubdirectory(t *testing.T) {
 }
 
 func TestApplyFilenameTemplate_JavascriptExpressionWithoutCurlyBrace(t *testing.T) {
-	engine := New(nil, nil, nil, 1, "")
+	engine := newTestEngine(nil, nil, nil, 1, "")
 	task := &Task{
 		ID:               42,
 		Name:             "video",
@@ -1131,7 +1157,7 @@ func TestApplyFilenameTemplate_JavascriptExpressionWithoutCurlyBrace(t *testing.
 
 func TestApplyFilenameTemplate_PlainStringWithoutCurlyBraces(t *testing.T) {
 	// A JS string literal without {{}} falls through to JS VM evaluation.
-	engine := New(nil, nil, nil, 1, "")
+	engine := newTestEngine(nil, nil, nil, 1, "")
 	task := &Task{
 		Name:             "video",
 		FilenameTemplate: "'hardcoded_name'",

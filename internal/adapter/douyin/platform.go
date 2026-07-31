@@ -76,8 +76,8 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		PlatformId:  platformIDDouyin,
 		ExternalId:  videoInfo.VideoID,
 		ContentType: "video",
-		Title:     videoInfo.Title,
-		URL:       videoInfo.URL,
+		Title:       videoInfo.Title,
+		URL:         videoInfo.URL,
 		CoverURL:    videoInfo.CoverURL,
 		SourceURL:   input.URL,
 		Timestamps: model.Timestamps{
@@ -112,11 +112,11 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 
 	configJSON, _ := json.Marshal(buildConfigJSON(config))
 	metadataJSON, _ := json.Marshal(map[string]any{
-		"platform":     PlatformID,
-		"external_id":  videoInfo.VideoID,
-		"title":        videoInfo.Title,
-		"source":       videoInfo.Source,
-		"download_at":  time.Now().Unix(),
+		"platform":    PlatformID,
+		"external_id": videoInfo.VideoID,
+		"title":       videoInfo.Title,
+		"source":      videoInfo.Source,
+		"download_at": time.Now().Unix(),
 	})
 
 	extraJSON := buildExtraJSON(videoInfo.VideoID, videoInfo.Title)
@@ -138,7 +138,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		}
 		resources = append(resources, &types.ResourceInfo{
 			DownloadResource: coverResource,
-			Endpoints: []model.DownloadEndpoint{coverEndpoint},
+			Endpoints:        []model.DownloadEndpoint{coverEndpoint},
 		})
 	}
 
@@ -156,11 +156,12 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	}
 	resources = append(resources, &types.ResourceInfo{
 		DownloadResource: videoResource,
-		Endpoints: []model.DownloadEndpoint{videoEndpoint},
+		Endpoints:        []model.DownloadEndpoint{videoEndpoint},
 	})
 
 	return &types.DownloadTaskResult{
 		Task: &model.DownloadTaskV1{
+			ContentId:    &content.Id,
 			Name:         title,
 			UniqueID:     videoInfo.VideoID,
 			PlatformId:   PlatformID,
@@ -171,10 +172,9 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		},
 		Resources: resources,
 		ContentDetail: &model.ContentVideo{
-			ContentId:  content.Id,
-			URL:        videoInfo.URL,
-			ContentURL: videoInfo.URL,
-			Format:     "mp4",
+			Id:     content.Id,
+			URL:    videoInfo.URL,
+			Format: "mp4",
 		},
 		Account: account,
 		Content: content,

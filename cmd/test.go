@@ -12,12 +12,12 @@ import (
 	"github.com/fatih/color"
 	"github.com/spf13/cobra"
 
-	"wx_channel/internal/testui"
+	"wx_channel/pkg/testui"
 )
 
 var (
-	testPort   int
-	testDir    string
+	testPort int
+	testDir  string
 )
 
 var testCmd = &cobra.Command{

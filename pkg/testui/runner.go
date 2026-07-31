@@ -41,7 +41,7 @@ type FieldDiff struct {
 	Actual   interface{} `json:"actual,omitempty"`
 }
 
-// AssertResult holds the structured result of a single assertStrictEqual call.
+// AssertResult holds the structured result of a single AssertStrictEqual call.
 type AssertResult struct {
 	Label    string      `json:"label"`
 	Passed   bool        `json:"passed"`
@@ -63,10 +63,10 @@ type RunResult struct {
 }
 
 type runner struct {
-	mu       sync.RWMutex
-	runs     map[string]*RunResult
-	modDir   string
-	timeout  time.Duration
+	mu      sync.RWMutex
+	runs    map[string]*RunResult
+	modDir  string
+	timeout time.Duration
 }
 
 func newRunner(modDir string, timeout time.Duration) *runner {
@@ -168,6 +168,7 @@ func (r *runner) execute(runID, pkg, testName string) {
 func parseAssertions(output string) []AssertResult {
 	var results []AssertResult
 	scanner := bufio.NewScanner(strings.NewReader(output))
+	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	inBlock := false
 	var buf strings.Builder
 

@@ -3,6 +3,7 @@ package wxchannels
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 
 	"github.com/rs/zerolog"
@@ -39,15 +40,6 @@ func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, taskID int) {
 	var task model.DownloadTaskV1
 	if err := db.Where("id = ?", taskID).First(&task).Error; err != nil {
 		logger.Warn().Err(err).Int("task_id", taskID).Msg("postprocess: load task failed")
-		return
-	}
-
-	// 2. Verify this is a wxchannels task
-	var meta struct {
-		Platform string `json:"platform"`
-		EncLimit int64  `json:"enc_limit"`
-	}
-	if err := json.Unmarshal([]byte(task.MetadataJSON), &meta); err != nil || meta.Platform != PlatformID {
 		return
 	}
 
@@ -94,7 +86,7 @@ func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, taskID int) {
 		sp.OnEvent = buildPipelineLogger(logger, taskID)
 		go func() {
 			if result, err := sp.Run(context.Background(), pc); err != nil {
-				logger.Error().Err(err).Int("task_id", taskID).Msg("postprocess: stream pipeline failed")
+				logPipelineRunError(logger, taskID, inputFile, err, "postprocess: stream pipeline failed")
 			} else if result != nil {
 				logger.Info().Int("task_id", taskID).Dur("duration", result.Duration).Msg("postprocess: stream pipeline completed")
 			}
@@ -115,12 +107,6 @@ func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, taskID int) {
 
 	// 非 STREAM 资源走常规管道
 	pc.Values["decode_key"] = decodeKey
-
-	encLimit := uint64(meta.EncLimit)
-	if encLimit == 0 {
-		encLimit = 131072
-	}
-	pc.Values["enc_limit"] = encLimit
 
 	// 7. Build and run pipeline
 	p := pp.PostProcessPipeline(pc)
@@ -145,10 +131,32 @@ func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, taskID int) {
 
 	ctx := context.Background()
 	if result, err := p.Run(ctx, pc); err != nil {
-		logger.Error().Err(err).Int("task_id", taskID).Msg("postprocess: pipeline failed")
+		logPipelineRunError(logger, taskID, inputFile, err, "postprocess: pipeline failed")
 	} else if result != nil {
 		logger.Info().Int("task_id", taskID).Dur("duration", result.Duration).Msg("postprocess: pipeline completed")
 	}
+}
+
+// logPipelineRunError 记录管道运行失败的节点、底层原因和输入文件。
+func logPipelineRunError(logger *zerolog.Logger, taskID int, inputFile string, err error, message string) {
+	event := logger.Error().
+		Err(err).
+		Str("error_detail", err.Error()).
+		Int("task_id", taskID).
+		Str("file", inputFile)
+
+	var nodeErr *pipeline.NodeError
+	if errors.As(err, &nodeErr) {
+		event = event.
+			Str("pipeline", nodeErr.Pipeline).
+			Str("node", nodeErr.NodeID).
+			Str("node_type", nodeErr.NodeType)
+		if nodeErr.Err != nil {
+			event = event.Str("cause", nodeErr.Err.Error())
+		}
+	}
+
+	event.Msgf("%s: %v", message, err)
 }
 
 // buildPipelineLogger 创建管道事件日志回调，供 STREAM 等管道复用。

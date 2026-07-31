@@ -9,13 +9,13 @@ vendor
 
 wx_video_download*
 wx_channel*
-scraper_examples
+scraper_examples/*
+!scraper_examples/*.go
 .asset-sync-store/
 .asset-sync.local.yaml
 workdir
 cache
 
-scraper_examples
 cache
 workdir
 

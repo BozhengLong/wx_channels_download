@@ -25,7 +25,7 @@ func ResolveAccountIdentityFromBrowseHistory(db *gorm.DB, platformId, contentExt
 
 	var history BrowseHistory
 	err := db.Where(
-		"platform_id = ? AND content_external_id = ? AND account_external_id <> ''",
+		"platform_id = ? AND external_id = ? AND account_external_id <> ''",
 		strings.TrimSpace(platformId),
 		strings.TrimSpace(contentExternalId),
 	).Order("updated_at DESC").First(&history).Error

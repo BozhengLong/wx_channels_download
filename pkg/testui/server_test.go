@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// --- Fast unit tests ---
+// --- Fast package tests ---
 
 func TestServerServesHTML(t *testing.T) {
 	modDir := ResolveModDir(".")

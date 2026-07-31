@@ -53,6 +53,7 @@ type Account struct {
 	ExternalId    string `gorm:"not null;index:idx_account_platform_external,priority:2" json:"external_id"`
 	Alias         string `json:"alias"`
 	Nickname      string `json:"nickname"`
+	Signature     string `json:"signature"`
 	AvatarURL     string `json:"avatar_url"`
 	ProfileURL    string `json:"profile_url"`
 	IsListen      int    `json:"is_listen"`
@@ -91,14 +92,16 @@ type BrowseHistory struct {
 	AccountExternalId string  `json:"account_external_id"`
 	AccountNickname   string  `json:"account_nickname"`
 	AccountAvatarURL  string  `json:"account_avatar_url"`
-	ContentId         *string `json:"content_id"`
-	ContentType       string `json:"content_type"`
-	ContentExternalId string `json:"content_external_id"`
-	ContentTitle      string `json:"content_title"`
-	ContentURL        string `json:"content_url"`
-	ContentSourceURL  string `json:"content_source_url"`
-	ContentCoverURL   string `json:"content_cover_url"`
-	ExtraData         string `json:"extra_data"`
+	Type              string  `json:"type"`
+	ExternalId        string  `json:"external_id"`
+	Title             string  `json:"title"`
+	URL               string  `json:"url"`
+	SourceURL         string  `json:"source_url"`
+	CoverURL          string  `json:"cover_url"`
+	CoverWidth        string  `json:"cover_width"`
+	CoverHeight       string  `json:"cover_height"`
+	PublishTime       *int64  `json:"publish_time"`
+	ExtraData         string  `json:"extra_data"`
 	Timestamps
 }
 
@@ -111,8 +114,8 @@ func (b *BrowseHistory) Upsert(db *gorm.DB) error {
 	if b.PlatformId == "" {
 		return errors.New("missing platform_id")
 	}
-	if b.ContentExternalId == "" {
-		return errors.New("missing content_external_id")
+	if b.ExternalId == "" {
+		return errors.New("missing external_id")
 	}
 	if b.VisitedTimes <= 0 {
 		b.VisitedTimes = 1
@@ -125,18 +128,21 @@ func (b *BrowseHistory) Upsert(db *gorm.DB) error {
 	}
 
 	var existing BrowseHistory
-	err := db.Where("platform_id = ? AND content_external_id = ?", b.PlatformId, b.ContentExternalId).First(&existing).Error
+	err := db.Where("platform_id = ? AND external_id = ?", b.PlatformId, b.ExternalId).First(&existing).Error
 	if err == nil {
 		return db.Model(&existing).UpdateColumns(map[string]any{
 			"visited_times":       existing.VisitedTimes + 1,
 			"account_external_id": b.AccountExternalId,
 			"account_nickname":    b.AccountNickname,
 			"account_avatar_url":  b.AccountAvatarURL,
-			"content_type":        b.ContentType,
-			"content_title":       b.ContentTitle,
-			"content_url":         b.ContentURL,
-			"content_source_url":  b.ContentSourceURL,
-			"content_cover_url":   b.ContentCoverURL,
+			"type":                b.Type,
+			"title":               b.Title,
+			"url":                 b.URL,
+			"source_url":          b.SourceURL,
+			"cover_url":           b.CoverURL,
+			"cover_width":         b.CoverWidth,
+			"cover_height":        b.CoverHeight,
+			"publish_time":        b.PublishTime,
 			"extra_data":          b.ExtraData,
 			"updated_at":          b.UpdatedAt,
 		}).Error
@@ -145,7 +151,7 @@ func (b *BrowseHistory) Upsert(db *gorm.DB) error {
 		return err
 	}
 	if b.Id == "" {
-		b.Id = b.PlatformId + ":" + b.ContentExternalId + ":" + strconv.FormatInt(b.CreatedAt, 10)
+		b.Id = b.PlatformId + ":" + b.ExternalId + ":" + strconv.FormatInt(b.CreatedAt, 10)
 	}
 	return db.Create(b).Error
 }

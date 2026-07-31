@@ -3,7 +3,11 @@ package wxmp
 import (
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
+	"unicode"
+
+	"github.com/PuerkitoBio/goquery"
 
 	"wx_channel/internal/database/model"
 	wxmp "wx_channel/pkg/scraper/wxmp"
@@ -14,13 +18,6 @@ const platformIDWxMP = "wxmp"
 
 // PlatformID is the platform identifier for WeChat official accounts.
 const PlatformID = platformIDWxMP
-
-// contentExtra is used to produce deterministic JSON key order for ExtraData.
-type contentExtra struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	Author string `json:"author,omitempty"`
-}
 
 // BuildContentID builds a content identifier from an external ID.
 func BuildContentID(externalID string) string {
@@ -67,8 +64,8 @@ func articlePublishTime(data *wxmp.ArticleCgiDataNew) *int64 {
 	return nil
 }
 
-// ToContent converts an ArticleCgiData into a slim model.Content and a ContentArticle extension.
-func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, *model.ContentArticle, error) {
+// ToContent converts an ArticleCgiData into a slim model.Content and its type-specific extension.
+func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, any, error) {
 	if data == nil {
 		return nil, nil, errors.New("article data is nil")
 	}
@@ -83,7 +80,7 @@ func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, *model.ContentArti
 		PlatformId:  PlatformID,
 		ContentType: "article",
 		ExternalId:  externalID,
-		ExternalId2: data.CommentID,
+		ExternalId2: strconv.Itoa(data.Mid),
 		Title:       strings.TrimSpace(data.Title),
 		Description: strings.TrimSpace(data.Desc),
 		URL:         strings.TrimSpace(data.Link),
@@ -96,24 +93,11 @@ func ToContent(data *wxmp.ArticleCgiDataNew) (*model.Content, *model.ContentArti
 		},
 	}
 
-	extra := contentExtra{
-		ID:     externalID,
-		Title:  strings.TrimSpace(data.Title),
-		Author: strings.TrimSpace(data.Author),
-	}
-	extraBytes, _ := json.Marshal(extra)
-
-	ext := &model.ContentArticle{
-		ContentId:   c.Id,
-		ContentHTML: data.ContentNoencode,
-		AuthorName:  strings.TrimSpace(data.Author),
-		ExtraData:   string(extraBytes),
-	}
-	if data.CopyrightInfo.CopyrightStat > 0 {
-		ext.IsOriginal = 1
+	if data.PageType == 2 {
+		return c, buildContentAlbum(data, c.Id), nil
 	}
 
-	return c, ext, nil
+	return c, buildContentArticle(data, c.Id), nil
 }
 
 // ToAccount converts an ArticleCgiData publisher into a model.Account.
@@ -131,10 +115,10 @@ func ToAccount(data *wxmp.ArticleCgiDataNew) (*model.Account, error) {
 		Id:         BuildAccountID(externalID),
 		PlatformId: PlatformID,
 		ExternalId: data.UserName,
-		Alias:      combineAlias(data.NickName, data.Alias),
-		Nickname:   data.NickName,
+		Alias:      strings.TrimSpace(data.Alias),
+		Nickname:   strings.TrimSpace(data.NickName),
+		Signature:  strings.TrimSpace(data.Signature),
 		AvatarURL:  articleAvatarURL(data),
-		// Signature:  strings.TrimSpace(data.Signature),
 		Timestamps: model.Timestamps{
 			CreatedAt: now,
 			UpdatedAt: now,
@@ -152,7 +136,6 @@ func ArticleToHistory(data *wxmp.ArticleCgiDataNew) (*model.BrowseHistory, error
 		return nil, errors.New("missing bizuin/mid/idx in article data")
 	}
 
-	contentID := BuildContentID(externalID)
 	accountID := BuildAccountID(strings.TrimSpace(data.Bizuin))
 	now := util.NowMillis()
 
@@ -163,13 +146,12 @@ func ArticleToHistory(data *wxmp.ArticleCgiDataNew) (*model.BrowseHistory, error
 		AccountExternalId: strings.TrimSpace(data.Bizuin),
 		AccountNickname:   strings.TrimSpace(data.NickName),
 		AccountAvatarURL:  articleAvatarURL(data),
-		ContentId:         &contentID,
-		ContentType:       "article",
-		ContentExternalId: externalID,
-		ContentTitle:      strings.TrimSpace(data.Title),
-		ContentURL:        strings.TrimSpace(data.Link),
-		ContentSourceURL:  strings.TrimSpace(data.SourceURL),
-		ContentCoverURL:   articleCoverURL(data),
+		Type:              "article",
+		ExternalId:        externalID,
+		Title:             strings.TrimSpace(data.Title),
+		URL:               strings.TrimSpace(data.Link),
+		SourceURL:         strings.TrimSpace(data.SourceURL),
+		CoverURL:          articleCoverURL(data),
 		Timestamps: model.Timestamps{
 			CreatedAt: now,
 			UpdatedAt: now,
@@ -187,11 +169,64 @@ func ArticleToContentArticle(data *wxmp.ArticleCgiDataNew) (*model.ContentArticl
 		return nil, errors.New("missing bizuin/mid/idx in article data")
 	}
 
-	return &model.ContentArticle{
-		ContentId:   BuildContentID(externalID),
-		ContentHTML: data.ContentNoencode,
-		AuthorName:  strings.TrimSpace(data.Author),
-	}, nil
+	return buildContentArticle(data, BuildContentID(externalID)), nil
+}
+
+func buildContentArticle(data *wxmp.ArticleCgiDataNew, id string) *model.ContentArticle {
+	article := &model.ContentArticle{
+		Id:        id,
+		Type:      model.ContentArticleTypeHTML,
+		WordCount: articleWordCount(data.ContentNoencode),
+		HTML:      data.ContentNoencode,
+	}
+	if data.CopyrightInfo.CopyrightStat > 0 {
+		article.IsOriginal = 1
+	}
+	return article
+}
+
+func buildContentAlbum(data *wxmp.ArticleCgiDataNew, contentID string) *model.ContentAlbum {
+	albumImages := make([]model.ContentAlbumImage, 0, len(data.PicturePageInfoList))
+	for _, picture := range data.PicturePageInfoList {
+		imageURL := normalizeImageURL(picture.CdnUrl)
+		if imageURL == "" {
+			continue
+		}
+		albumImages = append(albumImages, model.ContentAlbumImage{
+			URL:    imageURL,
+			Width:  picture.Width,
+			Height: picture.Height,
+		})
+	}
+
+	images, _ := json.Marshal(albumImages)
+	album := &model.ContentAlbum{
+		ContentId:   contentID,
+		ImageCount:  len(albumImages),
+		Images:      string(images),
+		Format:      strings.TrimSpace(data.ImgFormat),
+		Description: strings.TrimSpace(data.Desc),
+	}
+	if len(albumImages) > 0 {
+		album.CoverWidth = albumImages[0].Width
+		album.CoverHeight = albumImages[0].Height
+	}
+	return album
+}
+
+func articleWordCount(contentHTML string) int {
+	text := contentHTML
+	if doc, err := goquery.NewDocumentFromReader(strings.NewReader(contentHTML)); err == nil {
+		text = doc.Text()
+	}
+
+	count := 0
+	for _, r := range text {
+		if !unicode.IsSpace(r) {
+			count++
+		}
+	}
+	return count
 }
 
 // ArticleToContentAccount creates a model.ContentAccount linking content to its publisher account.
@@ -210,19 +245,6 @@ func ArticleToContentAccount(data *wxmp.ArticleCgiDataNew) (*model.ContentAccoun
 		Role:      "publisher",
 		CreatedAt: util.NowMillis(),
 	}, nil
-}
-
-// combineAlias combines nickname and alias into a display alias.
-func combineAlias(nickname, alias string) string {
-	nn := strings.TrimSpace(nickname)
-	a := strings.TrimSpace(alias)
-	if a == "" {
-		return nn
-	}
-	if nn == "" {
-		return a
-	}
-	return nn + "," + a
 }
 
 // firstNonEmptyStr returns the first non-empty string from the given values.

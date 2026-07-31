@@ -82,8 +82,8 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 		PlatformId:  platformIDBilibili,
 		ExternalId:  info.VideoID,
 		ContentType: "video",
-		Title:     info.Title,
-		URL:       info.URL,
+		Title:       info.Title,
+		URL:         info.URL,
 		CoverURL:    info.CoverURL,
 		SourceURL:   sourceURL,
 		Timestamps: model.Timestamps{
@@ -157,7 +157,7 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 	}
 	resources = append(resources, &types.ResourceInfo{
 		DownloadResource: videoResource,
-		Endpoints: []model.DownloadEndpoint{videoEndpoint},
+		Endpoints:        []model.DownloadEndpoint{videoEndpoint},
 	})
 
 	// DASH音频资源（番剧/课程等）
@@ -181,6 +181,7 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 
 	return &types.DownloadTaskResult{
 		Task: &model.DownloadTaskV1{
+			ContentId:    &content.Id,
 			Name:         title,
 			UniqueID:     info.VideoID,
 			PlatformId:   PlatformID,
@@ -191,10 +192,9 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 		},
 		Resources: resources,
 		ContentDetail: &model.ContentVideo{
-			ContentId:  content.Id,
-			URL:        info.URL,
-			ContentURL: info.URL,
-			Format:     "mp4",
+			Id:     content.Id,
+			URL:    info.URL,
+			Format: "mp4",
 		},
 		Account: account,
 		Content: content,

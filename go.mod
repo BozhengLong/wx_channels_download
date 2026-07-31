@@ -46,7 +46,6 @@ require (
 	github.com/signintech/gopdf v0.36.0
 	github.com/spf13/cobra v1.8.0
 	github.com/spf13/viper v1.16.0
-	github.com/stretchr/testify v1.11.1
 	github.com/tjfoc/gmsm v1.4.1
 	github.com/zeebo/blake3 v0.2.4
 	golang.org/x/net v0.48.0

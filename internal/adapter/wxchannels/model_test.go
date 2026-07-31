@@ -15,9 +15,10 @@ func TestToAccount_Media(t *testing.T) {
 		Type:          "media",
 		CreateTime:    1700000000,
 		Contact: scraper.ChannelsContact{
-			Username: "test_user",
-			Nickname: "测试用户",
-			HeadUrl:  "https://example.com/avatar.jpg",
+			Username:  "test_user",
+			Nickname:  "测试用户",
+			HeadUrl:   "https://example.com/avatar.jpg",
+			Signature: "测试签名",
 		},
 		ObjectDesc: scraper.ChannelsObjectDesc{
 			Description: "测试视频",
@@ -45,6 +46,7 @@ func TestToAccount_Media(t *testing.T) {
 		PlatformId: "wxchannels",
 		ExternalId: "test_user",
 		Nickname:   "测试用户",
+		Signature:  "测试签名",
 		AvatarURL:  "https://example.com/avatar.jpg",
 	}
 	if got.PlatformId != want.PlatformId {
@@ -55,6 +57,9 @@ func TestToAccount_Media(t *testing.T) {
 	}
 	if got.Nickname != want.Nickname {
 		t.Errorf("Nickname = %q, want %q", got.Nickname, want.Nickname)
+	}
+	if got.Signature != want.Signature {
+		t.Errorf("Signature = %q, want %q", got.Signature, want.Signature)
 	}
 	if got.AvatarURL != want.AvatarURL {
 		t.Errorf("AvatarURL = %q, want %q", got.AvatarURL, want.AvatarURL)
@@ -78,9 +83,10 @@ func TestToAccount_Live(t *testing.T) {
 			HeadUrl:  "https://example.com/streamer_avatar.jpg",
 		},
 		AnchorContact: &scraper.ChannelsContact{
-			Username: "anchor_user",
-			Nickname: "主播",
-			HeadUrl:  "https://example.com/anchor_avatar.jpg",
+			Username:  "anchor_user",
+			Nickname:  "主播",
+			HeadUrl:   "https://example.com/anchor_avatar.jpg",
+			Signature: "主播签名",
 		},
 		LiveInfo: &scraper.ChannelsLiveInfo{
 			AnchorStatusFlag: "live",
@@ -95,6 +101,9 @@ func TestToAccount_Live(t *testing.T) {
 	}
 	if got.Nickname != "主播" {
 		t.Errorf("Nickname = %q, want %q", got.Nickname, "主播")
+	}
+	if got.Signature != "主播签名" {
+		t.Errorf("Signature = %q, want %q", got.Signature, "主播签名")
 	}
 }
 
@@ -270,12 +279,12 @@ func TestToContent_MediaType9(t *testing.T) {
 
 func TestBuildBrowseRecord_MediaVideo(t *testing.T) {
 	profile := &scraper.MediaProfile{
-		Type:    "media",
-		Id:      "feed_001",
-		NonceId: "nonce_001",
-		Title:   "测试视频",
-		URL:     "https://video.example.com/v.mp4",
-		Key:     "decode_key_001",
+		Type:     "media",
+		Id:       "feed_001",
+		NonceId:  "nonce_001",
+		Title:    "测试视频",
+		URL:      "https://video.example.com/v.mp4",
+		Key:      "decode_key_001",
 		CoverURL: "https://img.example.com/cover.jpg",
 		Pageurl:  "https://channels.weixin.qq.com/web/pages/feed?oid=feed_001",
 		Contact: scraper.InterceptorContact{
@@ -293,12 +302,12 @@ func TestBuildBrowseRecord_MediaVideo(t *testing.T) {
 		AccountExternalId: "test_user",
 		AccountNickname:   "测试用户",
 		AccountAvatarURL:  "https://img.example.com/avatar.jpg",
-		ContentType:       "media",
-		ContentExternalId: "feed_001",
-		ContentTitle:      "测试视频",
-		ContentURL:        "https://video.example.com/v.mp4",
-		ContentSourceURL:  "https://channels.weixin.qq.com/web/pages/feed?oid=feed_001",
-		ContentCoverURL:   "https://img.example.com/cover.jpg",
+		Type:              "media",
+		ExternalId:        "feed_001",
+		Title:             "测试视频",
+		URL:               "https://video.example.com/v.mp4",
+		SourceURL:         "https://channels.weixin.qq.com/web/pages/feed?oid=feed_001",
+		CoverURL:          "https://img.example.com/cover.jpg",
 		ExtraData:         `{"decode_key":"decode_key_001","id":"feed_001","nonce_id":"nonce_001"}`,
 		Timestamps:        r.Timestamps,
 	}
@@ -336,12 +345,12 @@ func TestBuildBrowseRecord_ExtraDataDefaults(t *testing.T) {
 		AccountExternalId: "user_003",
 		AccountNickname:   "",
 		AccountAvatarURL:  "",
-		ContentType:       "",
-		ContentExternalId: "feed_003",
-		ContentTitle:      "",
-		ContentURL:        "",
-		ContentSourceURL:  "https://channels.weixin.qq.com/web/pages/feed?username=user_003",
-		ContentCoverURL:   "",
+		Type:              "",
+		ExternalId:        "feed_003",
+		Title:             "",
+		URL:               "",
+		SourceURL:         "https://channels.weixin.qq.com/web/pages/feed?username=user_003",
+		CoverURL:          "",
 		ExtraData:         `{"decode_key":"","id":"feed_003","nonce_id":""}`,
 		Timestamps:        r.Timestamps,
 	}

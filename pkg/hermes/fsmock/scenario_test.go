@@ -8,8 +8,8 @@ import (
 
 	"wx_channel/pkg/hermes"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
+	"wx_channel/pkg/testui/assert"
+	"wx_channel/pkg/testui/require"
 )
 
 func TestScenario_SingleFileHTTP_Range(t *testing.T) {
@@ -122,10 +122,10 @@ func TestScenario_CollectionFallback(t *testing.T) {
 		WithFailingDriver(int64(len(data))).
 		WithMemoryDriver(data).
 		WithTask(&hermes.Task{
-			ID:           1,
-			Name:         "fallback.bin",
-			SavePath:     saveDir,
-			ResourceID:   101,
+			ID:         1,
+			Name:       "fallback.bin",
+			SavePath:   saveDir,
+			ResourceID: 101,
 			Endpoints: []hermes.Endpoint{
 				{ID: 1, Protocol: "failing", URL: "failing://primary", Priority: 0},
 				{ID: 2, Protocol: "memory", URL: "memory://fallback", Priority: 1},
@@ -157,10 +157,10 @@ func TestScenario_HLSStream(t *testing.T) {
 	b := NewScenario(1).
 		WithMemoryDriver(data).
 		WithTask(&hermes.Task{
-			ID:           1,
-			Name:         "stream.mp4",
-			SavePath:     saveDir,
-			ResourceID:   201,
+			ID:         1,
+			Name:       "stream.mp4",
+			SavePath:   saveDir,
+			ResourceID: 201,
 			Endpoints: []hermes.Endpoint{
 				{ID: 1, Protocol: "memory", URL: "memory://stream"},
 			},
@@ -194,11 +194,11 @@ func TestScenario_MultiSegmentConcurrent(t *testing.T) {
 
 	b := NewScenario(10).
 		WithTask(&hermes.Task{
-			ID:           1,
-			Name:         "multi_seg.bin",
-			SavePath:     saveDir,
-			ResourceID:   1,
-			URL:          srv.URL(),
+			ID:         1,
+			Name:       "multi_seg.bin",
+			SavePath:   saveDir,
+			ResourceID: 1,
+			URL:        srv.URL(),
 		}).
 		WithHTTPDriver()
 
@@ -238,10 +238,10 @@ func TestScenario_SlowServerPauseResume(t *testing.T) {
 
 	b := NewScenario(1).
 		WithTask(&hermes.Task{
-			ID:           1,
-			Name:         "pause_test.bin",
-			SavePath:     saveDir,
-			URL:          srv.URL(),
+			ID:       1,
+			Name:     "pause_test.bin",
+			SavePath: saveDir,
+			URL:      srv.URL(),
 		}).
 		WithHTTPDriver()
 
@@ -258,7 +258,8 @@ func TestScenario_SlowServerPauseResume(t *testing.T) {
 	assert.Equal(t, 1, b.Store.DeactivateCalls)
 
 	// Resume: create a new engine with the same store and tracker.
-	engine2 := hermes.New(b.Store, nil, b.Tracker.Record, 1, "")
+	engine2 := hermes.New(b.Store, nil, 1, "")
+	engine2.SetEventHandler(b.Tracker.Record)
 	engine2.RegisterProtocol(&testHTTPDriver{})
 
 	require.NoError(t, engine2.Start(1))
@@ -297,11 +298,11 @@ func TestScenario_EmptyFile(t *testing.T) {
 
 	b := NewScenario(1).
 		WithTask(&hermes.Task{
-			ID:           1,
-			Name:         "empty.bin",
-			SavePath:     saveDir,
-			ResourceID:   1,
-			URL:          srv.URL(),
+			ID:         1,
+			Name:       "empty.bin",
+			SavePath:   saveDir,
+			ResourceID: 1,
+			URL:        srv.URL(),
 		}).
 		WithHTTPDriver()
 
@@ -325,9 +326,9 @@ func TestScenario_OneByteFile(t *testing.T) {
 	b := NewScenario(1).
 		WithMemoryDriver(data).
 		WithTask(&hermes.Task{
-			ID:           1,
-			Name:         "one.bin",
-			SavePath:     saveDir,
+			ID:       1,
+			Name:     "one.bin",
+			SavePath: saveDir,
 			Endpoints: []hermes.Endpoint{
 				{ID: 1, Protocol: "memory", URL: "memory://one.bin"},
 			},
@@ -361,11 +362,11 @@ func TestScenario_LargeFileHundredMB(t *testing.T) {
 
 	b := NewScenario(10).
 		WithTask(&hermes.Task{
-			ID:           1,
-			Name:         "big.bin",
-			SavePath:     saveDir,
-			ResourceID:   1,
-			URL:          srv.URL(),
+			ID:         1,
+			Name:       "big.bin",
+			SavePath:   saveDir,
+			ResourceID: 1,
+			URL:        srv.URL(),
 		}).
 		WithHTTPDriver()
 
@@ -389,9 +390,9 @@ func TestScenario_EventSequence(t *testing.T) {
 	b := NewScenario(1).
 		WithMemoryDriver(data).
 		WithTask(&hermes.Task{
-			ID:           1,
-			Name:         "seq.bin",
-			SavePath:     saveDir,
+			ID:       1,
+			Name:     "seq.bin",
+			SavePath: saveDir,
 			Endpoints: []hermes.Endpoint{
 				{ID: 1, Protocol: "memory", URL: "memory://seq.bin"},
 			},
@@ -435,9 +436,9 @@ func TestScenario_StoreErrorHandling(t *testing.T) {
 
 	b.Store.SetLoadTaskError(assert.AnError)
 	b.WithTask(&hermes.Task{
-		ID:           1,
-		Name:         "err.bin",
-		SavePath:     saveDir,
+		ID:       1,
+		Name:     "err.bin",
+		SavePath: saveDir,
 		Endpoints: []hermes.Endpoint{
 			{ID: 1, Protocol: "memory", URL: "memory://err.bin"},
 		},

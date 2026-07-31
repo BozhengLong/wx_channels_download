@@ -3,574 +3,122 @@ package wxchannels_test
 import (
 	"encoding/json"
 	"fmt"
-	"os"
-	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 
 	wxchannels "wx_channel/internal/adapter/wxchannels"
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
-	"wx_channel/internal/testui"
+	"wx_channel/pkg/testui"
+	"wx_channel/pkg/testui/assert"
+	"wx_channel/pkg/testui/require"
+	example "wx_channel/scraper_examples"
 )
 
-const videoFeedJSON = `{
-	"id": "14962486294771997060",
-	"nickname": "迷人的大嘴猴",
-	"username": "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
-	"objectDesc": {
-		"description": "讨厌我有什么用 有本事弄死我",
-		"media": [
-			{
-				"url": "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&hy=SZ&idx=1&m=414c8b10462c8fa97a904c3d999a0476&uzid=7a206",
-				"thumbUrl": "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
-				"mediaType": 4,
-				"videoPlayLen": 9,
-				"width": 1080,
-				"height": 2128,
-				"md5sum": "265e55f408171415a0f987e6faa757b0",
-				"fileSize": 9613487,
-				"bitrate": 8226,
-				"spec": [
-					{
-						"fileFormat": "xWT111",
-						"firstLoadBytes": 1066775,
-						"bitRate": 190,
-						"codingFormat": "h264",
-						"dynamicRangeType": 0,
-						"vfps": 30,
-						"width": 720,
-						"height": 1416,
-						"durationMs": 9134,
-						"qualityScore": 77,
-						"videoBitrate": 1489,
-						"audioBitrate": 67,
-						"levelOrder": 100,
-						"bypass": "{\"rid\":\"1783693349912495837\";\"level_order\":100;\"ip_area_id\":\"cn.ml\";\"max_bitrate\":150;\"trans_flag\":21;\"phone_level\":0;\"full_url_type\":0;\"video_play_len\":9;\"grade\":1;\"highest_grade\":1;\"lowest_grade\":3;\"cgi_id\":3763;\"cgi_scene\":6;\"pre_f_time\":30000;\"b_len\":10;\"avg_v_len\":9;\"fake_uin\":460008016;\"vqas_v0\":67.1524047852;\"vqas_ps\":62.2868690491;\"ad_flag\":4;\"netid\":4}",
-						"is3az": 0,
-						"enhance": "0",
-						"libVersion": "158423",
-						"mediaRateType": 0,
-						"fileSize": 0
-					},
-					{
-						"fileFormat": "xWT112",
-						"firstLoadBytes": 872322,
-						"bitRate": 156,
-						"codingFormat": "h264",
-						"dynamicRangeType": 0,
-						"vfps": 30,
-						"width": 720,
-						"height": 1416,
-						"durationMs": 9134,
-						"qualityScore": 75,
-						"videoBitrate": 1204,
-						"audioBitrate": 67,
-						"levelOrder": 200,
-						"bypass": "{\"rid\":\"1783693349912495837\";\"level_order\":200;\"ip_area_id\":\"cn.ml\";\"max_bitrate\":150;\"trans_flag\":21;\"phone_level\":0;\"full_url_type\":0;\"video_play_len\":9;\"grade\":2;\"highest_grade\":1;\"lowest_grade\":3;\"cgi_id\":3763;\"cgi_scene\":6;\"pre_f_time\":30000;\"b_len\":10;\"avg_v_len\":9;\"fake_uin\":460008016;\"vqas_v0\":67.1524047852;\"vqas_ps\":61.8532600403;\"ad_flag\":4;\"netid\":4}",
-						"is3az": 0,
-						"enhance": "0",
-						"libVersion": "158423",
-						"mediaRateType": 0,
-						"fileSize": 0
-					},
-					{
-						"fileFormat": "xWT113",
-						"firstLoadBytes": 708630,
-						"bitRate": 126,
-						"codingFormat": "h264",
-						"dynamicRangeType": 0,
-						"vfps": 30,
-						"width": 720,
-						"height": 1416,
-						"durationMs": 9134,
-						"qualityScore": 73,
-						"videoBitrate": 976,
-						"audioBitrate": 54,
-						"levelOrder": 300,
-						"bypass": "{\"rid\":\"1783693349912495837\";\"level_order\":300;\"ip_area_id\":\"cn.ml\";\"max_bitrate\":150;\"trans_flag\":21;\"phone_level\":0;\"full_url_type\":0;\"video_play_len\":9;\"grade\":3;\"highest_grade\":1;\"lowest_grade\":3;\"cgi_id\":3763;\"cgi_scene\":6;\"pre_f_time\":30000;\"b_len\":10;\"avg_v_len\":9;\"fake_uin\":460008016;\"vqas_v0\":67.1524047852;\"ad_flag\":4;\"netid\":4}",
-						"is3az": 0,
-						"enhance": "0",
-						"libVersion": "158423",
-						"mediaRateType": 0,
-						"fileSize": 0
-					},
-					{
-						"fileFormat": "xWT156",
-						"firstLoadBytes": 651116,
-						"bitRate": 115,
-						"codingFormat": "h265",
-						"dynamicRangeType": 0,
-						"vfps": 30,
-						"width": 720,
-						"height": 1416,
-						"durationMs": 9134,
-						"qualityScore": 77,
-						"videoBitrate": 867,
-						"audioBitrate": 67,
-						"levelOrder": 100,
-						"bypass": "{\"rid\":\"1783693349912495837\";\"level_order\":100;\"ip_area_id\":\"cn.ml\";\"max_bitrate\":150;\"trans_flag\":21;\"phone_level\":0;\"full_url_type\":0;\"video_play_len\":9;\"grade\":1;\"highest_grade\":1;\"lowest_grade\":3;\"cgi_id\":3763;\"cgi_scene\":6;\"pre_f_time\":30000;\"b_len\":10;\"avg_v_len\":9;\"fake_uin\":460008016;\"vqas_v0\":67.1524047852;\"vqas_ps\":62.7309570312;\"ad_flag\":4;\"netid\":4}",
-						"is3az": 0,
-						"enhance": "0",
-						"libVersion": "159423",
-						"mediaRateType": 0,
-						"fileSize": 0
-					},
-					{
-						"fileFormat": "xWT157",
-						"firstLoadBytes": 538133,
-						"bitRate": 94,
-						"codingFormat": "h265",
-						"dynamicRangeType": 0,
-						"vfps": 30,
-						"width": 720,
-						"height": 1416,
-						"durationMs": 9134,
-						"qualityScore": 75,
-						"videoBitrate": 702,
-						"audioBitrate": 67,
-						"levelOrder": 200,
-						"bypass": "{\"rid\":\"1783693349912495837\";\"level_order\":200;\"ip_area_id\":\"cn.ml\";\"max_bitrate\":150;\"trans_flag\":21;\"phone_level\":0;\"full_url_type\":0;\"video_play_len\":9;\"grade\":2;\"highest_grade\":1;\"lowest_grade\":3;\"cgi_id\":3763;\"cgi_scene\":6;\"pre_f_time\":30000;\"b_len\":10;\"avg_v_len\":9;\"fake_uin\":460008016;\"vqas_v0\":67.1524047852;\"ad_flag\":4;\"netid\":4}",
-						"is3az": 0,
-						"enhance": "0",
-						"libVersion": "159423",
-						"mediaRateType": 0,
-						"fileSize": 0
-					},
-					{
-						"fileFormat": "xWT158",
-						"firstLoadBytes": 434724,
-						"bitRate": 76,
-						"codingFormat": "h265",
-						"dynamicRangeType": 0,
-						"vfps": 30,
-						"width": 720,
-						"height": 1416,
-						"durationMs": 9134,
-						"qualityScore": 73,
-						"videoBitrate": 563,
-						"audioBitrate": 54,
-						"levelOrder": 300,
-						"bypass": "{\"rid\":\"1783693349912495837\";\"level_order\":300;\"ip_area_id\":\"cn.ml\";\"max_bitrate\":150;\"trans_flag\":21;\"phone_level\":0;\"full_url_type\":0;\"video_play_len\":9;\"grade\":3;\"highest_grade\":1;\"lowest_grade\":3;\"cgi_id\":3763;\"cgi_scene\":6;\"pre_f_time\":30000;\"b_len\":10;\"avg_v_len\":9;\"fake_uin\":460008016;\"vqas_v0\":67.1524047852;\"vqas_ps\":62.739151001;\"ad_flag\":4;\"netid\":4}",
-						"is3az": 0,
-						"enhance": "0",
-						"libVersion": "159423",
-						"mediaRateType": 0,
-						"fileSize": 0
-					}
-				],
-				"coverUrl": "https://finder.video.qq.com/251/20304/stodownload?encfilekey=2fG3V4WwQPluPpjb46OTKMXHc112k4G2oJic38N7rnuA86EibU1Y76s8oA7ibJ2icEheVFXiah55XOtQTzMnAsGIe2IWYOSogJ0DHQGv97AFZePM&token=AxricY7RBHdVdU7Gn7iczBDOyqkPzEiazv6slYib62vrPnRWLdajxdDW6L5750WibUCk6R96RGUJ3MAHbTqSV90lo9nH8Wn7JShFsWZgr68VIDPoEYFqYLakd4tDgsE26h00sXkjVy5cSHmf6aCEbjhuJYGRaQ3eZISKiatbry08Ugw1R9B6zzeWxvqJ2hNlojz1GCPcpNq8j85OXOWGlicSBmVd3kQGj5vTzx7&hy=SZ&idx=1&m=73a9ef1bc335f9c43d800208ddc42f09&uzid=1&picformat=200&wxampicformat=503",
-				"decodeKey": "1522886121",
-				"urlToken": "&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
-				"codecInfo": {
-					"videoScore": 0,
-					"videoCoverScore": 0,
-					"videoAudioScore": 0,
-					"thumbScore": 0,
-					"hdimgScore": 0,
-					"hasStickers": false
-				},
-				"hlsSpec": {
-					"hlsList": []
-				},
-				"fullThumbUrl": "",
-				"fullUrl": "",
-				"fullCoverUrl": "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPkvOWRTX1H8EEicA8MBXLiaswl8IU9r6jGthTDHZ1qGmukNzmd8O8OUEplibFhS7ZtT1yvWDNHYW7Toib9iciaR9TdAmkt81pCYVutibE&token=AxricY7RBHdVddAbcZopbg4GqHZicJpZaIjN1nicJI2DHsxIyD6z33Bic2LMztwEgfcPcE2XmpibLLYG82ooVOpAvVUj0bEG95VeFpEeZIQLicVOohQX1FzmiaiapgdjIJDNxlfByncia1EOQcGHnv2CicezKhic53aL5eILyiaibdngPSUrLRicMvsOjXSGRZ5dAR9jTiccxGTg6R8d0XD3ib2WTlQn2HyctNgT6xZIWq7I&hy=SZ&idx=1&m=ab396fcc30747f5492aaac827c3e33c1&picformat=200&wxampicformat=503",
-				"hdrSpec": {
-					"hdrList": []
-				},
-				"liveCoverImgs": [],
-				"scalingInfo": {
-					"version": "v2.0.1",
-					"isSplitScreen": true,
-					"isDisableFollow": false,
-					"upPercentPosition": 0.06439435482025146,
-					"downPercentPosition": 0.9592386484146118
-				},
-				"cardShowStyle": 1,
-				"dynamicRangeType": 0,
-				"videoType": 1,
-				"audioSpec": [],
-				"mediaCdnInfo": {
-					"isUsePcdn": true,
-					"beginUsePcdnBufferSeconds": 12,
-					"exitUsePcdnBufferSeconds": 8,
-					"preloadBeginUsePcdnBufferKbytes": 768,
-					"pcdnTimeoutRetryCount": 1,
-					"marsPreDownloadKbytes": 0,
-					"isUseUgcWhenNoPreload": true,
-					"preloadUsePcdnOnly": true,
-					"preloadPcdnConnections": 4,
-					"socForceUseH3": false
-				},
-				"shareCoverUrl": ""
-			}
-		],
-		"mediaType": 4,
-		"location": {
-			"longitude": 114.30999755859375,
-			"latitude": 23,
-			"city": "惠州市",
-			"poiName": "华廷·悦府",
-			"poiAddress": "广东省惠州市惠城区陈江大道南19号",
-			"poiClassifyId": "qqmap_2524498428568312814",
-			"country": "中国",
-			"buildingId": "",
-			"floorName": "",
-			"productId": [],
-			"commercializationFlag": 0,
-			"multiLangInfo": [],
-			"countryCode": "CN",
-			"adcode": 441302
-		},
-		"extReading": {},
-		"topic": {},
-		"mentionedUser": [],
-		"feedLocation": {
-			"productId": [],
-			"multiLangInfo": []
-		},
-		"mentionedMusics": [],
-		"followPostInfo": {
-			"musicInfo": {
-				"chorusBegin": 0,
-				"docType": 0
-			},
-			"hasBgm": 1
-		},
-		"clientDraftExtInfo": {
-			"coverWordInfo": [],
-			"lbsFlagType": 2,
-			"videoMusicId": "0",
-			"needPostATemplateComment": 0,
-			"memberData": {
-				"postWithMemberZoneLink": 0
-			},
-			"mjPublisherInfo": {
-				"mjPublisherSessionId": "3d46cc62-6406-4ce6-96a5-5e7c8b3bbcf1",
-				"mjPublisherEntryType": "FinderPersonalCenterPagePostingButton",
-				"isDuetShoot": false,
-				"mjPublisherExportScene": 10,
-				"mjPublisherScTemplateTabId": "",
-				"sourceFeedId": "",
-				"sourceSongId": "",
-				"followFeedTemplateId": "",
-				"mjPublisherScTemplateId": "",
-				"mjPublisherScTemplatePosition": 0,
-				"isScAssetGenerate": false,
-				"mjPublisherCreationPageId": 30098,
-				"isFromMovieTemplate": 0,
-				"scTemplateIsFavorite": false,
-				"mjPublisherTemplateType": 0,
-				"scTemplateIsAigc": false
-			},
-			"videoSourceType": 1,
-			"feedLongitude": 0,
-			"feedLatitude": 0,
-			"sourceEnterScene": 3,
-			"shootMusicReportInfo": {
-				"scene": 1
-			},
-			"editMusicReportInfo": {
-				"scene": 2
-			},
-			"coverSelectSource": 0
-		},
-		"generalReportInfo": {
-			"clientInfo": "eyJjaGlsZF9lbnRlcnNjZW5lIjowLCJ2aWRlb3NvdXJjZSI6MSwiY29tbWVudFNjZW5lIjo5NSwiZW50ZXJzY2VuZSI6M30="
-		},
-		"posterLocation": {
-			"city": "Huizhou City",
-			"productId": [],
-			"multiLangInfo": [],
-			"adcode": 441300
-		},
-		"shortTitle": [],
-		"flowCardDesc": {
-			"description": "讨厌我有什么用 有本事弄死我"
-		},
-		"finderNewlifeDesc": {
-			"secretlyPushChatroomName": [],
-			"commentEggInfo": [],
-			"videoTmplInfo": [],
-			"customCropInfo": [],
-			"mpLocations": []
-		},
-		"memberData": {
-			"postWithMemberZoneLink": 0
-		},
-		"modFeedInfo": {
-			"history": [],
-			"modifyButtonStatus": 0
-		},
-		"publisherVideoInfo": {
-			"editingTools": 9,
-			"multiEditingTools": [],
-			"videoSource": 1,
-			"showWording": "抖音"
-		}
-	},
-	"createtime": 1783667361,
-	"likeFlag": 0,
-	"likeList": [],
-	"commentList": [],
-	"forwardCount": 89,
-	"contact": {
-		"username": "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
-		"nickname": "迷人的大嘴猴",
-		"headUrl": "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
-		"signature": "谢谢观看\n只是爱分享一些大哥爱看的視頻 仅此而已\n懂点规矩 蠢狗不要发私信",
-		"followFlag": 0,
-		"authInfo": {
-			"authIconType": 1,
-			"authProfession": "娱乐主播",
-			"detailLink": "pages/index/index.html?showdetail=true&username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
-			"appName": "gh_4ee148a6ecaa@app",
-			"authIconUrl": "https://dldir1v6.qq.com/weixin/checkresupdate/auth_icon_level3_2e2f94615c1e4651a25a7e0446f63135.png",
-			"customerType": 0
-		},
-		"coverImgUrl": "",
-		"spamStatus": 0,
-		"extFlag": 270663948,
-		"extInfo": {
-			"country": "CN",
-			"province": "Guangdong",
-			"city": "Huizhou",
-			"sex": 2
-		},
-		"liveStatus": 2,
-		"originalEntranceFlag": 1,
-		"liveCoverImgUrl": "https://finder.video.qq.com/292/20350/stodownload?encfilekey=oibeqyX228riaCwo9STVsGLDB0NpTOSvvAd6ycnth0VPP7AOCXyXibHibsiaDfGBiaYLyJJ6sFMqtU0xIMkkNbLSP6ibNSYgFKibtLPtDMDkyWSgv7l8j3u2NLLkPTAEgZNia7aBAdI5TBolbZK8&token=ic1n0xDG6awic0NhTSWxiaIDueLPBTh74CqqV7I3Awx0R8LwicfuaEMPhicxVXbxzPdLwvrU3UIPoJjZAcJpa0whly9uNNbYKoeV4SUQaFxM6wHvDtvqDBs5KLAYglrnDAaWMS4qibTZw3VBvwDqWOzVCjuqZ57HFQ87usibRWBDwx7ks2iadNvIJ4p0PVNTqIJ377Yk5oIylCSgL0YnW1AIyxj4VFWmOB9yibxvB&hy=SZ&idx=1&m=90940085b4afbbe6022f04b9831ae182&picformat=200&wxampicformat=503",
-		"liveInfo": {
-			"anchorStatusFlag": "1619134656",
-			"switchFlag": 4607,
-			"sourceType": 0,
-			"micSetting": {
-				"settingFlag": 0,
-				"settingSwitchFlag": 4,
-				"highlightMicPerson": false,
-				"pkSettingFlag": 0,
-				"micLayoutBaseMode": 1
-			},
-			"lotterySetting": {
-				"settingFlag": 0,
-				"attendType": 3
-			},
-			"liveCoverImgs": [
-				{
-					"url": "https://finder.video.qq.com/292/20350/stodownload?encfilekey=oibeqyX228riaCwo9STVsGLDB0NpTOSvvAd6ycnth0VPP7AOCXyXibHibsiaDfGBiaYLyJJ6sFMqtU0xIMkkNbLSP6ibNSYgFKibtLPtDMDkyWSgv7l8j3u2NLLkPTAEgZNia7aBAdI5TBolbZK8&token=AxricY7RBHdVa3vODdVUCodn9OZEycBicFMhVNXaO2EM0XPLrMAA5nJ94gA787diaDWp5RuYmTzdD9PmXMjVsu9uVSUVBpFT04UwaNguNkeM1icx2Pu6LX8WhXtjaRKtPgpy4FIicfiaUibI4iaxAXY49r6ARich1ORJhuwzaB6nrFOSQ94mBTezlVJao8QSQukOj6eovWISX1XicjyUibOJNujSZQ5ugcAUymArlHI&hy=SZ&idx=1&m=90940085b4afbbe6022f04b9831ae182&picformat=200&wxampicformat=503",
-					"urlToken": "",
-					"fileSize": 0,
-					"width": 810,
-					"height": 1080,
-					"ratio": 2,
-					"source": 2,
-					"liveCoverHd": false
-				}
-			],
-			"liveCoverImgTs": 1783691130,
-			"replaySetting": {
-				"autoGenLiveReplay": false,
-				"intelligentlyGenReplayHighlight": false,
-				"enableReplayDumpDanmu": false,
-				"canUseIntelligentlyGenReplayHighlight": true
-			}
-		},
-		"friendFollowCount": 0,
-		"feedCount": 17,
-		"bindInfo": [],
-		"menu": [],
-		"status": "0",
-		"additionalFlag": "1041",
-		"referenceInfo": [
-			{
-				"type": 1,
-				"name": "公众号/服务号",
-				"status": 2
-			},
-			{
-				"type": 2,
-				"name": "小程序",
-				"status": 2
-			},
-			{
-				"type": 4,
-				"name": "秒剪",
-				"status": 2
-			}
-		]
-	},
-	"recommenderList": [],
-	"likeCount": 92,
-	"commentCount": 18,
-	"friendLikeCount": 0,
-	"objectNonceId": "4390481592474233535_0_146_0_0",
-	"objectStatus": 0,
-	"sendShareFavWording": "",
-	"originalFlag": 0,
-	"secondaryShowFlag": 1,
-	"mentionedUserContact": [],
-	"sessionBuffer": "eyJjdXJfbGlrZV9jb3VudCI6OTIsImN1cl9jb21tZW50X2NvdW50IjoxOCwicmVjYWxsX3R5cGVzIjpbXSwiZGVsaXZlcnlfc2NlbmUiOjYsImRlbGl2ZXJ5X3RpbWUiOjE3ODM2OTMzNTAsInNldF9jb25kaXRpb25fZmxhZyI6MjksInJlY2FsbF9pbmRleCI6W10sInJlcXVlc3RfaWQiOjUwMTYzNDU2MzUzNTE2MzQsInJlY2FsbF9pbmZvIjpbXSwic2VjcmV0ZV9kYXRhIjoiQmdBQWpIVk5hSnJGNWZyY2tvRzhKUXVOa2l5U3JZZXJjT0ZGSUl6VDRhMEljb3F2anRZMXQ1ZzdYTVQwSTVTTEJSZmF4NmdQcDhsUSIsImlkYyI6MywiZGV2aWNlX3R5cGVfaWQiOjI5LCJwdWxsX3R5cGUiOjQsImNsaWVudF9yZXBvcnRfYnVmZiI6IntcImVudHJhbmNlSWRcIjpcIjEwMDJcIn0iLCJjb21tZW50X3NjZW5lIjoxNDAsIm9iamVjdF9pZCI6MTQ5NjI0ODYyOTQ3NzE5OTcwNjAsImV4cHRfZmxhZyI6MSwib2JqX2ZsYWciOjE2Mzg0MCwiZXJpbCI6W10sInBna2V5cyI6W10sIm9ial9leHRfZmxhZyI6MjYyMjA4LCJzY2lkIjoiYzkwYTVlNTgtN2M2YS0xMWYxLWFkOTgtMjk1ZDk1NDk5YjZiIn0=",
-	"warnFlag": 2,
-	"warnWording": "作者提示: 内容为虚构剧情，仅供娱乐",
-	"favCount": 337,
-	"favFlag": 0,
-	"urlValidDuration": 172800,
-	"forwardStyle": 0,
-	"permissionFlag": 2147483648,
-	"objectType": 0,
-	"friendCommentList": [],
-	"adFlag": 4,
-	"funcFlag": 272,
-	"showOriginal": true,
-	"playhistoryInfo": {
-		"breakpointTimeMs": 6000,
-		"lastPlayTime": 1783692373616
-	},
-	"finderPromotionJumpinfo": {
-		"jumpInfo": {
-			"jumpinfoType": 1,
-			"wording": "帮上热门",
-			"miniAppInfo": {
-				"appId": "wx0ebcb2fd0155584d",
-				"path": "pages/promote/PromoteFinderForm.html",
-				"extraData": "eyJleHBvcnRfaWQiOiJleHBvcnQvVXpGZkJnQUF4TkNBVkZvNkxBRzNqTXpUNERDTFJoaXprSGx1VXdFRXgzZWlDc0tPSHcifQ=="
-			},
-			"style": [],
-			"supportDeviceList": []
-		},
-		"wording": "帮上热门",
-		"destinationType": 1
-	},
-	"ipRegionInfo": {
-		"regionText": "Guangdong"
-	},
-	"objectExtend": {
-		"favInfo": {
-			"starFavFlag": 0,
-			"starFavCount": 0,
-			"fingerlikeFavFlag": 0,
-			"fingerlikeFavCount": 337
-		},
-		"preloadConfig": {
-			"commentIsPreload": true,
-			"commentWaitTime": 5,
-			"commentPreloadBuffer": "CAEQBQ=="
-		},
-		"monotonicData": {
-			"countInfo": {
-				"commentCount": 18,
-				"likeCount": 92,
-				"forwardCount": 89,
-				"readCount": 0,
-				"favCount": 337,
-				"versionData": {
-					"dataVersion": 1783693350,
-					"overwrite": false
-				}
-			},
-			"commentCount": {
-				"commentCount": 18,
-				"imageCommentCount": 0,
-				"versionData": {
-					"dataVersion": 1783693350
-				}
-			},
-			"globalFavCount": {},
-			"globalFavFlag": {},
-			"thumbUpCount": {
-				"thumbUpCount": 337
-			},
-			"thumbUpFlag": {},
-			"chatroomPushCount": {},
-			"chatroomPushFlag": {
-				"chatroomPushList": []
-			},
-			"thankChatroomPushFlag": {}
-		},
-		"finderNewlifeInfo": {
-			"chatroomPushList": [],
-			"pictureCropInfo": [],
-			"followPostInfo": {}
-		},
-		"originalInfo": {
-			"originalAuditStatus": 3,
-			"originalPlanVer": 2
-		},
-		"streamContextId": "c90a5e58-7c6a-11f1-ad98-295d95499b6b"
-	}
-}
-`
+const expectedVideoURL = "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350"
+
+const expectedVideoCoverURL = "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503"
+
+var (
+	expectedVideoContentID   = "wxchannels:14962486294771997060"
+	expectedVideoPublishTime = int64(1783667361)
+)
+
+const expectedXWT111VideoURL = "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350&X-snsvideoflag=xWT111"
+
+const expectedVideoResourceCoverURL = "https://finder.video.qq.com/251/20304/stodownload?encfilekey=2fG3V4WwQPluPpjb46OTKMXHc112k4G2oJic38N7rnuA86EibU1Y76s8oA7ibJ2icEheVFXiah55XOtQTzMnAsGIe2IWYOSogJ0DHQGv97AFZePM&token=AxricY7RBHdVdU7Gn7iczBDOyqkPzEiazv6slYib62vrPnRWLdajxdDW6L5750WibUCk6R96RGUJ3MAHbTqSV90lo9nH8Wn7JShFsWZgr68VIDPoEYFqYLakd4tDgsE26h00sXkjVy5cSHmf6aCEbjhuJYGRaQ3eZISKiatbry08Ugw1R9B6zzeWxvqJ2hNlojz1GCPcpNq8j85OXOWGlicSBmVd3kQGj5vTzx7&hy=SZ&idx=1&m=73a9ef1bc335f9c43d800208ddc42f09&uzid=1&picformat=200&wxampicformat=503"
+
+const expectedAudioOnlyURL = "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&hy=SZ&idx=1&m=414c8b10462c8fa97a904c3d999a0476&uzid=7a206&X-snsvideoflag=xWT111&audio_only=1"
 
 func TestToAccount_FromVideoFeedJSON(t *testing.T) {
+	raw, err := example.Load("wxchannels/260710/video.json")
+	if err != nil {
+		t.Fatalf("load video fixture: %v", err)
+	}
+
 	var obj wxchannels.ChannelsObject
-	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
+	if err := json.Unmarshal(raw, &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
 	account, err := wxchannels.ToAccount(&obj)
 	if err != nil {
 		t.Fatalf("ToAccount: %v", err)
 	}
+	account.Timestamps = model.Timestamps{}
 	expectedAccount := model.Account{
 		Id:         "wxchannels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		PlatformId: "wxchannels",
 		ExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		Nickname:   "迷人的大嘴猴",
+		Signature:  "谢谢观看\n只是爱分享一些大哥爱看的視頻 仅此而已\n懂点规矩 蠢狗不要发私信",
 		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
-		Timestamps: account.Timestamps,
 	}
-	assertStrictEqual(t, "Account", expectedAccount, account)
+	testui.AssertStrictEqual(t, "Account", expectedAccount, account)
 }
 
 func TestToContent_FromVideoFeedJSON(t *testing.T) {
+	raw, err := example.Load("wxchannels/260710/video.json")
+	if err != nil {
+		t.Fatalf("load video fixture: %v", err)
+	}
+
 	var obj wxchannels.ChannelsObject
-	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
+	if err := json.Unmarshal(raw, &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
-	content, rawExt, err := wxchannels.ToContent(&obj)
+	content, contentVideo, err := wxchannels.ToContent(&obj)
 	if err != nil {
 		t.Fatalf("ToContent: %v", err)
 	}
-	ext, ok := rawExt.(*model.ContentVideo)
-	if !ok {
-		t.Fatalf("extension is not *ContentVideo, got %T", rawExt)
+	normalizeVideoContent(t, content)
+	expectedContent := model.Content{
+		Id:          "wxchannels:14962486294771997060",
+		PlatformId:  "wxchannels",
+		ContentType: "video",
+		ExternalId:  "14962486294771997060",
+		ExternalId2: "4390481592474233535_0_146_0_0",
+		Title:       "讨厌我有什么用 有本事弄死我",
+		Description: "讨厌我有什么用 有本事弄死我",
+		URL:         expectedVideoURL,
+		SourceURL:   "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		CoverURL:    expectedVideoCoverURL,
+		CoverWidth:  "1080",
+		CoverHeight: "2128",
+		PublishTime: &expectedVideoPublishTime,
 	}
-	publishTime := int64(1783667361)
-	assert.Equal(t, "wxchannels:14962486294771997060", content.Id)
-	assert.Equal(t, "wxchannels", content.PlatformId)
-	assert.Equal(t, "video", content.ContentType)
-	assert.Equal(t, "14962486294771997060", content.ExternalId)
-	assert.Equal(t, "4390481592474233535_0_146_0_0", content.ExternalId2)
-	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Title)
-	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Description)
-	assert.Equal(t, "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8", content.SourceURL)
-	assert.NotEmpty(t, content.URL)
-	assert.NotEmpty(t, content.CoverURL)
-	assert.Equal(t, &publishTime, content.PublishTime)
-	assert.Equal(t, "wxchannels:14962486294771997060", ext.ContentId)
-	assert.Equal(t, int64(9), ext.Duration)
-	assert.Equal(t, int(1080), ext.Width)
-	assert.Equal(t, int(2128), ext.Height)
-	assert.Equal(t, "1080", ext.CoverWidth)
-	assert.Equal(t, "2128", ext.CoverHeight)
-	assert.Equal(t, int64(9613487), ext.Size)
-	assert.Equal(t, "4390481592474233535_0_146_0_0", ext.NonceId)
-	assert.Equal(t, "1522886121", ext.DecodeKey)
-	assert.NotEmpty(t, ext.URL)
-	assert.NotEmpty(t, ext.ContentURL)
-	assert.NotEmpty(t, ext.Metadata)
+	testui.AssertStrictEqual(t, "Content", expectedContent, content)
+
+	expectedVideo := model.ContentVideo{
+		Id:          "wxchannels:14962486294771997060",
+		Duration:    9,
+		Width:       1080,
+		Height:      2128,
+		CoverWidth:  "1080",
+		CoverHeight: "2128",
+		Size:        9613487,
+		URL:         expectedVideoURL,
+		Metadata:    `{"key":"1522886121"}`,
+	}
+	testui.AssertStrictEqual(t, "ContentVideo", expectedVideo, contentVideo)
 }
 
 func TestBuildBrowseRecord_FromVideoFeedJSON(t *testing.T) {
+	raw, err := example.Load("wxchannels/260710/video.json")
+	if err != nil {
+		t.Fatalf("load video fixture: %v", err)
+	}
+
 	var obj wxchannels.ChannelsObject
-	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
+	if err := json.Unmarshal(raw, &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
 
 	r := wxchannels.BuildBrowseRecordFromObject(&obj)
+	if r.PublishTime == nil || *r.PublishTime != 1783667361 {
+		t.Fatalf("unexpected publish time: %v", r.PublishTime)
+	}
+	r.PublishTime = nil
+	r.Timestamps = model.Timestamps{}
 
 	expected := model.BrowseHistory{
 		Id:                "wxchannels:14962486294771997060",
@@ -579,24 +127,30 @@ func TestBuildBrowseRecord_FromVideoFeedJSON(t *testing.T) {
 		AccountExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		AccountNickname:   "迷人的大嘴猴",
 		AccountAvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
-		ContentType:       "video",
-		ContentExternalId: "14962486294771997060",
-		ContentTitle:      "讨厌我有什么用 有本事弄死我",
-		ContentURL: "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
-		ContentSourceURL:  "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
-		ContentCoverURL:   "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
-		ExtraData:         string(mustMarshalJSON(map[string]any{"id": "14962486294771997060", "nonce_id": "4390481592474233535_0_146_0_0", "decode_key": "1522886121"})),
-		Timestamps:        r.Timestamps,
+		Type:              "video",
+		ExternalId:        "14962486294771997060",
+		Title:             "讨厌我有什么用 有本事弄死我",
+		URL:               "https://finder.video.qq.com/251/20302/stodownload?encfilekey=Cvvj5Ix3eewQsFvYyicia1J4vPZhKwibibyibAO6BVb6JtHx7sfjtTfmCnIib4dtTeSl2Skialoibjc4ia6VtH3tyOo2Sbfhz1vNa4lmBoRG3uapCVhgnZfcJBou7lg&token=2lt8WBSnjTkTjXXRcWF576SLtqb9LdRn1Cliaa0icf5zFjCLyBFNe1e3eKzhzzEc5h05O81ibb3hwbVTVywYQAQbSQzZkHicCqabpEdwBzhTgdyPiakaMMw7n96CtNxoPbKkQxiaYOzPImgS9ZG3kDzKcLjMEyIIVGYuibzdHECVIOFibOQGL4pWibDRRD6VcpGApwhugo6k9Mq48YAov7zg751dO260H5iaGeEkJZWhKhib0hib4W0&basedata=CAMSBnhXVDE1OCJaCgoKBnhXVDE1OBAACgoKBnhXVDE1NxAACgoKBnhXVDE1NhAACgoKBnhXVDExMxAACgoKBnhXVDExMhAACgoKBnhXVDExMRAACgcKA3hBMBAACgcKA3hBMhAA&sign=AgZzkYT5vBvSWwKe5MpufA75x2T3Xnnz7PtuTK98WxdVbZm4Grpnyl52sDN4W6CI562FVgGaZ-_tYlBjCRLdIQ&web=1&extg=10f0000&svrbypass=AAuL%2FQsFAAABAAAAAABRfl4aFfX8vo5XJgBRahAAAADnaHZTnGbFfAj9RgZXfw6ViUCWOt8LYujr%2BrkpCHNy7PD375%2BDqLzGDCk8ibQxWRl9tKOjUKAhiL4%3D&svrnonce=1783693350",
+		SourceURL:         "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		CoverURL:          "https://finder.video.qq.com/251/20350/stodownload?encfilekey=2fG3V4WwQPnQr0gxUocFa2h6q3eoq4hXzG39ub5SWukSZAsfOaRiadTuuGIYouJicfpVpzk12gN6RJ2mlOl26YUBWWTVupMcpSIhJDGZaKiaRI&token=ic1n0xDG6awibhOHyNxbvz6nLNtsL3qg5UrFPrz5Jj4TMUicLBbchc6FxnZm5WybqCJGmyeCPokfKqLKqgia6PpXIc7oxANHcCfUGvZ2tkcIfe9Gnz8pKU6G2fVsHnRmVYqPkoqyLdic9MrwTdQWmCLTamzeQ40lL8sTUiaaMgr0QibWm7wQAbtMvUalYywFOoiaotMxjeEHU4mg8GLIS33rP8iaUwuyIrBiandouT&hy=SZ&idx=1&m=7b022855f315b6aa0a3dd30f631d1d4a&picformat=200&wxampicformat=503",
+		CoverWidth:        "1080",
+		CoverHeight:       "2128",
+		ExtraData:         `{"decode_key":"1522886121","id":"14962486294771997060","nonce_id":"4390481592474233535_0_146_0_0"}`,
 	}
 
-	assertStrictEqual(t, "BrowseHistory", expected, r)
+	testui.AssertStrictEqual(t, "BrowseHistory", expected, r)
 }
 
 // TestBuildDownloadTask_FromContent verifies the model conversion and linkage
 // from a raw video feed JSON: Account, Content, BrowseHistory, and DownloadTask
 // are correctly built and cross-referenced.
 func TestBuildDownloadTask_FromContent(t *testing.T) {
-	contentJSON := json.RawMessage(videoFeedJSON)
+	contentJSON, err := example.Load("wxchannels/260710/video.json")
+	if err != nil {
+		t.Fatalf("load video fixture: %v", err)
+	}
+	var obj wxchannels.ChannelsObject
+	require.NoError(t, json.Unmarshal(contentJSON, &obj))
 
 	h := registry.Get(wxchannels.PlatformID)
 	if h == nil {
@@ -614,51 +168,93 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 	}
 	content := info.Content
 	account := info.Account
+	contentVideo := info.ContentDetail
+	account.Timestamps = model.Timestamps{}
+	normalizeVideoContent(t, content)
 
-	assertStrictEqual(t, "Account", model.Account{
+	testui.AssertStrictEqual(t, "Account", model.Account{
 		Id:         "wxchannels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		PlatformId: "wxchannels",
 		ExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		Nickname:   "迷人的大嘴猴",
+		Signature:  "谢谢观看\n只是爱分享一些大哥爱看的視頻 仅此而已\n懂点规矩 蠢狗不要发私信",
 		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
-		Timestamps: account.Timestamps,
 	}, *account)
 
-	publishTime := int64(1783667361)
-	assert.Equal(t, "wxchannels:14962486294771997060", content.Id)
-	assert.Equal(t, "wxchannels", content.PlatformId)
-	assert.Equal(t, "video", content.ContentType)
-	assert.Equal(t, "14962486294771997060", content.ExternalId)
-	assert.Equal(t, "4390481592474233535_0_146_0_0", content.ExternalId2)
-	assert.Equal(t, "", content.ExternalId3)
-	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Title)
-	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Description)
-	assert.NotEmpty(t, content.URL)
-	assert.NotEmpty(t, content.CoverURL)
-	assert.NotEmpty(t, content.SourceURL)
-	assert.Equal(t, &publishTime, content.PublishTime)
+	expectedContent := model.Content{
+		Id:          "wxchannels:14962486294771997060",
+		PlatformId:  "wxchannels",
+		ContentType: "video",
+		ExternalId:  "14962486294771997060",
+		ExternalId2: "4390481592474233535_0_146_0_0",
+		Title:       "讨厌我有什么用 有本事弄死我",
+		Description: "讨厌我有什么用 有本事弄死我",
+		URL:         expectedVideoURL,
+		SourceURL:   "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		CoverURL:    expectedVideoCoverURL,
+		CoverWidth:  "1080",
+		CoverHeight: "2128",
+		PublishTime: &expectedVideoPublishTime,
+	}
+	testui.AssertStrictEqual(t, "Content", expectedContent, content)
+	testui.AssertStrictEqual(t, "ContentVideo", model.ContentVideo{
+		Id:          "wxchannels:14962486294771997060",
+		Duration:    9,
+		Width:       1080,
+		Height:      2128,
+		CoverWidth:  "1080",
+		CoverHeight: "2128",
+		Size:        9613487,
+		URL:         expectedVideoURL,
+		Metadata:    `{"key":"1522886121"}`,
+	}, contentVideo)
 
 	// ---- V1 DownloadTaskV1: task-level container ----
-	// UniqueID uses the plain externalID (no spec, no suffix)
-	assert.Equal(t, "14962486294771997060", info.Task.UniqueID)
-	assert.Equal(t, "wxchannels", info.Task.PlatformId)
-	assert.Equal(t, "讨厌我有什么用 有本事弄死我", info.Task.Name)
-	assert.Equal(t, model.TaskStatusWaiting, info.Task.Status)
-	assert.Equal(t, "/downloads", info.Task.SavePath)
-	assert.Equal(t, "{}", info.Task.ConfigJSON)
+	expectedTask := model.DownloadTaskV1{
+		ContentId:   &expectedVideoContentID,
+		Name:        "讨厌我有什么用 有本事弄死我",
+		Title:       "讨厌我有什么用 有本事弄死我",
+		PlatformId:  "wxchannels",
+		UniqueID:    "14962486294771997060",
+		Status:      model.TaskStatusWaiting,
+		SourceURL:   "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		CoverURL:    expectedVideoCoverURL,
+		CoverWidth:  "1080",
+		CoverHeight: "2128",
+		SavePath:    "/downloads",
+		ConfigJSON:  "{}",
+	}
+	testui.AssertStrictEqual(t, "DownloadTaskV1", expectedTask, info.Task)
+
 	require.Len(t, info.Resources, 1)
-	assert.Equal(t, "video", info.Resources[0].DownloadResource.Kind)
-	assert.Equal(t, "14962486294771997060", info.Resources[0].DownloadResource.UniqueID)
-	assert.Equal(t, int64(9613487), info.Resources[0].DownloadResource.Size)
-	assert.Equal(t, "https", info.Resources[0].Endpoints[0].Protocol)
-	assert.Equal(t, 1, info.Resources[0].Endpoints[0].Enabled)
+	expectedResource := model.DownloadResource{
+		Name:     "讨厌我有什么用 有本事弄死我",
+		Kind:     "video",
+		UniqueID: "14962486294771997060",
+		Size:     9613487,
+		Extra:    `{"id":"14962486294771997060","title":"讨厌我有什么用 有本事弄死我","created_at":"1783667361","author":"迷人的大嘴猴","decode_key":"1522886121"}`,
+	}
+	testui.AssertStrictEqual(t, "DownloadResource", expectedResource, info.Resources[0].DownloadResource)
+
+	require.Len(t, info.Resources[0].Endpoints, 1)
+	expectedEndpoint := model.DownloadEndpoint{
+		Protocol: "https",
+		URL:      expectedXWT111VideoURL,
+		Enabled:  1,
+	}
+	testui.AssertStrictEqual(t, "DownloadEndpoint", expectedEndpoint, info.Resources[0].Endpoints[0])
 }
 
 // TestBuildDownloadTask_FromContent_WithSpecAndSuffix verifies that when both
 // Spec and Suffix are set in DownloadConfig, the generated UniqueID and download
 // URL correctly reflect the configuration.
 func TestBuildDownloadTask_FromContent_WithSpecAndSuffix(t *testing.T) {
-	contentJSON := json.RawMessage(videoFeedJSON)
+	contentJSON, err := example.Load("wxchannels/260710/video.json")
+	if err != nil {
+		t.Fatalf("load video fixture: %v", err)
+	}
+	var obj wxchannels.ChannelsObject
+	require.NoError(t, json.Unmarshal(contentJSON, &obj))
 
 	h := registry.Get(wxchannels.PlatformID)
 	if h == nil {
@@ -677,53 +273,85 @@ func TestBuildDownloadTask_FromContent_WithSpecAndSuffix(t *testing.T) {
 	}
 	content := info.Content
 	account := info.Account
+	contentVideo := info.ContentDetail
+	account.Timestamps = model.Timestamps{}
+	normalizeVideoContent(t, content)
 
-	assertStrictEqual(t, "Account", model.Account{
+	testui.AssertStrictEqual(t, "Account", model.Account{
 		Id:         "wxchannels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		PlatformId: "wxchannels",
 		ExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		Nickname:   "迷人的大嘴猴",
+		Signature:  "谢谢观看\n只是爱分享一些大哥爱看的視頻 仅此而已\n懂点规矩 蠢狗不要发私信",
 		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
-		Timestamps: account.Timestamps,
 	}, *account)
 
-	publishTime := int64(1783667361)
-	assert.Equal(t, "wxchannels:14962486294771997060", content.Id)
-	assert.Equal(t, "wxchannels", content.PlatformId)
-	assert.Equal(t, "video", content.ContentType)
-	assert.Equal(t, "14962486294771997060", content.ExternalId)
-	assert.Equal(t, "4390481592474233535_0_146_0_0", content.ExternalId2)
-	assert.Equal(t, "", content.ExternalId3)
-	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Title)
-	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Description)
-	assert.NotEmpty(t, content.URL)
-	assert.NotEmpty(t, content.CoverURL)
-	assert.NotEmpty(t, content.SourceURL)
-	assert.Equal(t, &publishTime, content.PublishTime)
+	expectedContent := model.Content{
+		Id:          "wxchannels:14962486294771997060",
+		PlatformId:  "wxchannels",
+		ContentType: "video",
+		ExternalId:  "14962486294771997060",
+		ExternalId2: "4390481592474233535_0_146_0_0",
+		Title:       "讨厌我有什么用 有本事弄死我",
+		Description: "讨厌我有什么用 有本事弄死我",
+		URL:         expectedVideoURL,
+		SourceURL:   "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		CoverURL:    expectedVideoCoverURL,
+		CoverWidth:  "1080",
+		CoverHeight: "2128",
+		PublishTime: &expectedVideoPublishTime,
+	}
+	testui.AssertStrictEqual(t, "Content", expectedContent, content)
+	testui.AssertStrictEqual(t, "ContentVideo", model.ContentVideo{
+		Id:          "wxchannels:14962486294771997060",
+		Duration:    9,
+		Width:       1080,
+		Height:      2128,
+		CoverWidth:  "1080",
+		CoverHeight: "2128",
+		Size:        9613487,
+		URL:         expectedVideoURL,
+		Metadata:    `{"key":"1522886121"}`,
+	}, contentVideo)
 
 	// ---- V1 DownloadTaskV1: UniqueID reflects both spec and suffix ----
-	assert.Equal(t, "14962486294771997060_xWT111_mp3", info.Task.UniqueID)
-	assert.Equal(t, "wxchannels", info.Task.PlatformId)
-	assert.Equal(t, "讨厌我有什么用 有本事弄死我", info.Task.Name)
-	assert.Equal(t, model.TaskStatusWaiting, info.Task.Status)
-	assert.Equal(t, "/downloads", info.Task.SavePath)
-
-	var cfgMap map[string]any
-	require.NoError(t, json.Unmarshal([]byte(info.Task.ConfigJSON), &cfgMap))
-	assert.Equal(t, ".mp3", cfgMap["suffix"])
-	assert.Equal(t, true, cfgMap["convert_mp3"])
+	testui.AssertStrictEqual(t, "DownloadTaskV1", model.DownloadTaskV1{
+		ContentId:   &expectedVideoContentID,
+		Name:        "讨厌我有什么用 有本事弄死我",
+		Title:       "讨厌我有什么用 有本事弄死我",
+		PlatformId:  "wxchannels",
+		UniqueID:    "14962486294771997060_xWT111_mp3",
+		Status:      model.TaskStatusWaiting,
+		SourceURL:   "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		CoverURL:    expectedVideoCoverURL,
+		CoverWidth:  "1080",
+		CoverHeight: "2128",
+		SavePath:    "/downloads",
+			ConfigJSON:  `{"suffix":".mp3"}`,
+	}, info.Task)
 
 	require.Len(t, info.Resources, 1)
-	assert.Equal(t, "video", info.Resources[0].DownloadResource.Kind)
-	assert.Equal(t, "14962486294771997060_xWT111", info.Resources[0].DownloadResource.UniqueID)
-	assert.Equal(t, int64(9613487), info.Resources[0].DownloadResource.Size)
-	assert.Equal(t, "https", info.Resources[0].Endpoints[0].Protocol)
-	assert.Equal(t, 1, info.Resources[0].Endpoints[0].Enabled)
-	assert.Contains(t, info.Resources[0].Endpoints[0].URL, "X-snsvideoflag=xWT111")
+	testui.AssertStrictEqual(t, "DownloadResource", model.DownloadResource{
+		Name:     "讨厌我有什么用 有本事弄死我",
+		Kind:     "video",
+		UniqueID: "14962486294771997060_xWT111",
+		Size:     9613487,
+		Extra:    `{"id":"14962486294771997060","title":"讨厌我有什么用 有本事弄死我","created_at":"1783667361","author":"迷人的大嘴猴","decode_key":"1522886121"}`,
+	}, info.Resources[0].DownloadResource)
+
+	require.Len(t, info.Resources[0].Endpoints, 1)
+	testui.AssertStrictEqual(t, "DownloadEndpoint", model.DownloadEndpoint{
+		Protocol: "https",
+		URL:      expectedXWT111VideoURL,
+		Enabled:  1,
+	}, info.Resources[0].Endpoints[0])
 }
 
 func TestBuildDownloadTaskWithMultiResource_FromContent(t *testing.T) {
-	contentJSON := json.RawMessage(videoFeedJSON)
+	contentJSON, err := example.Load("wxchannels/260710/video.json")
+	if err != nil {
+		t.Fatalf("load video fixture: %v", err)
+	}
 
 	h := registry.Get(wxchannels.PlatformID)
 	if h == nil {
@@ -741,33 +369,37 @@ func TestBuildDownloadTaskWithMultiResource_FromContent(t *testing.T) {
 	}
 	content := info.Content
 	account := info.Account
-	_ = content
-	_ = account
+	account.Timestamps = model.Timestamps{}
+	normalizeVideoContent(t, content)
 
-	assertStrictEqual(t, "Account", model.Account{
+	testui.AssertStrictEqual(t, "Account", model.Account{
 		Id:         "wxchannels:v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		PlatformId: "wxchannels",
 		ExternalId: "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder",
 		Nickname:   "迷人的大嘴猴",
+		Signature:  "谢谢观看\n只是爱分享一些大哥爱看的視頻 仅此而已\n懂点规矩 蠢狗不要发私信",
 		AvatarURL:  "https://wx.qlogo.cn/finderhead/ver_1/6Tb4IdXSgHeMiaInfddhMkcUpPVnibc60ofHpia1hSUfepsmeuFibGSicicTDN3r8cU4LG9Ef73YyfY3X1mibOGtNgpBKTficKq9tEgaBZTtnNMaviam6JySau4JCnYIibcK9aMicWsJC6IqJCU7gjKwsniaNRlncw/132",
-		Timestamps: account.Timestamps,
 	}, *account)
 
-	publishTime := int64(1783667361)
-	assert.Equal(t, "wxchannels:14962486294771997060", content.Id)
-	assert.Equal(t, "wxchannels", content.PlatformId)
-	assert.Equal(t, "video", content.ContentType)
-	assert.Equal(t, "14962486294771997060", content.ExternalId)
-	assert.Equal(t, "4390481592474233535_0_146_0_0", content.ExternalId2)
-	assert.Equal(t, "", content.ExternalId3)
-	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Title)
-	assert.Equal(t, "讨厌我有什么用 有本事弄死我", content.Description)
-	assert.NotEmpty(t, content.URL)
-	assert.NotEmpty(t, content.CoverURL)
-	assert.NotEmpty(t, content.SourceURL)
-	assert.Equal(t, &publishTime, content.PublishTime)
+	testui.AssertStrictEqual(t, "Content", model.Content{
+		Id:          "wxchannels:14962486294771997060",
+		PlatformId:  "wxchannels",
+		ContentType: "video",
+		ExternalId:  "14962486294771997060",
+		ExternalId2: "4390481592474233535_0_146_0_0",
+		Title:       "讨厌我有什么用 有本事弄死我",
+		Description: "讨厌我有什么用 有本事弄死我",
+		URL:         expectedVideoURL,
+		SourceURL:   "https://channels.weixin.qq.com/web/pages/feed?username=v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665%40finder&oid=z6VuAqyJGYQ&nid=PO4fvyBRar8",
+		CoverURL:    expectedVideoCoverURL,
+		CoverWidth:  "1080",
+		CoverHeight: "2128",
+		PublishTime: &expectedVideoPublishTime,
+	}, content)
 
 	// ---- V1 DownloadTaskV1: task-level container ----
+	require.NotNil(t, info.Task.ContentId)
+	assert.Equal(t, "wxchannels:14962486294771997060", *info.Task.ContentId)
 	assert.Equal(t, "14962486294771997060", info.Task.UniqueID)
 	assert.Equal(t, "wxchannels", info.Task.PlatformId)
 	assert.Equal(t, "讨厌我有什么用 有本事弄死我", info.Task.Name)
@@ -781,9 +413,6 @@ func TestBuildDownloadTaskWithMultiResource_FromContent(t *testing.T) {
 	assert.Equal(t, "https", info.Resources[0].Endpoints[0].Protocol)
 	assert.Equal(t, 1, info.Resources[0].Endpoints[0].Enabled)
 }
-
-
-
 
 // TestBuildDownloadTask_FromContent_Lifecycle 模拟下载生命周期状态机：
 // 开始 → 10%暂停 → 恢复 → 100%完成 → Merging → Finished。
@@ -809,14 +438,6 @@ func TestBuildDownloadTask_FromContent_Lifecycle(t *testing.T) {
 		Status: 0,
 	}
 
-	endpoint := model.DownloadEndpoint{
-		Id:         1,
-		ResourceId: 1,
-		Protocol:   "https",
-		URL:        "https://finder.video.qq.com/251/20302/stodownload?...",
-		Enabled:    1,
-	}
-
 	// =====================================================================
 	// 下载生命周期模拟
 	// 模拟完整下载流程: 开始 → 10%暂停 → 恢复 → 100%完成
@@ -824,12 +445,12 @@ func TestBuildDownloadTask_FromContent_Lifecycle(t *testing.T) {
 
 	segment := model.DownloadSegment{
 		Id:          1,
-		ResourceId:  resource.Id,
+		ResourceId:  1,
 		Index:       0,
-		URL:         endpoint.URL,
+		URL:         "https://finder.video.qq.com/251/20302/stodownload?...",
 		OffsetStart: 0,
-		OffsetEnd:   resource.Size - 1,
-		Size:        resource.Size,
+		OffsetEnd:   9613486,
+		Size:        9613487,
 		Downloaded:  0,
 		Status:      0,
 		Retry:       0,
@@ -837,7 +458,7 @@ func TestBuildDownloadTask_FromContent_Lifecycle(t *testing.T) {
 
 	conn := model.DownloadConnection{
 		Id:         1,
-		EndpointId: endpoint.Id,
+		EndpointId: 1,
 		WorkerId:   "worker-1",
 		Host:       "finder.video.qq.com",
 		IP:         "183.60.15.100",
@@ -847,7 +468,7 @@ func TestBuildDownloadTask_FromContent_Lifecycle(t *testing.T) {
 		LastActive: 0,
 	}
 
-	tenPercent := resource.Size / 10
+	const tenPercent = 961348
 	type logEntry struct {
 		Message string
 	}
@@ -931,11 +552,11 @@ func TestBuildDownloadTask_FromContent_Lifecycle(t *testing.T) {
 		conn.Speed = 0
 		conn.Status = 0
 
-		if segment.Downloaded != resource.Size {
-			t.Errorf("Stage3 segment.Downloaded = %d, want %d (100%%)", segment.Downloaded, resource.Size)
+		if segment.Downloaded != 9613487 {
+			t.Errorf("Stage3 segment.Downloaded = %d, want %d (100%%)", segment.Downloaded, int64(9613487))
 		}
-		if conn.Bytes != resource.Size {
-			t.Errorf("Stage3 conn.Bytes = %d, want %d", conn.Bytes, resource.Size)
+		if conn.Bytes != 9613487 {
+			t.Errorf("Stage3 conn.Bytes = %d, want %d", conn.Bytes, int64(9613487))
 		}
 		if segment.Status != 2 {
 			t.Errorf("Stage3 segment.Status = %d, want 2 (completed)", segment.Status)
@@ -978,23 +599,22 @@ func TestBuildDownloadTask_FromContent_Lifecycle(t *testing.T) {
 	if task.Status != model.TaskStatusFinished {
 		t.Errorf("final task.Status = %d, want %d (Finished)", task.Status, model.TaskStatusFinished)
 	}
-	if segment.Downloaded != resource.Size {
-		t.Errorf("final segment.Downloaded = %d, want %d (full)", segment.Downloaded, resource.Size)
+	if segment.Downloaded != 9613487 {
+		t.Errorf("final segment.Downloaded = %d, want %d (full)", segment.Downloaded, int64(9613487))
 	}
-	if segment.Size != resource.Size {
-		t.Errorf("segment.Size = %d, want resource.Size = %d", segment.Size, resource.Size)
+	if segment.Size != 9613487 {
+		t.Errorf("segment.Size = %d, want %d", segment.Size, int64(9613487))
 	}
-	if segment.ResourceId != resource.Id {
-		t.Errorf("segment.ResourceId = %d, want resource.Id = %d", segment.ResourceId, resource.Id)
+	if segment.ResourceId != 1 {
+		t.Errorf("segment.ResourceId = %d, want 1", segment.ResourceId)
 	}
 	if segment.OffsetStart != 0 {
 		t.Errorf("segment.OffsetStart = %d, want 0", segment.OffsetStart)
 	}
-	if segment.OffsetEnd != resource.Size-1 {
-		t.Errorf("segment.OffsetEnd = %d, want %d", segment.OffsetEnd, resource.Size-1)
+	if segment.OffsetEnd != 9613486 {
+		t.Errorf("segment.OffsetEnd = %d, want %d", segment.OffsetEnd, int64(9613486))
 	}
 }
-
 
 // TestBuildDownloadTask_FromContent_WithSubtasks extends TestBuildDownloadTask_FromContent
 // by creating a V1 download task that contains three resources (video, cover, audio),
@@ -1004,8 +624,13 @@ func TestBuildDownloadTask_FromContent_Lifecycle(t *testing.T) {
 // The Content and Account records are identical to the single-task scenario, but
 // the download structure demonstrates three resources under one task.
 func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
+	raw, err := example.Load("wxchannels/260710/video.json")
+	if err != nil {
+		t.Fatalf("load video fixture: %v", err)
+	}
+
 	var obj wxchannels.ChannelsObject
-	if err := json.Unmarshal([]byte(videoFeedJSON), &obj); err != nil {
+	if err := json.Unmarshal(raw, &obj); err != nil {
 		t.Fatalf("Unmarshal: %v", err)
 	}
 
@@ -1023,60 +648,34 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 		t.Fatalf("extension is not *ContentVideo, got %T", rawExt)
 	}
 	const platformId = "wxchannels"
-	media := obj.ObjectDesc.Media[0]
-
-	// ---- Build download URLs for the three resources via production functions ----
-	spec := wxchannels.PickSpec(&obj)
-
-	videoURL := wxchannels.BuildDownloadURLWithSpec(&obj, spec)
-	coverURL := strings.TrimSpace(media.CoverUrl)
-	// Audio is not directly available in the feed.  A real pipeline would
-	// extract the audio track from the video media.  Here we simulate it
-	// as a separate download whose URL is derived from the video feed.
-	audioURL := media.URL + "&X-snsvideoflag=" + spec + "&audio_only=1"
+	const spec = "xWT111"
 
 	// ---- Create V1 DownloadTaskV1: task-level container ----
-	taskId := 100
-	taskConfig, _ := json.Marshal(map[string]any{
-		"download_cover": false,
-		"overwrite":      false,
-		"duplicate":      false,
-		"convert_mp3":    false,
-		"upload_cloud":   false,
-	})
-	taskMeta, _ := json.Marshal(map[string]any{
-		"platform":    platformId,
-		"external_id": content.ExternalId,
-		"nonce_id":    content.ExternalId2,
-		"spec":        spec,
-	})
+	const taskId = 100
 	task := model.DownloadTaskV1{
 		Id:           taskId,
-		Name:         content.Title,
-		UniqueID:     content.ExternalId,
-		PlatformId:   platformId,
+		Name:         "讨厌我有什么用 有本事弄死我",
+		UniqueID:     "14962486294771997060",
+		PlatformId:   "wxchannels",
 		Status:       model.TaskStatusWaiting,
 		SavePath:     "/downloads/wx_channels",
-		ConfigJSON:   string(taskConfig),
-		MetadataJSON: string(taskMeta),
+		ConfigJSON:   `{"convert_mp3":false,"download_cover":false,"duplicate":false,"overwrite":false,"upload_cloud":false}`,
+		MetadataJSON: `{"external_id":"14962486294771997060","nonce_id":"4390481592474233535_0_146_0_0","platform":"wxchannels","spec":"xWT111"}`,
 	}
 
 	// ---- Create three V1 DownloadResources (one per file type) ----
 	resources := []model.DownloadResource{
-		{Id: 101, TaskId: task.Id, Name: content.Title + ".mp4", Kind: "video", Size: ext.Size, Status: 0, MergeOrder: 0},
-		{Id: 102, TaskId: task.Id, Name: content.Title + ".jpg", Kind: "cover", Size: 0, Status: 0, MergeOrder: 1},
-		{Id: 103, TaskId: task.Id, Name: content.Title + ".mp3", Kind: "audio", Size: 0, Status: 0, MergeOrder: 2},
+		{Id: 101, TaskId: 100, Name: "讨厌我有什么用 有本事弄死我.mp4", Kind: "video", Size: 9613487, Status: 0, MergeOrder: 0},
+		{Id: 102, TaskId: 100, Name: "讨厌我有什么用 有本事弄死我.jpg", Kind: "cover", Size: 0, Status: 0, MergeOrder: 1},
+		{Id: 103, TaskId: 100, Name: "讨厌我有什么用 有本事弄死我.mp3", Kind: "audio", Size: 0, Status: 0, MergeOrder: 2},
 	}
 
 	// ---- Create three V1 DownloadEndpoints (one per resource) ----
 	endpoints := []model.DownloadEndpoint{
-		{Id: 201, ResourceId: 101, Protocol: "https", URL: videoURL, Priority: 0, Enabled: 1, Status: 0},
-		{Id: 202, ResourceId: 102, Protocol: "https", URL: coverURL, Priority: 0, Enabled: 1, Status: 0},
-		{Id: 203, ResourceId: 103, Protocol: "https", URL: audioURL, Priority: 0, Enabled: 1, Status: 0},
+		{Id: 201, ResourceId: 101, Protocol: "https", URL: expectedXWT111VideoURL, Priority: 0, Enabled: 1, Status: 0},
+		{Id: 202, ResourceId: 102, Protocol: "https", URL: expectedVideoResourceCoverURL, Priority: 0, Enabled: 1, Status: 0},
+		{Id: 203, ResourceId: 103, Protocol: "https", URL: expectedAudioOnlyURL, Priority: 0, Enabled: 1, Status: 0},
 	}
-
-	// ---- Link Content to the DownloadTaskV1 ----
-	content.DownloadTaskId = &task.Id
 
 	// ---- Link Content to Account via ContentAccount bridge ----
 	ca := model.ContentAccount{
@@ -1093,38 +692,30 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 	if account.PlatformId != platformId {
 		t.Errorf("Account.PlatformId = %q, want %q", account.PlatformId, platformId)
 	}
-	if account.ExternalId != obj.Contact.Username {
+	if account.ExternalId != "v2_060000231003b20faec8c5e78f19c4d7ca0dee30b077a7a4527af7236dbe740f76db287e7665@finder" {
 		t.Errorf("Account.ExternalId mismatch")
 	}
 	if content.PlatformId != platformId {
 		t.Errorf("Content.PlatformId = %q, want %q", content.PlatformId, platformId)
 	}
-	if content.ExternalId != obj.ID {
-		t.Errorf("Content.ExternalId = %q, want %q", content.ExternalId, obj.ID)
+	if content.ExternalId != "14962486294771997060" {
+		t.Errorf("Content.ExternalId = %q, want %q", content.ExternalId, "14962486294771997060")
 	}
 	if content.ContentType != "video" {
 		t.Errorf("Content.ContentType = %q, want %q", content.ContentType, "video")
 	}
 
-	// 2. Content → DownloadTaskV1 linkage
-	if content.DownloadTaskId == nil {
-		t.Fatal("Content.DownloadTaskId should point to task")
-	}
-	if *content.DownloadTaskId != task.Id {
-		t.Errorf("Content.DownloadTaskId = %d, want task.Id = %d", *content.DownloadTaskId, task.Id)
-	}
-
-	// 3. Content → Account linkage
+	// 2. Content → Account linkage
 	if ca.Role != "owner" {
 		t.Errorf("ContentAccount.Role = %q, want 'owner'", ca.Role)
 	}
 
-	// 4. DownloadTaskV1 shape
+	// 3. DownloadTaskV1 shape
 	if task.Id != taskId {
 		t.Errorf("task.Id = %d, want %d", task.Id, taskId)
 	}
-	if task.Name != content.Title {
-		t.Errorf("task.Name = %q, want %q", task.Name, content.Title)
+	if task.Name != "讨厌我有什么用 有本事弄死我" {
+		t.Errorf("task.Name = %q, want %q", task.Name, "讨厌我有什么用 有本事弄死我")
 	}
 	if task.Status != model.TaskStatusWaiting {
 		t.Errorf("task.Status = %v, want %v", task.Status, model.TaskStatusWaiting)
@@ -1133,19 +724,19 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 		t.Errorf("task.SavePath = %q", task.SavePath)
 	}
 
-	// 5. Each resource is correctly linked to the task
+	// 4. Each resource is correctly linked to the task
 	expectedResourceIDs := []int{101, 102, 103}
 	expectedKinds := []string{"video", "cover", "audio"}
 	expectedNames := []string{
-		content.Title + ".mp4",
-		content.Title + ".jpg",
-		content.Title + ".mp3",
+		"讨厌我有什么用 有本事弄死我.mp4",
+		"讨厌我有什么用 有本事弄死我.jpg",
+		"讨厌我有什么用 有本事弄死我.mp3",
 	}
 	for i, r := range resources {
 		sub := fmt.Sprintf("resource[%d]", i)
 
-		if r.TaskId != task.Id {
-			t.Errorf("%s.TaskId = %d, want task.Id = %d", sub, r.TaskId, task.Id)
+		if r.TaskId != 100 {
+			t.Errorf("%s.TaskId = %d, want 100", sub, r.TaskId)
 		}
 		if r.Id != expectedResourceIDs[i] {
 			t.Errorf("%s.Id = %d, want %d", sub, r.Id, expectedResourceIDs[i])
@@ -1161,14 +752,14 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 		}
 	}
 
-	// 6. Each endpoint is correctly linked to its resource
+	// 5. Each endpoint is correctly linked to its resource
 	expectedEndpointIDs := []int{201, 202, 203}
-	expectedURLs := []string{videoURL, coverURL, audioURL}
+	expectedURLs := []string{expectedXWT111VideoURL, expectedVideoResourceCoverURL, expectedAudioOnlyURL}
 	for i, ep := range endpoints {
 		sub := fmt.Sprintf("endpoint[%d]", i)
 
-		if ep.ResourceId != resources[i].Id {
-			t.Errorf("%s.ResourceId = %d, want resource.Id = %d", sub, ep.ResourceId, resources[i].Id)
+		if ep.ResourceId != expectedResourceIDs[i] {
+			t.Errorf("%s.ResourceId = %d, want %d", sub, ep.ResourceId, expectedResourceIDs[i])
 		}
 		if ep.Id != expectedEndpointIDs[i] {
 			t.Errorf("%s.Id = %d, want %d", sub, ep.Id, expectedEndpointIDs[i])
@@ -1184,7 +775,7 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 		}
 	}
 
-	// 7. MetadataJSON carries content lineage signals; ConfigJSON carries download settings
+	// 6. MetadataJSON carries content lineage signals; ConfigJSON carries download settings
 	var cfg map[string]any
 	if err := json.Unmarshal([]byte(task.ConfigJSON), &cfg); err != nil {
 		t.Fatalf("task.ConfigJSON is not valid JSON: %v", err)
@@ -1196,8 +787,8 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 	if meta["platform"] != platformId {
 		t.Errorf("MetadataJSON.platform = %v, want %q", meta["platform"], platformId)
 	}
-	if meta["external_id"] != content.ExternalId {
-		t.Errorf("MetadataJSON.external_id = %v, want %q", meta["external_id"], content.ExternalId)
+	if meta["external_id"] != "14962486294771997060" {
+		t.Errorf("MetadataJSON.external_id = %v, want %q", meta["external_id"], "14962486294771997060")
 	}
 	if meta["spec"] != spec {
 		t.Errorf("MetadataJSON.spec = %v, want %q", meta["spec"], spec)
@@ -1206,7 +797,7 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 	t.Logf("=== Multi-file Download Tree (V1) ===")
 	t.Logf("Account  : %s (%s)", account.Nickname, account.ExternalId)
 	t.Logf("Content  : %s | %s | %d bytes | %ds", content.Title, content.ContentType, ext.Size, ext.Duration)
-	t.Logf("Task     : id=%d name=%q -> Content(%s) via DownloadTaskId", task.Id, task.Name, content.Id)
+	t.Logf("Task     : id=%d name=%q", task.Id, task.Name)
 	for i, r := range resources {
 		t.Logf("  ├── resource[%d] id=%d kind=%s size=%d", i, r.Id, r.Kind, r.Size)
 		t.Logf("  │   └── endpoint[%d] id=%d protocol=%s", i, endpoints[i].Id, endpoints[i].Protocol)
@@ -1220,11 +811,11 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 
 	// ---- 初始化分片：每个资源一个分片 ----
 	segments := []model.DownloadSegment{
-		{Id: 301, ResourceId: 101, Index: 0, URL: endpoints[0].URL, OffsetStart: 0,
-			OffsetEnd: resources[0].Size - 1, Size: resources[0].Size, Downloaded: 0, Status: 0, Retry: 0},
-		{Id: 302, ResourceId: 102, Index: 0, URL: endpoints[1].URL, OffsetStart: 0,
+		{Id: 301, ResourceId: 101, Index: 0, URL: expectedXWT111VideoURL, OffsetStart: 0,
+			OffsetEnd: 9613486, Size: 9613487, Downloaded: 0, Status: 0, Retry: 0},
+		{Id: 302, ResourceId: 102, Index: 0, URL: expectedVideoResourceCoverURL, OffsetStart: 0,
 			OffsetEnd: 0, Size: 0, Downloaded: 0, Status: 0, Retry: 0},
-		{Id: 303, ResourceId: 103, Index: 0, URL: endpoints[2].URL, OffsetStart: 0,
+		{Id: 303, ResourceId: 103, Index: 0, URL: expectedAudioOnlyURL, OffsetStart: 0,
 			OffsetEnd: 0, Size: 0, Downloaded: 0, Status: 0, Retry: 0},
 	}
 
@@ -1276,7 +867,7 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 
 	// Stage 2: video进度100%(video是主资源), cover 100%, audio 100%
 	//         所有并行下载，以video为主：video到10%后暂停
-	tenPctVideo := resources[0].Size / 10
+	const tenPctVideo = 961348
 	t.Run("Stage2_Progress10PercentAndPause", func(t *testing.T) {
 		// video 到 10%
 		segments[0].Downloaded = tenPctVideo
@@ -1339,8 +930,8 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 			Message: "all resources resumed and fully downloaded",
 		})
 
-		if segments[0].Downloaded != resources[0].Size {
-			t.Errorf("Stage3 segment[0].Downloaded = %d, want %d", segments[0].Downloaded, resources[0].Size)
+		if segments[0].Downloaded != 9613487 {
+			t.Errorf("Stage3 segment[0].Downloaded = %d, want %d", segments[0].Downloaded, int64(9613487))
 		}
 		for i := range segments {
 			if segments[i].Status != 2 {
@@ -1396,36 +987,35 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 
 	// 验证主资源分片完整性
 	mainSeg := segments[0] // video
-	if mainSeg.ResourceId != resources[0].Id {
-		t.Errorf("mainSeg.ResourceId = %d, want %d", mainSeg.ResourceId, resources[0].Id)
+	if mainSeg.ResourceId != 101 {
+		t.Errorf("mainSeg.ResourceId = %d, want 101", mainSeg.ResourceId)
 	}
-	if mainSeg.Size != resources[0].Size {
-		t.Errorf("mainSeg.Size = %d, want %d", mainSeg.Size, resources[0].Size)
+	if mainSeg.Size != 9613487 {
+		t.Errorf("mainSeg.Size = %d, want %d", mainSeg.Size, int64(9613487))
 	}
 	if mainSeg.OffsetStart != 0 {
 		t.Errorf("mainSeg.OffsetStart = %d, want 0", mainSeg.OffsetStart)
 	}
-	if mainSeg.OffsetEnd != resources[0].Size-1 {
-		t.Errorf("mainSeg.OffsetEnd = %d, want %d", mainSeg.OffsetEnd, resources[0].Size-1)
+	if mainSeg.OffsetEnd != 9613486 {
+		t.Errorf("mainSeg.OffsetEnd = %d, want %d", mainSeg.OffsetEnd, int64(9613486))
 	}
 
 	// 验证三表关联链: endpoint → resource → task
 	for i := range resources {
-		if endpoints[i].ResourceId != resources[i].Id {
-			t.Errorf("chain: endpoint[%d].ResourceId(%d) != resource[%d].Id(%d)",
-				i, endpoints[i].ResourceId, i, resources[i].Id)
+		if endpoints[i].ResourceId != expectedResourceIDs[i] {
+			t.Errorf("chain: endpoint[%d].ResourceId(%d) != expected ResourceId(%d)",
+				i, endpoints[i].ResourceId, expectedResourceIDs[i])
 		}
-		if resources[i].TaskId != task.Id {
-			t.Errorf("chain: resource[%d].TaskId(%d) != task.Id(%d)",
-				i, resources[i].TaskId, task.Id)
+		if resources[i].TaskId != 100 {
+			t.Errorf("chain: resource[%d].TaskId(%d) != 100", i, resources[i].TaskId)
 		}
-		if segments[i].ResourceId != resources[i].Id {
-			t.Errorf("chain: segment[%d].ResourceId(%d) != resource[%d].Id(%d)",
-				i, segments[i].ResourceId, i, resources[i].Id)
+		if segments[i].ResourceId != expectedResourceIDs[i] {
+			t.Errorf("chain: segment[%d].ResourceId(%d) != expected ResourceId(%d)",
+				i, segments[i].ResourceId, expectedResourceIDs[i])
 		}
-		if connections[i].EndpointId != endpoints[i].Id {
-			t.Errorf("chain: conn[%d].EndpointId(%d) != endpoint[%d].Id(%d)",
-				i, connections[i].EndpointId, i, endpoints[i].Id)
+		if connections[i].EndpointId != expectedEndpointIDs[i] {
+			t.Errorf("chain: conn[%d].EndpointId(%d) != expected EndpointId(%d)",
+				i, connections[i].EndpointId, expectedEndpointIDs[i])
 		}
 	}
 
@@ -1445,114 +1035,7 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 	}
 }
 
-func mustMarshalJSON(v any) []byte {
-	b, err := json.Marshal(v)
-	if err != nil {
-		panic(err)
-	}
-	return b
-}
-
-func assertStrictEqual(t *testing.T, label string, expected, actual any) {
+func normalizeVideoContent(t *testing.T, content *model.Content) {
 	t.Helper()
-	ev := reflect.ValueOf(expected)
-	av := reflect.ValueOf(actual)
-
-	if ev.Kind() == reflect.Ptr {
-		ev = ev.Elem()
-	}
-	if av.Kind() == reflect.Ptr {
-		av = av.Elem()
-	}
-
-	result := testui.AssertResult{Label: label, Passed: true}
-
-	if ev.Kind() != reflect.Struct || av.Kind() != reflect.Struct {
-		expectedJSON, _ := json.MarshalIndent(expected, "", "  ")
-		actualJSON, _ := json.MarshalIndent(actual, "", "  ")
-		if string(expectedJSON) != string(actualJSON) {
-			result.Passed = false
-			result.Expected = string(expectedJSON)
-			result.Actual = string(actualJSON)
-		}
-	} else {
-		diffs := compareStructFields(ev, av)
-		if len(diffs) > 0 {
-			result.Passed = false
-			result.Diffs = diffs
-			eJSON, _ := json.MarshalIndent(expected, "", "  ")
-			aJSON, _ := json.MarshalIndent(actual, "", "  ")
-			result.Expected = string(eJSON)
-			result.Actual = string(aJSON)
-		}
-	}
-
-	// Emit structured assertion result for the runner to parse
-	emitAssert(t, result)
-
-	if !result.Passed {
-		// Human-readable summary for raw output
-		var lines []string
-		if len(result.Diffs) > 0 {
-			for _, d := range result.Diffs {
-				switch d.Kind {
-				case testui.DiffChanged:
-					lines = append(lines, fmt.Sprintf("  %s: expected %v, got %v", d.Field, d.Expected, d.Actual))
-				case testui.DiffRemoved:
-					lines = append(lines, fmt.Sprintf("  %s: expected %v, missing", d.Field, d.Expected))
-				case testui.DiffAdded:
-					lines = append(lines, fmt.Sprintf("  %s: unexpected %v", d.Field, d.Actual))
-				}
-			}
-		}
-		t.Errorf("%s:\n%s\n<<<EXPECTED_JSON>>>\n%s\n<<<ACTUAL_JSON>>>\n%s\n<<<END_DIFF>>>",
-			label, strings.Join(lines, "\n"), result.Expected, result.Actual)
-	}
-}
-
-// compareStructFields compares two reflected structs field-by-field,
-// classifying each difference as changed, added, or removed.
-func compareStructFields(ev, av reflect.Value) []testui.FieldDiff {
-	et := ev.Type()
-	var diffs []testui.FieldDiff
-
-	for i := 0; i < et.NumField(); i++ {
-		name := et.Field(i).Name
-		ev := ev.Field(i)
-		av := av.Field(i)
-
-		evZero := ev.IsZero()
-		avZero := av.IsZero()
-
-		if evZero && avZero {
-			continue
-		}
-		if !evZero && avZero {
-			diffs = append(diffs, testui.FieldDiff{
-				Field:    name,
-				Kind:     testui.DiffRemoved,
-				Expected: ev.Interface(),
-			})
-		} else if evZero && !avZero {
-			diffs = append(diffs, testui.FieldDiff{
-				Field:  name,
-				Kind:   testui.DiffAdded,
-				Actual: av.Interface(),
-			})
-		} else if !reflect.DeepEqual(ev.Interface(), av.Interface()) {
-			diffs = append(diffs, testui.FieldDiff{
-				Field:    name,
-				Kind:     testui.DiffChanged,
-				Expected: ev.Interface(),
-				Actual:   av.Interface(),
-			})
-		}
-	}
-	return diffs
-}
-
-func emitAssert(t testing.TB, r testui.AssertResult) {
-	t.Helper()
-	b, _ := json.Marshal(r)
-	fmt.Fprintf(os.Stderr, "<<<ASSERT_START>>>\n%s\n<<<ASSERT_END>>>\n", string(b))
+	content.Timestamps = model.Timestamps{}
 }
