@@ -4,6 +4,8 @@ import (
 	"encoding/xml"
 	"net/http"
 	"net/url"
+	"os"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -19,6 +21,7 @@ const ChannelsWebsocketPath = "/ws/channels"
 // keeps the adapter independent from the API package and its APIClient type.
 type RouteRegistrar interface {
 	RegisterGET(path string, handler gin.HandlerFunc)
+	RegisterPOST(path string, handler gin.HandlerFunc)
 }
 
 // WebsocketRoutes owns the video-channel browser websocket endpoint and its
@@ -42,20 +45,18 @@ func (r *WebsocketRoutes) RegisterRoutes(registrar RouteRegistrar) {
 	}
 	registrar.RegisterGET(ChannelsWebsocketPath, r.client.HandleChannelsWebsocket)
 	registrar.RegisterGET("/api/channels/parse_sph", r.HandleParseSph)
-
-	if !r.remoteServerMode {
-		// 视频号接口（仅本地模式）
-		registrar.RegisterGET("/api/channels/contact/search", r.HandleSearchChannelsContact)
-		registrar.RegisterGET("/api/channels/contact/feed/list", r.HandleFetchFeedListOfContact)
-		registrar.RegisterGET("/api/channels/feed/profile", r.HandleFetchFeedProfile)
-		registrar.RegisterGET("/api/channels/live/replay/list", r.HandleFetchLiveReplayList)
-		registrar.RegisterGET("/api/channels/interactioned/list", r.HandleFetchInteractionedFeedList)
-		registrar.RegisterGET("/api/channels/follow/list", r.HandleFetchFollowList)
-		registrar.RegisterGET("/api/channels/feed/share_url", r.HandleFetchFeedShareUrl)
-		registrar.RegisterGET("/api/channels/shared_feed/profile", r.HandleFetchSharedFeedProfile)
-		registrar.RegisterGET("/api/channels/feed/comment/list", r.HandleFetchFeedCommentList)
-		registrar.RegisterGET("/rss/channels", r.HandleFetchFeedListOfContactRSS)
-	}
+	registrar.RegisterPOST("/api/channels/decrypt", r.HandleDecryptVideo)
+	registrar.RegisterGET("/api/channels/contact/search", r.HandleSearchChannelsContact)
+	registrar.RegisterGET("/api/channels/contact/feed/list", r.HandleFetchFeedListOfContact)
+	registrar.RegisterGET("/api/channels/feed/profile", r.HandleFetchFeedProfile)
+	registrar.RegisterGET("/api/channels/live/replay/list", r.HandleFetchLiveReplayList)
+	registrar.RegisterGET("/api/channels/interactioned/list", r.HandleFetchInteractionedFeedList)
+	registrar.RegisterGET("/api/channels/follow/list", r.HandleFetchFollowList)
+	registrar.RegisterGET("/api/channels/play/history", r.HandleFetchPlayHistory)
+	registrar.RegisterGET("/api/channels/feed/share_url", r.HandleFetchFeedShareUrl)
+	registrar.RegisterGET("/api/channels/shared_feed/profile", r.HandleFetchSharedFeedProfile)
+	registrar.RegisterGET("/api/channels/feed/comment/list", r.HandleFetchFeedCommentList)
+	registrar.RegisterGET("/rss/channels", r.HandleFetchFeedListOfContactRSS)
 }
 
 // HandleParseSph 解析 SPH 分享链接，获取视频信息
@@ -141,6 +142,18 @@ func (r *WebsocketRoutes) HandleFetchInteractionedFeedList(ctx *gin.Context) {
 // HandleFetchFollowList 获取用户关注列表
 func (r *WebsocketRoutes) HandleFetchFollowList(ctx *gin.Context) {
 	util.Ok(ctx, nil)
+}
+
+// HandleFetchPlayHistory 获取用户观看历史
+func (r *WebsocketRoutes) HandleFetchPlayHistory(ctx *gin.Context) {
+	nextMarker := ctx.Query("next_marker")
+
+	resp, err := r.client.FetchChannelsPlayHistory(nextMarker)
+	if err != nil {
+		util.Err(ctx, 400, err.Error())
+		return
+	}
+	util.Ok(ctx, resp)
 }
 
 // HandleFetchFeedCommentList 获取视频评论列表
@@ -252,6 +265,35 @@ func (r *WebsocketRoutes) HandleFetchFeedListOfContactRSS(ctx *gin.Context) {
 	}
 	ctx.Header("Content-Type", "application/atom+xml; charset=utf-8")
 	ctx.XML(http.StatusOK, atom)
+}
+
+// HandleDecryptVideo 对本地加密视频进行原地解密
+func (r *WebsocketRoutes) HandleDecryptVideo(ctx *gin.Context) {
+	filepath := ctx.Query("filepath")
+	if filepath == "" {
+		util.Err(ctx, 400, "filepath parameter is required")
+		return
+	}
+	key, err := strconv.Atoi(ctx.Query("key"))
+	if err != nil || key == 0 {
+		util.Err(ctx, 400, "key parameter is required and must be a non-zero integer")
+		return
+	}
+
+	data, err := os.ReadFile(filepath)
+	if err != nil {
+		util.Err(ctx, 400, "failed to read file: "+err.Error())
+		return
+	}
+
+	scraper.DecryptData(data, 131072, uint64(key))
+
+	if err := os.WriteFile(filepath, data, 0644); err != nil {
+		util.Err(ctx, 400, "failed to write file: "+err.Error())
+		return
+	}
+
+	util.Ok(ctx, gin.H{"filepath": filepath})
 }
 
 func (r *WebsocketRoutes) Stop() {

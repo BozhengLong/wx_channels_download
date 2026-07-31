@@ -3,14 +3,12 @@ package wxchannels
 import (
 	"encoding/binary"
 	"io"
-
-	"wx_channel/pkg/decrypt"
 )
 
 // 解密读取器
 type DecryptReader struct {
 	reader   io.Reader
-	ctx      *decrypt.RandCtx64
+	ctx      *RandCtx64
 	limit    uint64
 	consumed uint64
 	ks       [8]byte
@@ -18,7 +16,7 @@ type DecryptReader struct {
 }
 
 func NewDecryptReader(reader io.Reader, key uint64, offset uint64, limit uint64) *DecryptReader {
-	ctx := decrypt.CreateISAacInst(key)
+	ctx := CreateISAacInst(key)
 	dr := &DecryptReader{
 		reader:   reader,
 		ctx:      ctx,

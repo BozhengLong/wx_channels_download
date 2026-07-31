@@ -328,6 +328,25 @@ func (c *ChannelsClient) FetchChannelsFollowList(next_marker string) (*ChannelsF
 	return &r, nil
 }
 
+func (c *ChannelsClient) FetchChannelsPlayHistory(next_marker string) (*ChannelsPlayHistoryResp, error) {
+	cache_key := "channels:play_history:" + next_marker
+	if val, found := c.cache.Get(cache_key); found {
+		if resp, ok := val.(*ChannelsPlayHistoryResp); ok {
+			return resp, nil
+		}
+	}
+	resp, err := c.RequestFrontend("key:channels:play_history", ChannelsPlayHistoryBody{NextMarker: next_marker}, 10*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	var r ChannelsPlayHistoryResp
+	if err := json.Unmarshal(resp.Data, &r); err != nil {
+		return nil, err
+	}
+	c.cache.Set(cache_key, &r, 5*time.Minute)
+	return &r, nil
+}
+
 func (c *ChannelsClient) FetchChannelsFeedProfile(oid, uid, url, eid string) (*ChannelsFeedProfileResp, error) {
 	// fmt.Println("[API]fetch feed profile", oid, uid)
 	kk := fmt.Sprintf("%s:%s:%s:%s", oid, uid, url, eid)

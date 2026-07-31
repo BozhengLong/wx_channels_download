@@ -490,6 +490,10 @@ type ChannelsFollowListBody struct {
 	NextMarker string `json:"next_marker"`
 }
 
+type ChannelsPlayHistoryBody struct {
+	NextMarker string `json:"next_marker"`
+}
+
 type ChannelsFeedShareUrlResp struct {
 	ErrCode int    `json:"errCode"`
 	ErrMsg  string `json:"errMsg"`
@@ -557,6 +561,21 @@ type ChannelsFollowListResp struct {
 		LastBuffer   string                  `json:"lastBuffer"`
 		ContinueFlag int                     `json:"continueFlag"`
 		FollowCount  int                     `json:"followCount"`
+	} `json:"data"`
+	Payload struct {
+		LastBuffer string `json:"lastBuffer"`
+	} `json:"payload"`
+}
+
+type ChannelsPlayHistoryResp struct {
+	ErrCode int    `json:"errCode"`
+	ErrMsg  string `json:"errMsg"`
+	Data    struct {
+		BaseResponse BaseResponse     `json:"baseresponse"`
+		Object       []ChannelsObject `json:"objects"`
+		LastBuffer   string           `json:"lastBuffer"`
+		ContinueFlag int              `json:"continueFlag"`
+		RecentNDays  int              `json:"recentNDays"`
 	} `json:"data"`
 	Payload struct {
 		LastBuffer string `json:"lastBuffer"`
@@ -642,6 +661,79 @@ func ParseFeedURL(rawURL string) (*FeedURLParts, error) {
 		Eid: q.Get("eid"),
 	}, nil
 }
+
+// ======================== Interceptor Types ========================
+
+type InterceptorMediaSpec struct {
+	FileFormat       string  `json:"file_format"`
+	FirstLoadBytes   int     `json:"first_load_bytes"`
+	BitRate          int     `json:"bit_rate"`
+	CodingFormat     string  `json:"coding_format"`
+	DynamicRangeType int     `json:"dynamic_range_type"`
+	Vfps             float64 `json:"vfps"`
+	Width            int     `json:"width"`
+	Height           int     `json:"height"`
+	DurationMs       int     `json:"duration_ms"`
+	QualityScore     float64 `json:"quality_score"`
+	VideoBitrate     int     `json:"video_bitrate"`
+	AudioBitrate     int     `json:"audio_bitrate"`
+	LevelOrder       int     `json:"level_order"`
+	Bypass           string  `json:"bypass"`
+	Is3az            int     `json:"is3az"`
+}
+
+type InterceptorPicture struct {
+	URL string `json:"url"`
+}
+
+type InterceptorContact struct {
+	Id        string `json:"id"`
+	Nickname  string `json:"nickname"`
+	AvatarURL string `json:"avatar_url"`
+}
+
+type MediaProfile struct {
+	Type     string             `json:"type"` // media | picture | live
+	Id       string             `json:"id"`
+	NonceId  string             `json:"nonce_id"`
+	Title    string             `json:"title"`
+	URL      string             `json:"url"`
+	Key      string             `json:"key"`
+	CoverURL string             `json:"cover_url"`
+	Contact  InterceptorContact `json:"contact"`
+	Spec     json.RawMessage    `json:"spec"`
+	Files    json.RawMessage    `json:"files"`
+	Pageurl  string             `json:"pageurl"`
+}
+
+type FrontendTip struct {
+	End          int     `json:"end"`
+	Replace      int     `json:"replace"`
+	IgnorePrefix int     `json:"ignore_prefix"`
+	Prefix       *string `json:"prefix"`
+	Msg          string  `json:"msg"`
+}
+
+type FrontendErrorTip struct {
+	Alert int    `json:"alert"`
+	Msg   string `json:"msg"`
+}
+
+// FrontendReport 统一前端上报，level 为 "info" 或 "error"
+type FrontendReport struct {
+	Level        string  `json:"level"`
+	Msg          string  `json:"msg"`
+	End          int     `json:"end,omitempty"`
+	Replace      int     `json:"replace,omitempty"`
+	IgnorePrefix int     `json:"ignore_prefix,omitempty"`
+	Prefix       *string `json:"prefix,omitempty"`
+}
+
+// aliases
+type ChannelMediaSpec = InterceptorMediaSpec
+type ChannelPicture = InterceptorPicture
+type ChannelContact = InterceptorContact
+type ChannelMediaProfile = MediaProfile
 
 func ParseSphShareURL(rawURL string) (*SphURLParts, error) {
 	rawURL = strings.TrimSpace(rawURL)

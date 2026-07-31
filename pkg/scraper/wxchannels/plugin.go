@@ -44,6 +44,7 @@ var (
 	jsFinderPCSearchReg                 = regexp.MustCompile(`async finderPCSearch\((\w+)\)\{(.*?)\}async`)
 	jsFinderSearchReg                   = regexp.MustCompile(`async finderSearch\((\w+)\)\{(.*?)\}async`)
 	jsFinderGetFollowListReg            = regexp.MustCompile(`async finderGetFollowList\((\w+)\)\{(.*?)\}async`)
+	jsFinderGetPlayHistoryReg           = regexp.MustCompile(`async finderGetPlayHistory\((\w+)\)\{(.*?)\}async`)
 	jsFinderGetInteractionedFeedListReg = regexp.MustCompile(`async finderGetInteractionedFeedList\((\w+)\)\{(.*?)\}\}const`)
 	jsFinderGetFeedH5Url                = regexp.MustCompile(`async finderGetFeedH5Url\((\w+)\)\{(.*?)\}\}const`)
 	jsGoToPrevFlowReg                   = regexp.MustCompile(`goToPrevFlowFeed:([a-zA-Z_$]{1,})`)
@@ -365,6 +366,17 @@ func CreateInterceptorPlugins(cfg *InterceptorConfig, files *frontend.ChannelInj
 						return result;
 					}async`
 						js_script = jsFinderGetFollowListReg.ReplaceAllString(js_script, js_finder_get_follow_list)
+					}
+					{
+						js_finder_get_play_history := `async finderGetPlayHistory($1) {
+						console.log("finderGetPlayHistory payload", $1);
+						var result = await (async () => {
+							$2;
+						})();
+						console.log("finderGetPlayHistory result", $1, result);
+						return result;
+					}async`
+						js_script = jsFinderGetPlayHistoryReg.ReplaceAllString(js_script, js_finder_get_play_history)
 					}
 					{
 						js_finder_interactioned := `async finderGetInteractionedFeedList($1) {

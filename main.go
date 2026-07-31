@@ -9,7 +9,7 @@ import (
 	"wx_channel/internal/config"
 )
 
-var AppVer = "26072312"
+var AppVer = "26072313"
 var Mode = "debug"
 
 func main() {

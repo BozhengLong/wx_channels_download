@@ -1,4 +1,4 @@
-package decrypt
+package wxchannels
 
 // 代码来自 https://github.com/Hanson/WechatSphDecrypt/blob/main/decrypt.go
 

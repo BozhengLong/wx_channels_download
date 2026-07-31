@@ -7,15 +7,23 @@ import (
 )
 
 type testRouteRegistrar struct {
-	routes map[string]gin.HandlerFunc
+	routes     map[string]gin.HandlerFunc
+	postRoutes map[string]gin.HandlerFunc
 }
 
 func newTestRouteRegistrar() *testRouteRegistrar {
-	return &testRouteRegistrar{routes: make(map[string]gin.HandlerFunc)}
+	return &testRouteRegistrar{
+		routes:     make(map[string]gin.HandlerFunc),
+		postRoutes: make(map[string]gin.HandlerFunc),
+	}
 }
 
 func (r *testRouteRegistrar) RegisterGET(path string, handler gin.HandlerFunc) {
 	r.routes[path] = handler
+}
+
+func (r *testRouteRegistrar) RegisterPOST(path string, handler gin.HandlerFunc) {
+	r.postRoutes[path] = handler
 }
 
 func TestWebsocketRoutesRegisterRoutes(t *testing.T) {
