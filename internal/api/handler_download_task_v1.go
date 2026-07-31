@@ -13,8 +13,8 @@ import (
 
 	"github.com/adrg/xdg"
 	"github.com/gin-gonic/gin"
-	"gorm.io/gorm"
 
+	"wx_channel/internal/api/services"
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/download/registry"
 	"wx_channel/internal/download/tasklineage"
@@ -584,18 +584,21 @@ func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (r
 		}
 	}
 
-	// 保存账号
+	// 保存账号并建立 Content ↔ Account 多对多关联
 	if account != nil && account.ExternalId != "" {
-		var existing model.Account
-		err := c.db.Where("platform_id = ? AND external_id = ?", account.PlatformId, account.ExternalId).First(&existing).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, fmt.Errorf("查询账号失败: %w", err)
+		contentID := ""
+		if content != nil {
+			contentID = content.Id
 		}
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			if err := c.db.Create(account).Error; err != nil {
-				return nil, fmt.Errorf("保存账号失败: %w", err)
-			}
+		contentService := c.contentService
+		if contentService == nil {
+			contentService = services.NewContentService(c.db)
 		}
+		persistedAccount, err := contentService.UpsertAccountAndLinkContent(contentID, account, "owner", now)
+		if err != nil {
+			return nil, err
+		}
+		account = persistedAccount
 	}
 
 	// 保存扩展表

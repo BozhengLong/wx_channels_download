@@ -36,6 +36,49 @@ var (
 	registerSavePathHandler sync.Once
 )
 
+type contentAccountTestPlatformHandler struct{}
+
+var registerContentAccountTestHandler sync.Once
+
+func (h *contentAccountTestPlatformHandler) PlatformID() string {
+	return "api_test_content_account"
+}
+
+func (h *contentAccountTestPlatformHandler) BuildDownloadTask(_ json.RawMessage, _ json.RawMessage) (*types.DownloadTaskResult, error) {
+	return &types.DownloadTaskResult{
+		Task: &model.DownloadTaskV1{
+			Name:       "content-account.bin",
+			UniqueID:   "api_test_content_account_file",
+			PlatformId: h.PlatformID(),
+		},
+		Content: &model.Content{
+			Id:          "api_test_content_account:content-1",
+			PlatformId:  h.PlatformID(),
+			ContentType: "video",
+			ExternalId:  "content-1",
+			Title:       "关联账号测试",
+		},
+		Account: &model.Account{
+			Id:         "api_test_content_account:incoming-account",
+			PlatformId: h.PlatformID(),
+			ExternalId: "author-1",
+			Nickname:   "更新后的作者",
+		},
+		Resources: []*types.ResourceInfo{{
+			DownloadResource: model.DownloadResource{
+				Name:     "content-account.bin",
+				Kind:     "video",
+				UniqueID: "api_test_content_account_resource",
+			},
+			Endpoints: []model.DownloadEndpoint{{
+				Protocol: "HTTP",
+				URL:      "https://example.com/content-account.bin",
+				Enabled:  1,
+			}},
+		}},
+	}, nil
+}
+
 func (h *savePathTestPlatformHandler) PlatformID() string {
 	return "api_test_save_path"
 }
@@ -196,6 +239,60 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 	assert.Equal(t, "finished", record.Files[1].Status)
 }
 
+func TestCreateDownloadTaskV1SingleLinksContentToPersistedAccount(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(
+		&model.Content{},
+		&model.Account{},
+		&model.ContentAccount{},
+		&model.DownloadTaskV1{},
+		&model.DownloadResource{},
+		&model.DownloadEndpoint{},
+	))
+
+	handler := &contentAccountTestPlatformHandler{}
+	registerContentAccountTestHandler.Do(func() {
+		registry.Register(handler)
+	})
+	require.NoError(t, db.Create(&model.Account{
+		Id:         "api_test_content_account:canonical-account",
+		PlatformId: handler.PlatformID(),
+		ExternalId: "author-1",
+		Nickname:   "原作者",
+		Timestamps: model.Timestamps{CreatedAt: 100, UpdatedAt: 100},
+	}).Error)
+
+	nopLogger := zerolog.Nop()
+	client := &APIClient{
+		db:     db,
+		logger: &nopLogger,
+		cfg: &APIConfig{
+			WorkDir:     t.TempDir(),
+			DownloadDir: t.TempDir(),
+		},
+	}
+
+	_, err = client.createDownloadTaskV1Single(CreateDownloadTaskV1Body{
+		Platform: handler.PlatformID(),
+		Content:  json.RawMessage(`{}`),
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Hermes 下载器未初始化")
+
+	var accounts []model.Account
+	require.NoError(t, db.Find(&accounts).Error)
+	require.Len(t, accounts, 1)
+	assert.Equal(t, "api_test_content_account:canonical-account", accounts[0].Id)
+	assert.Equal(t, "更新后的作者", accounts[0].Nickname)
+
+	var association model.ContentAccount
+	require.NoError(t, db.First(&association).Error)
+	assert.Equal(t, "api_test_content_account:content-1", association.ContentId)
+	assert.Equal(t, "api_test_content_account:canonical-account", association.AccountId)
+	assert.Equal(t, "owner", association.Role)
+}
+
 func TestHandleCreateDownloadTaskByURLV1InfersFilenameExtension(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
@@ -286,8 +383,13 @@ func TestHandleListDownloadTaskV1IncludesLatestFailure(t *testing.T) {
 	now := time.Now().UnixMilli()
 	task := model.DownloadTaskV1{
 		Name:         "failed.bin",
+		PlatformId:   "wx_channels",
 		Status:       model.TaskStatusFailed,
 		SavePath:     t.TempDir(),
+		SourceURL:    "https://channels.weixin.qq.com/web/pages/feed?finderid=test",
+		CoverURL:     "https://example.com/cover.jpg",
+		CoverWidth:   "1080",
+		CoverHeight:  "1440",
 		ErrorMessage: "latest error",
 		Timestamps:   model.Timestamps{CreatedAt: now, UpdatedAt: now},
 	}
@@ -310,6 +412,11 @@ func TestHandleListDownloadTaskV1IncludesLatestFailure(t *testing.T) {
 	assert.Zero(t, response.Code)
 	require.Len(t, response.Data.List, 1)
 	assert.Equal(t, "latest error", response.Data.List[0].Error)
+	assert.Equal(t, "wx_channels", response.Data.List[0].PlatformID)
+	assert.Equal(t, "https://channels.weixin.qq.com/web/pages/feed?finderid=test", response.Data.List[0].SourceURL)
+	assert.Equal(t, "https://example.com/cover.jpg", response.Data.List[0].CoverURL)
+	assert.Equal(t, "1080", response.Data.List[0].CoverWidth)
+	assert.Equal(t, "1440", response.Data.List[0].CoverHeight)
 
 	record, err := client.buildDownloadTaskRecord(task.Id)
 	require.NoError(t, err)

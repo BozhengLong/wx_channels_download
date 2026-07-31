@@ -6,9 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"wx_channel/internal/database/model"
+	"wx_channel/internal/api/services"
 	result "wx_channel/internal/util"
-	// "wx_channel/pkg/scraper"
 )
 
 func (c *APIClient) handleCompatVideoList(ctx *gin.Context) {
@@ -20,8 +19,7 @@ func (c *APIClient) handleCompatContentList(ctx *gin.Context) {
 }
 
 func (c *APIClient) handleCompatContentListWithType(ctx *gin.Context, forceContentType string) {
-	db := c.contentService.DB()
-	if db == nil {
+	if c.contentService == nil {
 		result.Err(ctx, 500, "数据库未初始化")
 		return
 	}
@@ -56,125 +54,34 @@ func (c *APIClient) handleCompatContentListWithType(ctx *gin.Context, forceConte
 		offset = *body.Offset
 	}
 
-	baseQuery := db.Model(&model.Content{})
 	contentType := forceContentType
 	if contentType == "" && body.ContentType != nil {
 		contentType = strings.TrimSpace(*body.ContentType)
 	}
-	if contentType != "" {
-		baseQuery = baseQuery.Where("content_type = ?", contentType)
+	var accountID, keyword string
+	if body.AccountId != nil {
+		accountID = *body.AccountId
 	}
-	if body.AccountId != nil && *body.AccountId != "" {
-		baseQuery = baseQuery.Joins("JOIN content_account ON content_account.content_id = content.id").
-			Where("content_account.account_id = ?", *body.AccountId)
+	if body.Keyword != nil {
+		keyword = *body.Keyword
 	}
-	if body.Keyword != nil && strings.TrimSpace(*body.Keyword) != "" {
-		baseQuery = baseQuery.Where("content.title LIKE ? OR content.description LIKE ?", "%"+strings.TrimSpace(*body.Keyword)+"%", "%"+strings.TrimSpace(*body.Keyword)+"%")
-	}
-	if body.StartAt != nil {
-		baseQuery = baseQuery.Where("content.created_at >= ?", body.StartAt.UnixMilli())
-	}
-	if body.EndAt != nil {
-		baseQuery = baseQuery.Where("content.created_at <= ?", body.EndAt.UnixMilli())
-	}
-	var total int64
-	if err := baseQuery.Count(&total).Error; err != nil {
+
+	pageResult, err := c.contentService.ListContents(services.ContentListOptions{
+		AccountID:   accountID,
+		ContentType: contentType,
+		Keyword:     keyword,
+		StartAt:     body.StartAt,
+		EndAt:       body.EndAt,
+		Page:        page,
+		PageSize:    size,
+		Offset:      &offset,
+	})
+	if err != nil {
 		result.Err(ctx, 500, err.Error())
 		return
 	}
-
-	var contents []model.Content
-	if err := baseQuery.
-		Order("COALESCE(content.publish_time, content.updated_at, content.created_at) DESC").
-		Limit(size).
-		Offset(offset).
-		Find(&contents).Error; err != nil {
-		result.Err(ctx, 500, err.Error())
-		return
+	for i := range pageResult.List {
+		pageResult.List[i].PlatformName = platformNameOf(pageResult.List[i].PlatformID)
 	}
-
-	contentIDs := make([]string, 0, len(contents))
-	for _, content := range contents {
-		contentIDs = append(contentIDs, content.Id)
-	}
-
-	accountsByContentID := map[string][]gin.H{}
-	if len(contentIDs) > 0 {
-		type row struct {
-			ContentId  string
-			AccountId  string
-			Role       string
-			PlatformId string
-			ExternalId string
-			Nickname   string
-			AvatarURL  string
-			ProfileURL string
-		}
-		var rows []row
-		_ = db.Table("content_account").
-			Select("content_account.content_id, content_account.account_id, content_account.role, account.platform_id, account.external_id, account.nickname, account.avatar_url, account.profile_url").
-			Joins("JOIN account ON account.id = content_account.account_id").
-			Where("content_account.content_id IN ?", contentIDs).
-			Scan(&rows).Error
-		for _, r := range rows {
-			accountsByContentID[r.ContentId] = append(accountsByContentID[r.ContentId], gin.H{
-				"id":          r.AccountId,
-				"platform_id": r.PlatformId,
-				"external_id": r.ExternalId,
-				"nickname":    r.Nickname,
-				"avatar_url":  r.AvatarURL,
-				"profile_url": r.ProfileURL,
-				"role":        r.Role,
-			})
-		}
-	}
-
-	list := make([]gin.H, 0, len(contents))
-	for _, content := range contents {
-		publishTime := int64(0)
-		if content.PublishTime != nil {
-			publishTime = *content.PublishTime
-		}
-		// metadata := platformJSONMap(content.Metadata)
-		// mimeType := firstNonEmpty(
-		// 	toCompatString(metadata["mime_type"]),
-		// 	task.MimeType,
-		// 	platformMimeTypeFromOutputFormat(platformOutputFormatFromPath(downloadPath)),
-		// )
-		// outputFormat := firstNonEmpty(
-		// 	toCompatString(metadata["output_format"]),
-		// 	platformOutputFormatFromPath(downloadPath),
-		// 	platformOutputFormatFromPath(task.Filename),
-		// 	platformOutputFormatFromPath(task.Filepath),
-		// 	platformOutputFormatFromPath(task.OutputPath),
-		// 	platformOutputFormatFromMimeType(mimeType),
-		// )
-		list = append(list, gin.H{
-			"id":            content.Id,
-			"platform_id":   content.PlatformId,
-			"platform_name": platformNameOf(content.PlatformId),
-			// "platform_favicon_url": scraper.FaviconDataURL(content.PlatformId),
-			"content_type": content.ContentType,
-			// "source_content_type":  toCompatString(metadata["source_content_type"]),
-			// "output_format":        outputFormat,
-			// "mime_type":            mimeType,
-			"external_id":     content.ExternalId,
-			"external_id1":    content.ExternalId,
-			"external_id2":    content.ExternalId2,
-			"external_id3":    content.ExternalId3,
-			"title":           content.Title,
-			"description":     content.Description,
-			"url":             content.URL,
-			"content_url":     content.URL,
-			"source_url":      content.SourceURL,
-			"cover_url":       content.CoverURL,
-			"file_size":       content.FileSize,
-			"publish_time":    publishTime,
-			"download_status": content.DownloadStatus,
-			"download_path":   content.DownloadPath,
-			"error_msg":       content.ErrorMsg,
-			"accounts":        accountsByContentID[content.Id],
-		})
-	}
-	result.Ok(ctx, gin.H{"list": list, "page": page, "page_size": size, "total": total})
+	result.Ok(ctx, pageResult)
 }

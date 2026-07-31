@@ -1,10 +1,10 @@
 package api
 
 import (
+	"encoding/json"
 	"log"
 	"net/http"
 	"strings"
-	"encoding/json"
 
 	"github.com/gin-gonic/gin"
 
@@ -22,6 +22,10 @@ func (c *APIClient) handleIndex(ctx *gin.Context) {
 
 func (c *APIClient) handleDownloadPage(ctx *gin.Context) {
 	c.renderFrontendFile(ctx, "inject/index.html")
+}
+
+func (c *APIClient) handleContentPage(ctx *gin.Context) {
+	c.renderFrontendFile(ctx, "inject/content.html")
 }
 
 func (c *APIClient) handleChannelsPage(ctx *gin.Context) {
@@ -67,6 +71,7 @@ func shouldServeByAPI(path string) bool {
 		path == "/play" ||
 		path == "/file" ||
 		path == "/preview" ||
+		path == "/content" ||
 		path == "/channels" ||
 		path == "/migration" ||
 		path == "/admin" ||

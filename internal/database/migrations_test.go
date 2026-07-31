@@ -83,3 +83,96 @@ func TestInitialMigrationCreatesDownloadTaskV1PlatformColumns(t *testing.T) {
 		t.Fatalf("play times = %d, want %d", persistedVideo.PlayTimes, int64(12))
 	}
 }
+
+func TestContentAccountBackfillMigrationOnlyLinksUniqueTimestampMatches(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "migration.db")
+	db, err := gorm.Open(sqlite.Open(dbPath), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open database: %v", err)
+	}
+
+	migrator := velodatabase.NewMigrator(&velodatabase.DBConfig{
+		Type: velodatabase.DBTypeSQLite,
+		Path: dbPath,
+	}, &Migrations)
+	if err := migrator.MigrateTo(db, 1); err != nil {
+		t.Fatalf("apply initial migration: %v", err)
+	}
+
+	contents := []model.Content{
+		{
+			Id:          "wxchannels:unique-content",
+			PlatformId:  "wxchannels",
+			ContentType: "video",
+			ExternalId:  "unique-content",
+			Title:       "唯一匹配内容",
+			Timestamps:  model.Timestamps{CreatedAt: 1000, UpdatedAt: 1000},
+		},
+		{
+			Id:          "wxchannels:ambiguous-content",
+			PlatformId:  "wxchannels",
+			ContentType: "video",
+			ExternalId:  "ambiguous-content",
+			Title:       "歧义内容",
+			Timestamps:  model.Timestamps{CreatedAt: 2000, UpdatedAt: 2000},
+		},
+	}
+	for i := range contents {
+		if err := db.Create(&contents[i]).Error; err != nil {
+			t.Fatalf("create content %q: %v", contents[i].Id, err)
+		}
+	}
+
+	accounts := []model.Account{
+		{
+			Id:         "wxchannels:unique-account",
+			PlatformId: "wxchannels",
+			ExternalId: "unique-account",
+			Nickname:   "唯一匹配账号",
+			Timestamps: model.Timestamps{CreatedAt: 1000, UpdatedAt: 1000},
+		},
+		{
+			Id:         "wxchannels:ambiguous-account-1",
+			PlatformId: "wxchannels",
+			ExternalId: "ambiguous-account-1",
+			Nickname:   "歧义账号一",
+			Timestamps: model.Timestamps{CreatedAt: 2000, UpdatedAt: 2000},
+		},
+		{
+			Id:         "wxchannels:ambiguous-account-2",
+			PlatformId: "wxchannels",
+			ExternalId: "ambiguous-account-2",
+			Nickname:   "歧义账号二",
+			Timestamps: model.Timestamps{CreatedAt: 2000, UpdatedAt: 2000},
+		},
+	}
+	for i := range accounts {
+		if err := db.Create(&accounts[i]).Error; err != nil {
+			t.Fatalf("create account %q: %v", accounts[i].Id, err)
+		}
+	}
+
+	if err := migrator.MigrateTo(db, 2); err != nil {
+		t.Fatalf("apply content-account backfill migration: %v", err)
+	}
+
+	var links []model.ContentAccount
+	if err := db.Order("content_id, account_id").Find(&links).Error; err != nil {
+		t.Fatalf("list content-account links: %v", err)
+	}
+	if len(links) != 1 {
+		t.Fatalf("content-account link count = %d, want 1: %#v", len(links), links)
+	}
+	if links[0].ContentId != "wxchannels:unique-content" {
+		t.Fatalf("content id = %q, want %q", links[0].ContentId, "wxchannels:unique-content")
+	}
+	if links[0].AccountId != "wxchannels:unique-account" {
+		t.Fatalf("account id = %q, want %q", links[0].AccountId, "wxchannels:unique-account")
+	}
+	if links[0].Role != "owner" {
+		t.Fatalf("role = %q, want %q", links[0].Role, "owner")
+	}
+	if links[0].CreatedAt != 1000 {
+		t.Fatalf("created at = %d, want %d", links[0].CreatedAt, int64(1000))
+	}
+}

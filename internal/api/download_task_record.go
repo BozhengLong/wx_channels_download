@@ -20,8 +20,13 @@ type DownloadTaskRecord struct {
 	RelationType string                   `json:"relation_type,omitempty"`
 	ChildCount   int                      `json:"child_count"`
 	Name         string                   `json:"name"`
+	PlatformID   string                   `json:"platform_id"`
 	Status       int                      `json:"status"`
 	SavePath     string                   `json:"save_path"`
+	SourceURL    string                   `json:"source_url"`
+	CoverURL     string                   `json:"cover_url"`
+	CoverWidth   string                   `json:"cover_width"`
+	CoverHeight  string                   `json:"cover_height"`
 	ConfigJSON   string                   `json:"config_json"`
 	MetadataJSON string                   `json:"metadata_json"`
 	URL          string                   `json:"url"`
@@ -264,8 +269,13 @@ func (c *APIClient) buildDownloadTaskRecords(tasks []model.DownloadTaskV1) ([]Do
 			RelationType: task.RelationType,
 			ChildCount:   childCountByTask[task.Id],
 			Name:         task.Name,
+			PlatformID:   task.PlatformId,
 			Status:       task.Status,
 			SavePath:     task.SavePath,
+			SourceURL:    task.SourceURL,
+			CoverURL:     task.CoverURL,
+			CoverWidth:   task.CoverWidth,
+			CoverHeight:  task.CoverHeight,
 			ConfigJSON:   task.ConfigJSON,
 			MetadataJSON: task.MetadataJSON,
 			URL:          urlByTask[task.Id],

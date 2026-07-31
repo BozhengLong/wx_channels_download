@@ -209,8 +209,13 @@ type DownloadTaskRecord struct {
 	RelationType string                   `json:"relation_type,omitempty"`
 	ChildCount   int                      `json:"child_count"`
 	Name         string                   `json:"name"`
+	PlatformID   string                   `json:"platform_id"`
 	Status       int                      `json:"status"`
 	SavePath     string                   `json:"save_path"`
+	SourceURL    string                   `json:"source_url"`
+	CoverURL     string                   `json:"cover_url"`
+	CoverWidth   string                   `json:"cover_width"`
+	CoverHeight  string                   `json:"cover_height"`
 	ConfigJSON   string                   `json:"config_json"`
 	MetadataJSON string                   `json:"metadata_json"`
 	URL          string                   `json:"url"`
@@ -504,18 +509,17 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 		}
 	}
 
-	// 保存账号
+	// 保存账号并建立 Content ↔ Account 多对多关联
 	if account != nil && account.ExternalId != "" {
-		var existing model.Account
-		err := s.db.Where("platform_id = ? AND external_id = ?", account.PlatformId, account.ExternalId).First(&existing).Error
-		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, fmt.Errorf("查询账号失败: %w", err)
+		contentID := ""
+		if content != nil {
+			contentID = content.Id
 		}
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			if err := s.db.Create(account).Error; err != nil {
-				return nil, fmt.Errorf("保存账号失败: %w", err)
-			}
+		persistedAccount, err := NewContentService(s.db).UpsertAccountAndLinkContent(contentID, account, "owner", now)
+		if err != nil {
+			return nil, err
 		}
+		account = persistedAccount
 	}
 
 	// 保存扩展表
@@ -1201,8 +1205,13 @@ func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTaskV1) ([]
 			RelationType: task.RelationType,
 			ChildCount:   childCountByTask[task.Id],
 			Name:         task.Name,
+			PlatformID:   task.PlatformId,
 			Status:       task.Status,
 			SavePath:     task.SavePath,
+			SourceURL:    task.SourceURL,
+			CoverURL:     task.CoverURL,
+			CoverWidth:   task.CoverWidth,
+			CoverHeight:  task.CoverHeight,
 			ConfigJSON:   task.ConfigJSON,
 			MetadataJSON: task.MetadataJSON,
 			URL:          urlByTask[task.Id],

@@ -20,6 +20,7 @@ func (c *APIClient) SetupRoutes() {
 	c.setupStaticAssetRoutes()
 	c.engine.GET("/", c.handleIndex)
 	c.engine.GET("/download", c.handleDownloadPage)
+	c.engine.GET("/content", c.handleContentPage)
 	c.engine.GET("/channels", c.handleChannelsPage)
 	// TODO: migration handlers require velo/fileserver which is not yet implemented
 	// c.engine.GET("/migration", c.handleMigrationPage)
