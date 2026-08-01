@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/adrg/xdg"
 	"github.com/spf13/viper"
 
 	"wx_channel/pkg/certificate"
@@ -725,6 +726,18 @@ func (c *Config) GetString(path string) string   { return viper.GetString(path) 
 func (c *Config) GetInt(path string) int         { return viper.GetInt(path) }
 func (c *Config) GetBool(path string) bool       { return viper.GetBool(path) }
 func (c *Config) GetFloat64(path string) float64 { return viper.GetFloat64(path) }
+
+// GetDownloadDir resolves and returns the absolute download directory path.
+func (c *Config) GetDownloadDir() string {
+	dir := viper.GetString("download.dir")
+	dir = strings.ReplaceAll(dir, "%UserDownloads%", xdg.UserDirs.Download)
+	dir = strings.ReplaceAll(dir, "%CWD%", c.WorkDir)
+	dir = filepath.Clean(dir)
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(c.WorkDir, dir)
+	}
+	return dir
+}
 
 func IsMPEnabled() bool {
 	if viper.IsSet("mp.enabled") {

@@ -186,7 +186,6 @@ func buildTaskFromVideoInfo(info *scraper.VideoInfo, sourceURL string, config Do
 			UniqueID:     info.VideoID,
 			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
-			SavePath:     savePath,
 			ConfigJSON:   string(configJSON),
 			MetadataJSON: string(metadataJSON),
 		},

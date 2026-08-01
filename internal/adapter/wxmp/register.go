@@ -55,7 +55,7 @@ func Register(d Deps) (*Handle, error) {
 	}
 
 	// 4. Lifecycle hooks
-	RegisterLifecycleHooks(adapterctx.AdapterContext{DB: d.DB, Logger: *d.Logger, Bus: d.Bus})
+	RegisterLifecycleHooks(adapterctx.AdapterContext{DB: d.DB, Logger: *d.Logger, Bus: d.Bus, BasePath: d.Config.GetDownloadDir()})
 
 	return &Handle{routes: r}, nil
 }

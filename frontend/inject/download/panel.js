@@ -70,8 +70,11 @@ function DownloaderEntry(props) {
       DownloaderEntry({
         popover$,
         onMounted(vm$) {
-          WXU.downloader.create = function (feed, opt) {
-            return vm$.methods.createDownloadTask(feed, opt);
+          WXU.downloader.create = function (feeds, opt) {
+            return vm$.methods.createDownloadTask(feeds, opt);
+          };
+          WXU.downloader.browse = function (feeds, opt) {
+            return vm$.methods.createBrowseHistories(feeds, opt);
           };
         },
       }),

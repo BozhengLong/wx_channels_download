@@ -46,14 +46,14 @@ func (c *APIClient) SetupRoutes() {
 	c.engine.POST("/api/filehelper/logout", c.filehelper.HandleLogout)
 	c.engine.POST("/api/filehelper/parse_finder_feed", c.filehelper.HandleParseFinderFeed)
 	// 文件操作
-	c.engine.POST("/api/show_file", c.handleHighlightFileInFolder)
+	c.engine.POST("/api/show_file", c.handleShowFile)
 	c.engine.POST("/api/open_file", c.handleHighlightFileInFolder)
 	c.engine.POST("/api/open_download_dir", c.handleOpenDownloadDir)
 	c.engine.POST("/api/open", c.handleOpenURL)
 	// 状态与 Hermes 下载任务接口
 	c.engine.GET("/ws/status", c.status_ws.HandleWebsocket)
 	c.engine.GET("/ws/admin", c.handlePlatformWorkflowWebsocket)
-	c.engine.POST("/api/browse_history/create", c.handleCreateBrowseHistory)
+	c.engine.POST("/api/browse_history/create", c.handleCreateBrowseHistories)
 	c.engine.POST("/api/browse_history/list", c.handleFetchBrowseHistoryList)
 	// c.engine.POST("/api/task/pipeline/start", c.handleProbePlatformDownloadTask)
 	// c.engine.POST("/api/task/probe", c.handleProbePlatformDownloadTask)

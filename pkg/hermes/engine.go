@@ -216,6 +216,7 @@ type Engine struct {
 	drivers          map[string]ProtocolDriver
 	filenameTemplate string
 	hooks            *HookManager
+	basePath         string // absolute download root directory
 }
 
 type cancellationReason uint8
@@ -250,20 +251,32 @@ func (j *job) cancellationReason() cancellationReason {
 	return j.reason
 }
 
-func New(store Store, logger Logger, maxConcurrent int, filenameTemplate string) *Engine {
+// NewOpt is the configuration struct for Engine construction.
+type NewOpt struct {
+	Store            Store
+	Logger           Logger
+	MaxConcurrent    int
+	FilenameTemplate string
+	BasePath         string
+}
+
+// New creates a new Engine from the given configuration.
+func New(opt NewOpt) *Engine {
+	maxConcurrent := opt.MaxConcurrent
 	if maxConcurrent <= 0 {
 		maxConcurrent = 3
 	}
-	d := &Engine{
+	e := &Engine{
 		maxConcurrent:    maxConcurrent,
 		sem:              make(chan struct{}, maxConcurrent),
 		jobs:             make(map[int]*job),
-		store:            store,
-		logger:           logger,
+		store:            opt.Store,
+		logger:           opt.Logger,
 		drivers:          make(map[string]ProtocolDriver),
-		filenameTemplate: filenameTemplate,
+		filenameTemplate: opt.FilenameTemplate,
+		basePath:         opt.BasePath,
 	}
-	return d
+	return e
 }
 
 // SetEventHandler 设置任务生命周期和进度事件处理器。传入 nil 禁用事件回调。
@@ -550,7 +563,7 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 			d.emit(taskID, EventProgress)
 		}
 
-		filePath, err = taskFilePath(resourceTask, candidate.endpoint.URL)
+		filePath, err = d.filePathForResource(resourceTask, candidate.endpoint.URL)
 		if err != nil {
 			return "", err
 		}
@@ -558,7 +571,7 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 			return "", fmt.Errorf("创建下载目录失败: %w", err)
 		}
 
-		d.logInfo("task %d resource %d 开始下载资源: %s", taskID, resource.ID, filePath)
+		d.logInfo("task %d resource %d 开始下载资源: %s", taskID, resource.ID, d.relLogPath(filePath))
 
 		segmentCount := chooseSegmentCount(prepared)
 		if segmentCount > 1 {
@@ -567,7 +580,7 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 			err = d.downloadFile(ctx, candidate.driver, candidate.endpoint, filePath, resource.ID, prepared, taskID)
 		}
 		if err == nil {
-			d.logInfo("task %d resource %d 数据传输完成: %s", taskID, resource.ID, filePath)
+			d.logInfo("task %d resource %d 数据传输完成: %s", taskID, resource.ID, d.relLogPath(filePath))
 			if prepared.Size <= 0 {
 				if fileInfo, statErr := os.Stat(filePath); statErr == nil {
 					if err := d.updateResourceSize(taskID, resource.ID, fileInfo.Size()); err != nil {
@@ -668,7 +681,7 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 				ID: task.ID, Name: tryName,
 				SavePath: task.SavePath, ResourceID: task.ResourceID,
 			}
-			if path, err := taskFilePath(tmpTask, endpointURL); err == nil {
+			if path, err := d.filePathForResource(tmpTask, endpointURL); err == nil {
 				if info, statErr := os.Stat(path); statErr == nil && info.Size() > 0 {
 					currentPath = path
 					fileExists = true
@@ -976,6 +989,46 @@ func (d *Engine) endpointCandidates(info *Task) ([]endpointCandidate, error) {
 	return candidates, nil
 }
 
+// absFilePath constructs absolute path: basePath + savePath + name.
+func (d *Engine) absFilePath(savePath, name string) string {
+	return filepath.Join(d.basePath, savePath, name)
+}
+
+// relLogPath converts absolute absPath to relative (strips basePath prefix).
+func (d *Engine) relLogPath(absPath string) string {
+	if d.basePath == "" {
+		return absPath
+	}
+	rel, err := filepath.Rel(d.basePath, absPath)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return absPath
+	}
+	return rel
+}
+
+// filePathForResource resolves the absolute on-disk path for a task's resource.
+func (d *Engine) filePathForResource(info *Task, endpointURL string) (string, error) {
+	name := strings.TrimSpace(info.Name)
+	if name == "" {
+		if parsed, err := url.Parse(endpointURL); err == nil {
+			name = filepath.Base(parsed.Path)
+		}
+	}
+	name = filepath.Clean(name)
+	name = strings.TrimLeft(name, "/")
+	// Strip leading path traversal prefixes (same effect as filepath.Base but preserves subdirectories)
+	for strings.HasPrefix(name, "../") {
+		name = name[3:]
+	}
+	// Prevent path traversal attacks
+	if name == "" || name == "." || name == ".." || strings.HasPrefix(name, "../") || strings.Contains(name, string(filepath.Separator)+"..") {
+		return "", errors.New("无法确定下载文件名")
+	}
+
+	return d.absFilePath(info.SavePath, name), nil
+}
+
+// taskFilePath is the legacy function kept for backward compatibility.
 func taskFilePath(info *Task, endpointURL string) (string, error) {
 	if strings.TrimSpace(info.SavePath) == "" {
 		return "", errors.New("保存路径不能为空")
@@ -1480,7 +1533,7 @@ func (d *Engine) finishTask(taskID int, filePath string) error {
 	if err := d.store.FinishTask(taskID); err != nil {
 		return fmt.Errorf("完成任务持久化失败: %w", err)
 	}
-	d.logInfo("下载完成, 文件: %s", filePath)
+	d.logInfo("下载完成, 文件: %s", d.relLogPath(filePath))
 
 	// Post-download hook (async, non-blocking)
 	if d.hooks != nil && d.hooks.HasFinishHook() {
@@ -1713,7 +1766,7 @@ func (d *Engine) findNextDuplicateName(task *Task, existingPath, dir, baseName, 
 	tmpExt := ".tmp"
 	for counter := 1; ; counter++ {
 		candidate := fmt.Sprintf("%s(%d)%s", baseName, counter, tmpExt)
-		candidatePath := filepath.Join(task.SavePath, dir, candidate)
+		candidatePath := d.absFilePath(task.SavePath, filepath.Join(dir, candidate))
 		if _, err := os.Stat(candidatePath); os.IsNotExist(err) {
 			return dir + candidate
 		}

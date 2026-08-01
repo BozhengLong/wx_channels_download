@@ -673,7 +673,7 @@ var WXBase64 = (() => {
           onClick() {
             const [err, profile] = WXU.check_feed_existing({ silence: true });
             if (err) return;
-            __wx_channels_handle_click_download__({ suffix: '.mp3' });
+            __wx_channels_handle_click_download__({ suffix: ".mp3" });
             close_dropdown();
           },
         }),
@@ -896,19 +896,8 @@ var WXBase64 = (() => {
      * @param {ChannelsFeed} feed
      */
     set_feed(feed) {
-      // var profile = format_feed(feed);
-      // if (!profile) {
-      //   return;
-      // }
-      // fetch("/__wx_channels_api/profile", {
-      //   method: "POST",
-      //   headers: {
-      //     "Content-Type": "application/json",
-      //   },
-      //   body: JSON.stringify(profile),
-      // });
-      // __wx_channels_store__.profile = profile;
       __wx_channels_store__.feed = feed;
+      WXU.downloader.browse([feed], { platform: "wxchannels" });
     },
     /**
      *
@@ -1012,7 +1001,10 @@ var WXBase64 = (() => {
   async function __wx_channels_download4(feed, opt) {
     console.log("__wx_channels_download4");
     if (!WXU.config.downloadInFrontend) {
-      var something = await WXU.downloader.create([feed], opt);
+      var something = await WXU.downloader.create([feed], {
+        platform: "wxchannels",
+        ...opt,
+      });
       console.log("after download create", something);
       const [err, data] = something;
       if (err) {
@@ -1179,6 +1171,7 @@ ${payload.key || ""}`,
     if (err) return;
     if (!WXU.config.downloadInFrontend) {
       var [err, data] = await WXU.downloader.create([feed], {
+        platform: "wxchannels",
         suffix: ".jpg",
       });
       if (err) {

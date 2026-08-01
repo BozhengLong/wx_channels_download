@@ -211,7 +211,6 @@ type DownloadTaskRecord struct {
 	Name         string                   `json:"name"`
 	PlatformID   string                   `json:"platform_id"`
 	Status       int                      `json:"status"`
-	SavePath     string                   `json:"save_path"`
 	SourceURL    string                   `json:"source_url"`
 	CoverURL     string                   `json:"cover_url"`
 	CoverWidth   string                   `json:"cover_width"`
@@ -486,7 +485,6 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 	}
 	task.Name = taskName
 	task.Status = model.TaskStatusWaiting
-	task.SavePath = saveDir
 	task.CreatedAt = now
 	task.UpdatedAt = now
 	if err := tasklineage.Apply(s.db, &task, body.ParentTaskID, body.RelationType); err != nil {
@@ -499,7 +497,7 @@ func (s *DownloadTaskService) CreateTask(body CreateDownloadTaskV1Body) (result 
 	if err := tasklineage.FinalizeRoot(s.db, &task); err != nil {
 		return nil, err
 	}
-	s.logger.Info().Int("task_id", task.Id).Str("task_name", task.Name).Str("platform", body.Platform).Str("save_path", task.SavePath).Msg("下载任务已写入数据库")
+	s.logger.Info().Int("task_id", task.Id).Str("task_name", task.Name).Str("platform", body.Platform).Msg("下载任务已写入数据库")
 
 	// 保存 Content
 	if content != nil {
@@ -637,7 +635,6 @@ func (s *DownloadTaskService) CreateTaskByURL(body CreateDownloadTaskByURLBody) 
 	task := model.DownloadTaskV1{
 		Name:       taskName,
 		Status:     model.TaskStatusWaiting,
-		SavePath:   savePath,
 		ConfigJSON: string(configJSON),
 	}
 	task.CreatedAt = now
@@ -996,10 +993,6 @@ func (s *DownloadTaskService) ClearTasks(deleteFiles bool) (int, error) {
 			}
 		}
 
-		if deleteFiles && task.SavePath != "" {
-			os.RemoveAll(task.SavePath)
-		}
-
 		cleared++
 	}
 
@@ -1161,7 +1154,7 @@ func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTaskV1) ([]
 		resourceRows := resourcesByTask[task.Id]
 		files := make([]DownloadTaskFileRecord, 0, len(resourceRows))
 		for _, r := range resourceRows {
-			outputPath := filepath.Join(task.SavePath, r.Name)
+			outputPath := r.Name
 			fileStatus := "waiting"
 			switch r.Status {
 			case 1:
@@ -1207,7 +1200,6 @@ func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTaskV1) ([]
 			Name:         task.Name,
 			PlatformID:   task.PlatformId,
 			Status:       task.Status,
-			SavePath:     task.SavePath,
 			SourceURL:    task.SourceURL,
 			CoverURL:     task.CoverURL,
 			CoverWidth:   task.CoverWidth,
@@ -1350,10 +1342,6 @@ func (s *DownloadTaskService) deleteTaskWithFiles(taskID int) error {
 	var task model.DownloadTaskV1
 	if err := s.db.First(&task, taskID).Error; err != nil {
 		return fmt.Errorf("任务不存在: %w", err)
-	}
-
-	if task.SavePath != "" {
-		os.RemoveAll(task.SavePath)
 	}
 
 	return s.db.Model(&task).Updates(map[string]any{

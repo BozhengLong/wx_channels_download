@@ -258,7 +258,7 @@ func TestScenario_SlowServerPauseResume(t *testing.T) {
 	assert.Equal(t, 1, b.Store.DeactivateCalls)
 
 	// Resume: create a new engine with the same store and tracker.
-	engine2 := hermes.New(b.Store, nil, 1, "")
+	engine2 := hermes.New(hermes.NewOpt{Store: b.Store, MaxConcurrent: 1})
 	engine2.SetEventHandler(b.Tracker.Record)
 	engine2.RegisterProtocol(&testHTTPDriver{})
 

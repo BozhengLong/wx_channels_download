@@ -16,14 +16,14 @@ func TestDownloadTaskV1Lineage(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.DownloadTaskV1{}))
 
-	root := model.DownloadTaskV1{Name: "root", PlatformId: "wxchannels", SavePath: t.TempDir()}
+	root := model.DownloadTaskV1{Name: "root", PlatformId: "wxchannels"}
 	require.NoError(t, Apply(db, &root, nil, ""))
 	require.NoError(t, db.Create(&root).Error)
 	require.NoError(t, FinalizeRoot(db, &root))
 	assert.Equal(t, root.Id, root.RootTaskID)
 	assert.Nil(t, root.ParentTaskID)
 
-	child := model.DownloadTaskV1{Name: "child", PlatformId: "wxchannels", SavePath: root.SavePath}
+	child := model.DownloadTaskV1{Name: "child", PlatformId: "wxchannels"}
 	require.NoError(t, Apply(db, &child, &root.Id, ""))
 	require.NoError(t, db.Create(&child).Error)
 	require.NoError(t, FinalizeRoot(db, &child))
@@ -32,7 +32,7 @@ func TestDownloadTaskV1Lineage(t *testing.T) {
 	assert.Equal(t, root.Id, child.RootTaskID)
 	assert.Equal(t, model.TaskRelationDiscovered, child.RelationType)
 
-	grandchild := model.DownloadTaskV1{Name: "grandchild", PlatformId: "wxchannels", SavePath: root.SavePath}
+	grandchild := model.DownloadTaskV1{Name: "grandchild", PlatformId: "wxchannels"}
 	require.NoError(t, Apply(db, &grandchild, &child.Id, model.TaskRelationDerived))
 	require.NoError(t, db.Create(&grandchild).Error)
 	assert.Equal(t, root.Id, grandchild.RootTaskID)

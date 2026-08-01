@@ -166,7 +166,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			UniqueID:     videoInfo.VideoID,
 			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
-			SavePath:     savePath,
 			ConfigJSON:   string(configJSON),
 			MetadataJSON: string(metadataJSON),
 		},

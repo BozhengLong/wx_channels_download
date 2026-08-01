@@ -302,13 +302,18 @@ func (t *eventTracker) waitFor(event EventType, timeout time.Duration) bool {
 // ---------------------------------------------------------------------------
 
 func newTestEngine(store Store, logger Logger, handler EventHandler, maxConcurrent int, filenameTemplate string) *Engine {
-	engine := New(store, logger, maxConcurrent, filenameTemplate)
+	engine := New(NewOpt{
+		Store:            store,
+		Logger:           logger,
+		MaxConcurrent:    maxConcurrent,
+		FilenameTemplate: filenameTemplate,
+	})
 	engine.SetEventHandler(handler)
 	return engine
 }
 
 func TestEngineSetEventHandler(t *testing.T) {
-	engine := New(nil, nil, 1, "")
+	engine := New(NewOpt{MaxConcurrent: 1})
 	var gotTaskID int
 	var gotEvent EventType
 

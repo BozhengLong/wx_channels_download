@@ -97,7 +97,6 @@ func (h *savePathTestPlatformHandler) BuildDownloadTask(_ json.RawMessage, confi
 			UniqueID:   "api_test_platform_file",
 			PlatformId: "api_test_save_path",
 			Status:     model.TaskStatusWaiting,
-			SavePath:   "/platform/hard-coded/path",
 		},
 		Content: &model.Content{
 			Id:          "api_test_save_path:content-1",
@@ -158,7 +157,7 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 			DownloadDir: expectedSaveDir,
 		},
 	}
-	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, 1, "")
+	client.downloader = hermes.New(hermes.NewOpt{Store: &dbTaskStore{db: db}, MaxConcurrent: 1, BasePath: expectedSaveDir})
 	client.downloader.RegisterProtocol(protocol.NewHTTPDriver())
 	defer client.downloader.PauseAll()
 
@@ -198,7 +197,6 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 	require.NoError(t, json.Unmarshal(savePathTestHandler.config, &cfg))
 	assert.True(t, cfg["download_cover"].(bool))
 	assert.Equal(t, expectedSaveDir, cfg["save_path"].(string))
-	assert.Equal(t, expectedSaveDir, result.Task.SavePath)
 	require.Len(t, result.Resources, 2)
 	require.Len(t, result.Endpoints, 2)
 	assert.Equal(t, "video", result.Resources[0].Kind)
@@ -208,7 +206,6 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 	require.NoError(t, db.First(&persisted, result.Task.Id).Error)
 	require.NotNil(t, persisted.ContentId)
 	assert.Equal(t, "api_test_save_path:content-1", *persisted.ContentId)
-	assert.Equal(t, expectedSaveDir, persisted.SavePath)
 	assert.DirExists(t, expectedSaveDir)
 
 	require.Eventually(t, func() bool {
@@ -232,10 +229,10 @@ func TestHandleCreateDownloadTaskV1UsesConfiguredSavePath(t *testing.T) {
 	require.Len(t, record.Files, 2)
 	assert.Equal(t, 2, record.FileCount)
 	assert.Equal(t, "video", record.Files[0].Kind)
-	assert.Equal(t, filepath.Join(expectedSaveDir, "platform-file.bin"), record.Files[0].OutputPath)
+	assert.Equal(t, "platform-file.bin", record.Files[0].OutputPath)
 	assert.Equal(t, "finished", record.Files[0].Status)
 	assert.Equal(t, "cover", record.Files[1].Kind)
-	assert.Equal(t, filepath.Join(expectedSaveDir, "platform-file.jpg"), record.Files[1].OutputPath)
+	assert.Equal(t, "platform-file.jpg", record.Files[1].OutputPath)
 	assert.Equal(t, "finished", record.Files[1].Status)
 }
 
@@ -323,7 +320,7 @@ func TestHandleCreateDownloadTaskByURLV1InfersFilenameExtension(t *testing.T) {
 		logger: &nopLogger,
 		cfg:    &APIConfig{WorkDir: workDir, DownloadDir: workDir},
 	}
-	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, 1, "")
+	client.downloader = hermes.New(hermes.NewOpt{Store: &dbTaskStore{db: db}, MaxConcurrent: 1, BasePath: workDir})
 	client.downloader.RegisterProtocol(protocol.NewHTTPDriver())
 	defer client.downloader.PauseAll()
 
@@ -358,8 +355,6 @@ func TestHandleCreateDownloadTaskByURLV1InfersFilenameExtension(t *testing.T) {
 		return task.Status == model.TaskStatusFinished
 	}, 2*time.Second, 10*time.Millisecond)
 	assert.Equal(t, "cover", task.Name)
-	assert.Equal(t, workDir, task.SavePath)
-
 	var resource model.DownloadResource
 	require.NoError(t, db.Where("task_id = ?", task.Id).First(&resource).Error)
 	assert.Equal(t, "cover.png", resource.Name)
@@ -385,7 +380,6 @@ func TestHandleListDownloadTaskV1IncludesLatestFailure(t *testing.T) {
 		Name:         "failed.bin",
 		PlatformId:   "wx_channels",
 		Status:       model.TaskStatusFailed,
-		SavePath:     t.TempDir(),
 		SourceURL:    "https://channels.weixin.qq.com/web/pages/feed?finderid=test",
 		CoverURL:     "https://example.com/cover.jpg",
 		CoverWidth:   "1080",
@@ -444,7 +438,6 @@ func TestHandleListDownloadTaskV1FiltersAndReportsLineage(t *testing.T) {
 		Name:       "root",
 		PlatformId: "wxchannels",
 		Status:     model.TaskStatusWaiting,
-		SavePath:   t.TempDir(),
 		Timestamps: model.Timestamps{CreatedAt: now, UpdatedAt: now},
 	}
 	require.NoError(t, db.Create(&root).Error)
@@ -458,7 +451,6 @@ func TestHandleListDownloadTaskV1FiltersAndReportsLineage(t *testing.T) {
 		Name:         "child-one",
 		PlatformId:   "wxchannels",
 		Status:       model.TaskStatusWaiting,
-		SavePath:     root.SavePath,
 		Timestamps:   model.Timestamps{CreatedAt: now, UpdatedAt: now},
 	}
 	childTwo := childOne
@@ -511,7 +503,6 @@ func TestHandleListDownloadTaskV1ReturnsFractionalProgress(t *testing.T) {
 	task := model.DownloadTaskV1{
 		Name:       "progress.bin",
 		Status:     model.TaskStatusDownloading,
-		SavePath:   t.TempDir(),
 		Timestamps: model.Timestamps{CreatedAt: now, UpdatedAt: now},
 	}
 	require.NoError(t, db.Create(&task).Error)
@@ -607,7 +598,7 @@ func TestHandleCreateDownloadTaskByURLV1AppliesFilenameTemplate(t *testing.T) {
 		logger: &nopLogger,
 		cfg:    &APIConfig{WorkDir: workDir, DownloadDir: workDir, FilenameTemplate: template},
 	}
-	client.downloader = hermes.New(&dbTaskStore{db: db}, nil, 1, template)
+	client.downloader = hermes.New(hermes.NewOpt{Store: &dbTaskStore{db: db}, MaxConcurrent: 1, FilenameTemplate: template, BasePath: workDir})
 	client.downloader.RegisterProtocol(protocol.NewHTTPDriver())
 	defer client.downloader.PauseAll()
 
@@ -651,8 +642,6 @@ func TestHandleCreateDownloadTaskByURLV1AppliesFilenameTemplate(t *testing.T) {
 	require.NoError(t, db.Where("task_id = ?", taskID).First(&resource).Error)
 	expectedFileName := "cover_" + strconv.Itoa(taskID) + ".png"
 	assert.Equal(t, expectedFileName, resource.Name)
-	assert.Equal(t, workDir, task.SavePath)
-
 	content, err := os.ReadFile(filepath.Join(workDir, expectedFileName))
 	require.NoError(t, err)
 	assert.Equal(t, []byte("png-data"), content)

@@ -91,7 +91,7 @@ func NewScenario(maxConcurrent int) *ScenarioBuilder {
 		Tracker: &EventTracker{},
 	}
 	b.Store = NewMockStore(nil)
-	b.Engine = hermes.New(b.Store, nil, maxConcurrent, "")
+	b.Engine = hermes.New(hermes.NewOpt{Store: b.Store, MaxConcurrent: maxConcurrent})
 	b.Engine.SetEventHandler(b.Tracker.Record)
 	return b
 }

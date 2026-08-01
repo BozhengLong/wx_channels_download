@@ -33,7 +33,6 @@ func TestInitialMigrationCreatesDownloadTaskV1PlatformColumns(t *testing.T) {
 		PlatformId: "wxchannels",
 		UniqueID:   "content-1",
 		Status:     model.TaskStatusWaiting,
-		SavePath:   "/downloads",
 	}
 	if err := db.Create(&task).Error; err != nil {
 		t.Fatalf("create download task: %v", err)
@@ -55,8 +54,6 @@ func TestInitialMigrationCreatesDownloadTaskV1PlatformColumns(t *testing.T) {
 		Duration:    9,
 		Width:       1080,
 		Height:      2128,
-		CoverWidth:  "1080",
-		CoverHeight: "2128",
 		Size:        9613487,
 		PlayTimes:   12,
 	}
@@ -67,14 +64,6 @@ func TestInitialMigrationCreatesDownloadTaskV1PlatformColumns(t *testing.T) {
 	var persistedVideo model.ContentVideo
 	if err := db.First(&persistedVideo, "id = ?", contentID).Error; err != nil {
 		t.Fatalf("load content video: %v", err)
-	}
-	if persistedVideo.CoverWidth != "1080" || persistedVideo.CoverHeight != "2128" {
-		t.Fatalf("cover size = (%q, %q), want (%q, %q)",
-			persistedVideo.CoverWidth,
-			persistedVideo.CoverHeight,
-			"1080",
-			"2128",
-		)
 	}
 	if persistedVideo.Size != 9613487 {
 		t.Fatalf("size = %d, want %d", persistedVideo.Size, int64(9613487))

@@ -2348,7 +2348,7 @@ function DownloaderPanelViewModel(props = {}) {
       var requestBody = {
         objects: feeds.map((feed) => {
           return {
-            platform: "wxchannels",
+            platform: opt.platform,
             content: feed,
             config: {
               spec: opt.spec,
@@ -2374,6 +2374,21 @@ function DownloaderPanelViewModel(props = {}) {
         return [err, null];
       }
       return [null, data];
+    },
+    createBrowseHistories(feeds, opt) {
+      var requestBody = {
+        objects: feeds.map((feed) => {
+          return {
+            platform: opt.platform,
+            content: feed,
+          };
+        }),
+      };
+      WXU.request({
+        method: "POST",
+        url: WXEnv.apiOrigin + "/api/browse_history/create",
+        body: requestBody,
+      });
     },
   };
 

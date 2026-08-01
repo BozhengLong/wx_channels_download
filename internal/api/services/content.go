@@ -184,7 +184,6 @@ type ContentDownloadTaskRecord struct {
 	Title        string  `json:"title"`
 	PlatformID   string  `json:"platform_id"`
 	Status       int     `json:"status"`
-	SavePath     string  `json:"save_path"`
 	SourceURL    string  `json:"source_url"`
 	CoverURL     string  `json:"cover_url"`
 	CoverWidth   string  `json:"cover_width"`
@@ -209,11 +208,7 @@ type ContentListItem struct {
 	ContentURL     string                      `json:"content_url"`
 	SourceURL      string                      `json:"source_url"`
 	CoverURL       string                      `json:"cover_url"`
-	FileSize       int64                       `json:"file_size"`
 	PublishTime    int64                       `json:"publish_time"`
-	DownloadStatus int                         `json:"download_status"`
-	DownloadPath   string                      `json:"download_path"`
-	ErrorMsg       string                      `json:"error_msg"`
 	Accounts       []ContentAccountRecord      `json:"accounts"`
 	DownloadTasks  []ContentDownloadTaskRecord `json:"download_tasks"`
 }
@@ -365,7 +360,6 @@ func (s *ContentService) ListContents(options ContentListOptions) (*ContentListR
 					Title:        task.Title,
 					PlatformID:   task.PlatformId,
 					Status:       task.Status,
-					SavePath:     task.SavePath,
 					SourceURL:    task.SourceURL,
 					CoverURL:     task.CoverURL,
 					CoverWidth:   task.CoverWidth,
@@ -406,11 +400,7 @@ func (s *ContentService) ListContents(options ContentListOptions) (*ContentListR
 			ContentURL:     content.URL,
 			SourceURL:      content.SourceURL,
 			CoverURL:       content.CoverURL,
-			FileSize:       content.FileSize,
 			PublishTime:    publishTime,
-			DownloadStatus: content.DownloadStatus,
-			DownloadPath:   content.DownloadPath,
-			ErrorMsg:       content.ErrorMsg,
 			Accounts:       accounts,
 			DownloadTasks:  downloadTasks,
 		})

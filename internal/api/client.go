@@ -112,9 +112,13 @@ func NewAPIClient(cfg *APIConfig, parent_logger *zerolog.Logger, db *gorm.DB, st
 		}
 	}
 
-	apiClient.downloader = hermes.New(&dbTaskStore{db: db, logger: &logger},
-		&zerologAdapter{logger: &logger},
-		cfg.MaxRunning, cfg.FilenameTemplate)
+	apiClient.downloader = hermes.New(hermes.NewOpt{
+		Store:            &dbTaskStore{db: db, logger: &logger},
+		Logger:           &zerologAdapter{logger: &logger},
+		MaxConcurrent:    cfg.MaxRunning,
+		FilenameTemplate: cfg.FilenameTemplate,
+		BasePath:         cfg.DownloadDir,
+	})
 	apiClient.downloader.SetEventHandler(func(taskID int, event hermes.EventType) {
 		logger.Debug().Int("task_id", taskID).Str("event", string(event)).Msg("Hermes task event")
 		apiClient.broadcastDownloadTaskUpsert([]int{taskID})
@@ -485,7 +489,6 @@ func (s *dbTaskStore) LoadTask(taskID int) (*hermes.Task, error) {
 	return &hermes.Task{
 		ID:         task.Id,
 		Name:       primary.Name,
-		SavePath:   task.SavePath,
 		URL:        primary.Endpoints[0].URL,
 		ResourceID: primary.ID,
 		Endpoints:  primary.Endpoints,

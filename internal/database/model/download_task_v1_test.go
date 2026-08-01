@@ -28,8 +28,8 @@ func TestDownloadTaskV1AllowsMultipleTasksForContent(t *testing.T) {
 
 	contentID := "wxchannels:content-1"
 	tasks := []DownloadTaskV1{
-		{ContentId: &contentID, Name: "video", PlatformId: "wxchannels", SavePath: "/downloads/video"},
-		{ContentId: &contentID, Name: "audio", PlatformId: "wxchannels", SavePath: "/downloads/audio"},
+		{ContentId: &contentID, Name: "video", PlatformId: "wxchannels"},
+		{ContentId: &contentID, Name: "audio", PlatformId: "wxchannels"},
 	}
 	if err := db.Create(&tasks).Error; err != nil {
 		t.Fatalf("create download tasks: %v", err)

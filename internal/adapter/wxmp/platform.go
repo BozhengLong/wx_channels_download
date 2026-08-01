@@ -71,8 +71,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		title = strings.TrimSpace(data.Title)
 	}
 
-	savePath := "/downloads/wx_mp"
-
 	configJSON, _ := json.Marshal(buildConfigJSON(config))
 	bizType := contentBizType(&data)
 	metadataJSON, _ := json.Marshal(map[string]any{
@@ -151,7 +149,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			UniqueID:     buildDownloadTaskUniqueID(externalID, config.Suffix),
 			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
-			SavePath:     savePath,
 			SourceURL:    sourceURL,
 			CoverURL:     coverURL,
 			ConfigJSON:   string(configJSON),

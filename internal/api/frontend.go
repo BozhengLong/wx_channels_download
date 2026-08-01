@@ -75,7 +75,8 @@ func shouldServeByAPI(path string) bool {
 		path == "/channels" ||
 		path == "/migration" ||
 		path == "/admin" ||
-		path == "/influencers" {
+		path == "/influencers" ||
+		path == "/report" {
 		return true
 	}
 

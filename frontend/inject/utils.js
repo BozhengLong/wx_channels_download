@@ -54,6 +54,149 @@ var WXU = (() => {
       return Timeless.Result.Ok(data);
     },
   });
+  const reqs = {
+    report: new Timeless.RequestCore(
+      function report(params) {
+        return request.post("/report", { ...params, level: "info" });
+      },
+      { client: http_client },
+    ),
+  };
+  // ── log transport config ────────────────────────────────────────
+  var LOG_LEVEL_VALUES = { debug: 0, info: 1, warn: 2, error: 3 };
+  var LOG_CFG = {
+    bufferCapacity: 256,
+    batchSize: 16,
+    flushIntervalMs: 2000,
+    minLevel: "debug",
+    maxRetries: 3,
+    baseRetryMs: 1000,
+    maxRetryMs: 30000,
+  };
+
+  // ── CircularBuffer (lossy-safe ring buffer) ─────────────────────
+  function CircularBuffer(capacity) {
+    this.buf = new Array(capacity);
+    this.capacity = capacity;
+    this.head = 0;
+    this.tail = 0;
+    this.size = 0;
+  }
+  CircularBuffer.prototype.push = function (item) {
+    this.buf[this.head] = item;
+    this.head = (this.head + 1) % this.capacity;
+    if (this.size < this.capacity) {
+      this.size++;
+    } else {
+      this.tail = (this.tail + 1) % this.capacity;
+    }
+  };
+  CircularBuffer.prototype.shift = function () {
+    if (this.size === 0) return null;
+    var item = this.buf[this.tail];
+    this.buf[this.tail] = undefined;
+    this.tail = (this.tail + 1) % this.capacity;
+    this.size--;
+    return item;
+  };
+
+  // ── LogTransport (queue → batch → send with retry) ──────────────
+  function LogTransport(reportFn, cfg) {
+    this.reportFn = reportFn;
+    this.cfg = cfg;
+    this.buf = new CircularBuffer(cfg.bufferCapacity);
+    this._timer = null;
+    this._flushing = false;
+  }
+  LogTransport.prototype.enqueue = function (entry) {
+    if (
+      LOG_LEVEL_VALUES[entry.level] < LOG_LEVEL_VALUES[this.cfg.minLevel]
+    ) {
+      return;
+    }
+    entry._retries = 0;
+    this.buf.push(entry);
+    this._scheduleFlush();
+  };
+  LogTransport.prototype._scheduleFlush = function () {
+    if (this._timer !== null) return;
+    if (this.buf.size >= this.cfg.batchSize) {
+      this._flush();
+      return;
+    }
+    var self = this;
+    this._timer = setTimeout(function () {
+      self._timer = null;
+      self._flush();
+    }, this.cfg.flushIntervalMs);
+  };
+  LogTransport.prototype._flush = function () {
+    var self = this;
+    if (self._flushing) return;
+    self._flushing = true;
+    var batch = [];
+    var count = 0;
+    while (count < self.cfg.batchSize) {
+      var e = self.buf.shift();
+      if (!e) break;
+      batch.push(e);
+      count++;
+    }
+    function sendOne(idx) {
+      if (idx >= batch.length) {
+        self._flushing = false;
+        if (self.buf.size > 0) self._scheduleFlush();
+        return;
+      }
+      self._send(batch[idx]).then(function () {
+        sendOne(idx + 1);
+      });
+    }
+    sendOne(0);
+  };
+  LogTransport.prototype._send = function (entry) {
+    var _retries = entry._retries;
+    delete entry._retries;
+    try {
+      var result = this.reportFn(entry);
+      if (result && typeof result.then === "function") {
+        var self = this;
+        return result.then(function (r) {
+          if (r && r.error) self._maybeRetry(entry, _retries);
+        });
+      }
+    } catch (e) {
+      this._maybeRetry(entry, _retries);
+    }
+    return Promise.resolve();
+  };
+  LogTransport.prototype._maybeRetry = function (entry, retries) {
+    if (retries >= this.cfg.maxRetries) return;
+    entry._retries = retries + 1;
+    var delay = Math.min(
+      this.cfg.baseRetryMs * Math.pow(2, retries),
+      this.cfg.maxRetryMs
+    );
+    var self = this;
+    setTimeout(function () {
+      self.buf.push(entry);
+      self._scheduleFlush();
+    }, delay);
+  };
+  LogTransport.prototype._flushSync = function () {
+    var apiOrigin = WXEnv.apiOrigin;
+    var e;
+    while ((e = this.buf.shift())) {
+      delete e._retries;
+      try {
+        var blob = new Blob([JSON.stringify(e)], {
+          type: "application/json",
+        });
+        navigator.sendBeacon(apiOrigin + "/report", blob);
+      } catch (ignore) {}
+    }
+  };
+
   var defaultRandomAlphabet =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
   function __wx_uid__() {
@@ -139,19 +282,40 @@ var WXU = (() => {
    * LogBuilder 链式日志构造器，和 zerolog API 保持一致。
    *   用法：WXU.log.Info().Str("key", val).Int("n", 1).Msg("描述")
    */
+  // ── shared log transport instance ──────────────────────────────
+  var logTransport = new LogTransport(
+    function (entry) {
+      return reqs.report.run(entry);
+    },
+    LOG_CFG,
+  );
+
   class LogBuilder {
-    constructor(level) {
+    constructor(level, transport) {
       this._fields = {};
       this._level = level;
+      this._transport = transport;
     }
-    Str(key, val) { this._fields[key] = val; return this; }
-    Int(key, val) { this._fields[key] = val; return this; }
-    Bool(key, val) { this._fields[key] = val; return this; }
-    Float(key, val) { this._fields[key] = val; return this; }
+    Str(key, val) {
+      this._fields[key] = val;
+      return this;
+    }
+    Int(key, val) {
+      this._fields[key] = val;
+      return this;
+    }
+    Bool(key, val) {
+      this._fields[key] = val;
+      return this;
+    }
+    Float(key, val) {
+      this._fields[key] = val;
+      return this;
+    }
     Msg(msg) {
       const payload = { ...this._fields, msg, level: this._level };
       console.log("[log]", payload);
-      request.post("/report", payload);
+      this._transport.enqueue(payload);
     }
   }
 
@@ -159,18 +323,18 @@ var WXU = (() => {
   /** @param {LogMsg} params - 旧写法，向前兼容 */
   function Logger(params) {
     console.log("[log]", params);
-    request.post("/report", { ...params, level: "info" });
+    logTransport.enqueue(Object.assign({ level: "info" }, params));
   }
-  Logger.Info  = () => new LogBuilder("info");
-  Logger.Warn  = () => new LogBuilder("warn");
-  Logger.Error = () => new LogBuilder("error");
-  Logger.Debug = () => new LogBuilder("debug");
+  Logger.Info = function () { return new LogBuilder("info", logTransport); };
+  Logger.Warn = function () { return new LogBuilder("warn", logTransport); };
+  Logger.Error = function () { return new LogBuilder("error", logTransport); };
+  Logger.Debug = function () { return new LogBuilder("debug", logTransport); };
   /**
    * @param {ErrorMsg} params
    */
   function __wx_error(params) {
-    var _alert = params.alert ?? 1;
-    request.post("/report", { msg: params.msg, level: "error" });
+    var _alert = params.alert != null ? params.alert : 1;
+    logTransport.enqueue({ msg: params.msg, level: "error" });
     if (_alert) {
       __wx_top_tip(params.msg);
     }
@@ -292,6 +456,14 @@ var WXU = (() => {
     }
   }
 
+  // ── page unload: best-effort drain pending logs via sendBeacon ──
+  window.addEventListener("pagehide", function () {
+    logTransport._flushSync();
+  });
+  window.addEventListener("beforeunload", function () {
+    logTransport._flushSync();
+  });
+
   return {
     ...WXE,
     downloader: {
@@ -299,6 +471,9 @@ var WXU = (() => {
       hide() {},
       toggle() {},
       async create(feeds, opt) {
+        return [new Error("downloader not ready"), null];
+      },
+      async browse(feeds, opt) {
         return [new Error("downloader not ready"), null];
       },
     },

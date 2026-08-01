@@ -181,10 +181,7 @@ var finalizeNode = pipeline.NewFuncNode("finalize", "finalize", func(ctx context
 	}
 
 	// Create an HTML resource entry for the generated HTML file
-	htmlRelPath := finalHTML
-	if len(finalHTML) > len(task.SavePath) && strings.HasPrefix(finalHTML, task.SavePath) {
-		htmlRelPath = strings.TrimPrefix(finalHTML[len(task.SavePath):], string(filepath.Separator))
-	}
+	htmlRelPath := filepath.Base(finalHTML)
 	htmlResource := model.DownloadResource{
 		TaskId:     taskID,
 		Name:       htmlRelPath,

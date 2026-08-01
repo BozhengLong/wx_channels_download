@@ -97,7 +97,6 @@ func TestContentServiceListContentsPaginatesAndLoadsAccounts(t *testing.T) {
 		Title:        "较早的视频",
 		PlatformId:   "wxchannels",
 		Status:       model.TaskStatusFinished,
-		SavePath:     "/downloads/较早的视频.mp4",
 		SourceURL:    "https://example.com/old-video",
 		CoverURL:     "https://example.com/old-cover.jpg",
 		CoverWidth:   "1080",
@@ -112,7 +111,6 @@ func TestContentServiceListContentsPaginatesAndLoadsAccounts(t *testing.T) {
 		Name:       "已删除任务.mp4",
 		PlatformId: "wxchannels",
 		Status:     model.TaskStatusCancelled,
-		SavePath:   "/downloads/已删除任务.mp4",
 		Timestamps: model.Timestamps{CreatedAt: 1200, UpdatedAt: 1300, DeletedAt: &deletedAt},
 	}).Error)
 

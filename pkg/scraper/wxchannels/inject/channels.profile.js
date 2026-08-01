@@ -88,18 +88,10 @@
             has_more = false;
             return;
           }
-          const feeds = r.data.object
-            .map((obj) => {
-              return WXU.format_feed(obj);
-            })
-            .filter((feed) => {
-              if (feed.type === "live") {
-                return false;
-              }
-              return true;
-            });
+          const feeds = r.data.object;
           var [err, data] = await WXU.downloader.create(feeds, {
-            suffix: ".mp4",
+            platform: "wxchannels",
+            ignore_live_feed: true,
           });
           if (err) {
             WXU.error({

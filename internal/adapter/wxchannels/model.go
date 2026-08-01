@@ -184,8 +184,6 @@ func ToContent(obj *scraper.ChannelsObject) (*model.Content, any, error) {
 		Duration:    int64(media.VideoPlayLen),
 		Width:       int(media.Width),
 		Height:      int(media.Height),
-		CoverWidth:  strconv.Itoa(int(media.Width)),
-		CoverHeight: strconv.Itoa(int(media.Height)),
 		Size:        int64(media.FileSize),
 		URL:         c.URL,
 		Metadata:    string(md),

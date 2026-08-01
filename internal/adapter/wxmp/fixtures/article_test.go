@@ -149,10 +149,9 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 			ContentId:    &expectedArticleContentID,
 			Name:         "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
 			Title:        "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
-			UniqueID:     "MzkyNjQ2NjI2NA==",
+			UniqueID:     "MzkyNjQ2NjI2NA==_html",
 			PlatformId:   "wxmp",
 			Status:       model.TaskStatusWaiting,
-			SavePath:     "/downloads/wx_mp",
 			SourceURL:    "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 			CoverURL:     coverURL,
 			ConfigJSON:   "{}",
@@ -161,7 +160,7 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		Resources: []*types.ResourceInfo{
 			{
 				DownloadResource: model.DownloadResource{
-					Name:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受.html",
+					Name:       "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
 					Kind:       "html",
 					UniqueID:   "MzkyNjQ2NjI2NA==_html",
 					MergeOrder: 0,
@@ -201,7 +200,7 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 			{
 				DownloadResource: model.DownloadResource{
 					Name:       coverName,
-					Kind:       "cover",
+					Kind:       "image",
 					UniqueID:   "MzkyNjQ2NjI2NA==_cover",
 					MergeOrder: 102,
 					Extra:      extraJSON,
@@ -284,7 +283,6 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 			UniqueID:     "MzkyNjQ2NjI2NA==_html",
 			PlatformId:   "wxmp",
 			Status:       model.TaskStatusWaiting,
-			SavePath:     "/downloads/wx_mp",
 			SourceURL:    "https://mp.weixin.qq.com/s/z17N2Twe7pnt7UW5hJGHiQ",
 			CoverURL:     coverURL,
 			ConfigJSON:   `{"filename":"自定义文件名","overwrite":true,"suffix":".html"}`,

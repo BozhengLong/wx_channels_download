@@ -188,10 +188,11 @@
       return;
     }
     window.__wxmp_article_reported__ = true;
-    reportArticleReq.run(window.cgiDataNew);
+    WXU.downloader.browse([window.cgiDataNew], { platform: "wxmp" });
   }
 
   async function create_download_task(popover$, $btn) {
+    WXU.log.Info().Msg("[mp.wx.js]create_download_task");
     var sp = new URLSearchParams(location.search);
     const meta = (() => {
       if (!window.cgiDataNew?.bizuin) {
@@ -204,22 +205,17 @@
       }
       return {};
     })();
-    var body = {
-      objects: [
-        {
-          platform: "wxmp",
-          content: { ...window.cgiDataNew, ...meta },
-          config: {},
-        },
-      ],
-    };
-    // console.log("before invoke createDownloadTaskReq.run", body);
-    var r = await createDownloadTaskReq.run(body);
-    if (r.error) {
-      WXU.error({ msg: r.error.message });
+    const [error, data] = await WXU.downloader.create(
+      [{ ...window.cgiDataNew, ...meta }],
+      { platform: "wxmp" },
+    );
+    if (error) {
+      WXU.log.Error(error).Msg("[mp.wx.js]create failed");
+      WXU.error({ msg: error.message });
       return;
     }
-    var taskResult = r.data && r.data.tasks && r.data.tasks[0];
+    WXU.log.Info().Msg("[mp.wx.js]create success");
+    var taskResult = data && data.tasks && data.tasks[0];
     if (taskResult && !taskResult.success) {
       WXU.error({ msg: taskResult.error || "创建下载任务失败" });
       return;
@@ -240,8 +236,13 @@
         },
         class:
           "sns_opr_btn sns_write_comment_btn __wx_download_btn bar-expand-hotarea js_wx_tap_highlight wx_tap_link",
+        onMounted() {
+          if (props.onMounted) {
+            props.onMounted(vm$);
+          }
+        },
         onClick(event) {
-          console.log("before props.onClick");
+          // console.log("before props.onClick");
           props.onClick(event);
         },
       },
@@ -455,7 +456,18 @@
     console.log("before render(DownloaderEntry");
     // 将下载面板入口渲染到按钮容器中
     Timeless.DOM.render(
-      DownloaderEntry({ popover$, onClick: handle_download_click }),
+      DownloaderEntry({
+        popover$,
+        onClick: handle_download_click,
+        onMounted(vm$) {
+          WXU.downloader.create = function (feeds, opt) {
+            return vm$.methods.createDownloadTask(feeds, opt);
+          };
+          WXU.downloader.browse = function (feeds, opt) {
+            return vm$.methods.createBrowseHistories(feeds, opt);
+          };
+        },
+      }),
       $btn,
     );
     // 用下载图标替换 :before 的 mask-image (线条风格)

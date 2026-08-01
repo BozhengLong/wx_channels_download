@@ -79,6 +79,56 @@ func (c *APIClient) handleCreateBrowseHistory(ctx *gin.Context) {
 	result.Ok(ctx, nil)
 }
 
+func (c *APIClient) handleCreateBrowseHistories(ctx *gin.Context) {
+	var body struct {
+		Objects []apitypes.ChannelsObject `json:"objects"`
+	}
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		result.Err(ctx, 400, "不合法的参数")
+		return
+	}
+	if len(body.Objects) == 0 {
+		result.Err(ctx, 400, "浏览记录列表不能为空")
+		return
+	}
+
+	for _, item := range body.Objects {
+		if item.ID == "" {
+			continue
+		}
+
+		var mediaURL, mediaCoverURL, decodeKey, urlToken string
+		if len(item.ObjectDesc.Media) > 0 {
+			mediaURL = item.ObjectDesc.Media[0].URL
+			mediaCoverURL = item.ObjectDesc.Media[0].CoverUrl
+			decodeKey = item.ObjectDesc.Media[0].DecodeKey
+			urlToken = item.ObjectDesc.Media[0].URLToken
+		}
+
+		if err := c.RecordBrowseHistory(item.ID, services.BrowseHistoryInfo{
+			PlatformId:        "wxchannels",
+			AccountExternalId: item.Contact.Username,
+			AccountNickname:   item.Contact.Nickname,
+			AccountAvatarURL:  item.Contact.HeadUrl,
+			ContentType:       "video",
+			ContentTitle:      item.ObjectDesc.Description,
+			ContentURL:        mediaURL,
+			ContentSourceURL:  item.SourceURL,
+			ContentCoverURL:   mediaCoverURL,
+			ExtraData: map[string]any{
+				"nonce_id":   item.ObjectNonceId,
+				"decodeKey":  decodeKey,
+				"urlToken":   urlToken,
+				"source_url": item.SourceURL,
+			},
+		}); err != nil {
+			result.Err(ctx, 500, err.Error())
+			return
+		}
+	}
+	result.Ok(ctx, nil)
+}
+
 func (c *APIClient) handleFetchBrowseHistoryList(ctx *gin.Context) {
 	var body struct {
 		Username    *string  `json:"username"`

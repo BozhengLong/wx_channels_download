@@ -502,11 +502,6 @@ func (c *APIClient) deleteTaskWithFiles(taskID int) error {
 		return fmt.Errorf("任务不存在: %w", err)
 	}
 
-	// 删除物理文件
-	if task.SavePath != "" {
-		os.RemoveAll(task.SavePath)
-	}
-
 	// 软删除任务（也会级联删除关联的 resources、endpoints）
 	return c.db.Model(&task).Updates(map[string]any{
 		"deleted_at": time.Now().UnixMilli(),
@@ -613,7 +608,6 @@ func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (r
 	}
 	task.Name = taskName
 	task.Status = model.TaskStatusWaiting
-	task.SavePath = savePath
 	task.CreatedAt = now
 	task.UpdatedAt = now
 	if err := tasklineage.Apply(c.db, &task, body.ParentTaskID, body.RelationType); err != nil {
@@ -626,7 +620,7 @@ func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (r
 	if err := tasklineage.FinalizeRoot(c.db, &task); err != nil {
 		return nil, err
 	}
-	c.logger.Info().Int("task_id", task.Id).Str("task_name", task.Name).Str("platform", body.Platform).Str("save_path", task.SavePath).Msg("下载任务已写入数据库")
+	c.logger.Info().Int("task_id", task.Id).Str("task_name", task.Name).Str("platform", body.Platform).Msg("下载任务已写入数据库")
 
 	// 保存 Content
 	if content != nil {
@@ -826,7 +820,6 @@ func (c *APIClient) createDownloadTaskByURLV1Single(body CreateDownloadTaskByURL
 	task := model.DownloadTaskV1{
 		Name:       taskName,
 		Status:     model.TaskStatusWaiting,
-		SavePath:   savePath,
 		ConfigJSON: string(configJSON),
 	}
 	task.CreatedAt = now
@@ -1389,10 +1382,6 @@ func (c *APIClient) handleClearDownloadTaskV1(ctx *gin.Context) {
 			if len(endpointIDs) > 0 {
 				c.db.Model(&model.DownloadConnection{}).Where("endpoint_id IN ?", endpointIDs).Update("deleted_at", now)
 			}
-		}
-
-		if body.DeleteFiles && task.SavePath != "" {
-			os.RemoveAll(task.SavePath)
 		}
 
 		cleared++

@@ -26,11 +26,6 @@ type Content struct {
 	CommentCount   int64  `json:"comment_count"`
 	ShareCount     int64  `json:"share_count"`
 	CollectCount   int64  `json:"collect_count"`
-	DownloadStatus int    `json:"download_status"`
-	DownloadPath   string `json:"download_path"`
-	FileSize       int64  `json:"file_size"`
-	DownloadTime   *int64 `json:"download_time"`
-	ErrorMsg       string `json:"error_msg"`
 	Unread         int    `json:"unread"`
 	SourceDeleted  int    `json:"source_deleted"`
 	Validated      int    `json:"validated"`
@@ -53,8 +48,6 @@ type ContentVideo struct {
 	Duration        int64  `json:"duration"`
 	Width           int    `json:"width"`
 	Height          int    `json:"height"`
-	CoverWidth      string `json:"cover_width"`
-	CoverHeight     string `json:"cover_height"`
 	FPS             int    `json:"fps"`
 	Bitrate         int    `json:"bitrate"`
 	Size            int64  `json:"size"`
@@ -77,8 +70,6 @@ type ContentImage struct {
 	Images      string `json:"images"`
 	Width       int    `json:"width"`
 	Height      int    `json:"height"`
-	CoverWidth  int    `json:"cover_width"`
-	CoverHeight int    `json:"cover_height"`
 	Format      string `json:"format"`
 	IsGIF       int    `json:"is_gif"`
 	Metadata    string `json:"metadata"`

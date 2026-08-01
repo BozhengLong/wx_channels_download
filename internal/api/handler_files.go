@@ -83,6 +83,32 @@ func (c *APIClient) handleOpenURL(ctx *gin.Context) {
 	result.Ok(ctx, nil)
 }
 
+type ShowFileBody struct {
+	Name string `json:"name"`
+}
+
+func (c *APIClient) handleShowFile(ctx *gin.Context) {
+	var body ShowFileBody
+	if err := ctx.ShouldBindJSON(&body); err != nil {
+		result.Err(ctx, 400, err.Error())
+		return
+	}
+	if body.Name == "" {
+		result.Err(ctx, 400, "Missing the `name`")
+		return
+	}
+	fullFilepath := filepath.Join(c.cfg.DownloadDir, body.Name)
+	if _, err := os.Stat(fullFilepath); err != nil {
+		result.Err(ctx, 404, "文件不存在")
+		return
+	}
+	if err := system.ShowInExplorer(fullFilepath); err != nil {
+		result.Err(ctx, 500, err.Error())
+		return
+	}
+	result.Ok(ctx, nil)
+}
+
 type OpenFolderAndHighlightFileBody struct {
 	Path string `json:"path"`
 	Name string `json:"name"`
@@ -98,7 +124,7 @@ func (c *APIClient) handleHighlightFileInFolder(ctx *gin.Context) {
 		result.Err(ctx, 400, "Missing the `path` or `name`")
 		return
 	}
-	fullFilepath := filepath.Join(body.Path, body.Name)
+	fullFilepath := filepath.Join(c.cfg.DownloadDir, body.Path, body.Name)
 	if _, err := os.Stat(fullFilepath); err != nil {
 		result.Err(ctx, 500, "找不到文件")
 		return
@@ -121,7 +147,7 @@ func (c *APIClient) handleStreamVideo(ctx *gin.Context) {
 				var resource model.DownloadResource
 				if c.db.First(&task, id).Error == nil &&
 					c.db.Where("task_id = ?", id).Order("merge_order ASC, id ASC").First(&resource).Error == nil {
-					path = filepath.Join(task.SavePath, resource.Name)
+					path = filepath.Join(c.cfg.DownloadDir, resource.Name)
 				}
 			}
 		}
@@ -130,6 +156,10 @@ func (c *APIClient) handleStreamVideo(ctx *gin.Context) {
 	if path == "" {
 		result.Err(ctx, 400, "missing path or id")
 		return
+	}
+
+	if !filepath.IsAbs(path) && c.cfg != nil {
+		path = filepath.Join(c.cfg.DownloadDir, path)
 	}
 
 	if _, err := os.Stat(path); err != nil {
@@ -153,6 +183,9 @@ func (c *APIClient) handleFetchFile(ctx *gin.Context) {
 	if path == "" {
 		result.Err(ctx, 400, "missing path")
 		return
+	}
+	if !filepath.IsAbs(path) && c.cfg != nil {
+		path = filepath.Join(c.cfg.DownloadDir, path)
 	}
 	fi, err := os.Stat(path)
 	if err != nil {

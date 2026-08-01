@@ -3,8 +3,6 @@ package api
 import (
 	"errors"
 	"math"
-	"path/filepath"
-
 	"gorm.io/gorm"
 
 	"wx_channel/internal/database/model"
@@ -22,7 +20,6 @@ type DownloadTaskRecord struct {
 	Name         string                   `json:"name"`
 	PlatformID   string                   `json:"platform_id"`
 	Status       int                      `json:"status"`
-	SavePath     string                   `json:"save_path"`
 	SourceURL    string                   `json:"source_url"`
 	CoverURL     string                   `json:"cover_url"`
 	CoverWidth   string                   `json:"cover_width"`
@@ -225,7 +222,7 @@ func (c *APIClient) buildDownloadTaskRecords(tasks []model.DownloadTaskV1) ([]Do
 		resourceRows := resourcesByTask[task.Id]
 		files := make([]DownloadTaskFileRecord, 0, len(resourceRows))
 		for _, resource := range resourceRows {
-			outputPath := filepath.Join(task.SavePath, resource.Name)
+			outputPath := resource.Name
 			status := "waiting"
 			switch resource.Status {
 			case 1:
@@ -271,7 +268,6 @@ func (c *APIClient) buildDownloadTaskRecords(tasks []model.DownloadTaskV1) ([]Do
 			Name:         task.Name,
 			PlatformID:   task.PlatformId,
 			Status:       task.Status,
-			SavePath:     task.SavePath,
 			SourceURL:    task.SourceURL,
 			CoverURL:     task.CoverURL,
 			CoverWidth:   task.CoverWidth,

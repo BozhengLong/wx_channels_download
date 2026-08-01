@@ -107,8 +107,6 @@ func TestBuildDownloadTask_LiveStream_DetectsJoinLiveContent(t *testing.T) {
 		assert.Equal(t, "wxchannels:2078967496773105135", *info.Task.ContentId)
 		assert.Equal(t, "谁可以无缘无故给我刷个岛", info.Task.Name)
 		assert.Equal(t, model.TaskStatusWaiting, info.Task.Status)
-		assert.Equal(t, "/downloads/wx_channels", info.Task.SavePath)
-
 		var meta map[string]any
 		require.NoError(t, json.Unmarshal([]byte(info.Task.MetadataJSON), &meta))
 		assert.Equal(t, "wxchannels", meta["platform"])
@@ -225,7 +223,6 @@ func TestBuildDownloadTask_LiveStream_CustomFilename(t *testing.T) {
 
 	assert.Equal(t, "我的直播录制", info.Task.Name)
 	assert.Equal(t, "我的直播录制.mkv", info.Resources[0].DownloadResource.Name)
-	assert.Equal(t, "/downloads/wx_channels", info.Task.SavePath)
 }
 
 func TestBuildDownloadTask_LiveStream_NoLiveId(t *testing.T) {

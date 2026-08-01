@@ -73,7 +73,7 @@ func Start(cfg *config.Config) {
 		return
 	}
 	bus := events.NewBus()
-	adapterCtx := adapterctx.AdapterContext{DB: b.DB, Logger: logger, Bus: bus}
+	adapterCtx := adapterctx.AdapterContext{DB: b.DB, Logger: logger, Bus: bus, BasePath: api_cfg.DownloadDir}
 	certFiles := config.LoadCertFiles()
 	interceptor_srv := interceptor.NewInterceptorServer(cfg, certFiles)
 	interceptor_srv.SetLog(log_file)

@@ -93,8 +93,6 @@ func TestToContent_FromVideoFeedJSON(t *testing.T) {
 		Duration:    9,
 		Width:       1080,
 		Height:      2128,
-		CoverWidth:  "1080",
-		CoverHeight: "2128",
 		Size:        9613487,
 		URL:         expectedVideoURL,
 		Metadata:    `{"key":"1522886121"}`,
@@ -202,8 +200,6 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		Duration:    9,
 		Width:       1080,
 		Height:      2128,
-		CoverWidth:  "1080",
-		CoverHeight: "2128",
 		Size:        9613487,
 		URL:         expectedVideoURL,
 		Metadata:    `{"key":"1522886121"}`,
@@ -221,7 +217,6 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		CoverURL:    expectedVideoCoverURL,
 		CoverWidth:  "1080",
 		CoverHeight: "2128",
-		SavePath:    "/downloads",
 		ConfigJSON:  "{}",
 	}
 	testui.AssertStrictEqual(t, "DownloadTaskV1", expectedTask, info.Task)
@@ -307,8 +302,6 @@ func TestBuildDownloadTask_FromContent_WithSpecAndSuffix(t *testing.T) {
 		Duration:    9,
 		Width:       1080,
 		Height:      2128,
-		CoverWidth:  "1080",
-		CoverHeight: "2128",
 		Size:        9613487,
 		URL:         expectedVideoURL,
 		Metadata:    `{"key":"1522886121"}`,
@@ -326,8 +319,7 @@ func TestBuildDownloadTask_FromContent_WithSpecAndSuffix(t *testing.T) {
 		CoverURL:    expectedVideoCoverURL,
 		CoverWidth:  "1080",
 		CoverHeight: "2128",
-		SavePath:    "/downloads",
-			ConfigJSON:  `{"suffix":".mp3"}`,
+		ConfigJSON:  `{"suffix":".mp3"}`,
 	}, info.Task)
 
 	require.Len(t, info.Resources, 1)
@@ -404,7 +396,6 @@ func TestBuildDownloadTaskWithMultiResource_FromContent(t *testing.T) {
 	assert.Equal(t, "wxchannels", info.Task.PlatformId)
 	assert.Equal(t, "讨厌我有什么用 有本事弄死我", info.Task.Name)
 	assert.Equal(t, model.TaskStatusWaiting, info.Task.Status)
-	assert.Equal(t, "/downloads", info.Task.SavePath)
 	assert.Equal(t, "{}", info.Task.ConfigJSON)
 	require.Len(t, info.Resources, 1)
 	assert.Equal(t, "video", info.Resources[0].DownloadResource.Kind)
@@ -424,7 +415,6 @@ func TestBuildDownloadTask_FromContent_Lifecycle(t *testing.T) {
 		UniqueID:     "14962486294771997060",
 		PlatformId:   "wxchannels",
 		Status:       model.TaskStatusWaiting,
-		SavePath:     "/downloads/wx_channels",
 		ConfigJSON:   `{"download_cover":false,"overwrite":false}`,
 		MetadataJSON: `{"platform":"wxchannels","external_id":"14962486294771997060"}`,
 	}
@@ -658,7 +648,6 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 		UniqueID:     "14962486294771997060",
 		PlatformId:   "wxchannels",
 		Status:       model.TaskStatusWaiting,
-		SavePath:     "/downloads/wx_channels",
 		ConfigJSON:   `{"convert_mp3":false,"download_cover":false,"duplicate":false,"overwrite":false,"upload_cloud":false}`,
 		MetadataJSON: `{"external_id":"14962486294771997060","nonce_id":"4390481592474233535_0_146_0_0","platform":"wxchannels","spec":"xWT111"}`,
 	}
@@ -720,10 +709,6 @@ func TestBuildDownloadTask_FromContent_WithSubtasks(t *testing.T) {
 	if task.Status != model.TaskStatusWaiting {
 		t.Errorf("task.Status = %v, want %v", task.Status, model.TaskStatusWaiting)
 	}
-	if task.SavePath != "/downloads/wx_channels" {
-		t.Errorf("task.SavePath = %q", task.SavePath)
-	}
-
 	// 4. Each resource is correctly linked to the task
 	expectedResourceIDs := []int{101, 102, 103}
 	expectedKinds := []string{"video", "cover", "audio"}

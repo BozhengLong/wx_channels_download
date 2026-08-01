@@ -10,9 +10,10 @@ import (
 )
 
 // AdapterContext bundles the shared dependencies that platform adapters need:
-// database access, structured logging, and an event bus.
+// database access, structured logging, an event bus, and the absolute download root.
 type AdapterContext struct {
-	DB     *gorm.DB
-	Logger zerolog.Logger
-	Bus    *events.Bus
+	DB       *gorm.DB
+	Logger   zerolog.Logger
+	Bus      *events.Bus
+	BasePath string // absolute download root directory
 }

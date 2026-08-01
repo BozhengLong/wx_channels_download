@@ -24,19 +24,20 @@ func RegisterLifecycleHooks(ctx adapterctx.AdapterContext) {
 		return
 	}
 	logger := &ctx.Logger
+	basePath := ctx.BasePath
 
 	ctx.Bus.Subscribe(events.TypeDownloadTaskFinished, func(e events.Event) {
 		ev, ok := e.(events.DownloadTaskFinished)
 		if !ok {
 			return
 		}
-		onDownloadFinished(ctx.DB, logger, ev.TaskID)
+		onDownloadFinished(ctx.DB, logger, basePath, ev.TaskID)
 	})
 }
 
 // onDownloadFinished loads task and content data, populates the pipeline context,
 // and runs the platform's post-processing pipeline.
-func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, taskID int) {
+func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, basePath string, taskID int) {
 	// 1. Load task from DB
 	var task model.DownloadTaskV1
 	if err := db.Where("id = ?", taskID).First(&task).Error; err != nil {
@@ -70,12 +71,12 @@ func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, taskID int) {
 		return
 	}
 
-	inputFile := filepath.Join(task.SavePath, resource.Name)
+	inputFile := filepath.Join(basePath, resource.Name)
 
 	// 6. Populate pipeline context
 	pc := pipeline.NewContext()
 	pc.Values["input_file"] = inputFile
-	pc.Values["save_path"] = task.SavePath
+	pc.Values["save_path"] = basePath
 	pc.Values["task_id"] = taskID
 	pc.Values["db"] = db
 	pc.Values["config"] = cfg // 用户提交的下载配置 map

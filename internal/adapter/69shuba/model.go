@@ -110,7 +110,6 @@ func BuildDownloadTask(novel *NovelDetail, configJSON json.RawMessage) (*types.D
 			Name:       title,
 			PlatformId: platformID,
 			Status:     model.TaskStatusWaiting,
-			SavePath:   savePath,
 		},
 		Resources: resources,
 	}, nil

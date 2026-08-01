@@ -71,7 +71,6 @@ func TestHandleCompatContentListUsesPageParameters(t *testing.T) {
 		Title:      "第一页之外",
 		PlatformId: "test",
 		Status:     model.TaskStatusDownloading,
-		SavePath:   "/downloads/first.mp4",
 		SourceURL:  "https://example.com/first",
 		Timestamps: model.Timestamps{CreatedAt: 1100, UpdatedAt: 1200},
 	}).Error)

@@ -169,9 +169,10 @@ var finalizeNode = pipeline.NewFuncNode("finalize", "finalize", func(ctx context
 	}
 
 	// 更新第一个 resource 的名称（保留相对目录结构）
+	savePathAbs, _ := pc.Values["save_path"].(string)
 	resourceName := finalFile
-	if len(finalFile) > len(task.SavePath) && strings.HasPrefix(finalFile, task.SavePath) {
-		resourceName = strings.TrimPrefix(finalFile[len(task.SavePath):], string(filepath.Separator))
+	if savePathAbs != "" && len(finalFile) > len(savePathAbs) && strings.HasPrefix(finalFile, savePathAbs) {
+		resourceName = strings.TrimPrefix(finalFile[len(savePathAbs):], string(filepath.Separator))
 	}
 	var resource model.DownloadResource
 	if err := db.Where("task_id = ?", taskID).Order("merge_order ASC, id ASC").First(&resource).Error; err == nil {
@@ -306,9 +307,10 @@ var finalizeStreamNode = pipeline.NewFuncNode("finalize_stream", "finalize_strea
 	// 更新 resource 名称
 	var resource model.DownloadResource
 	if err := db.Where("task_id = ?", taskID).Order("merge_order ASC, id ASC").First(&resource).Error; err == nil {
+		savePathAbs, _ := pc.Values["save_path"].(string)
 		resourceName := mp4File
-		if len(mp4File) > len(task.SavePath) && strings.HasPrefix(mp4File, task.SavePath) {
-			resourceName = strings.TrimPrefix(mp4File[len(task.SavePath):], string(filepath.Separator))
+		if savePathAbs != "" && len(mp4File) > len(savePathAbs) && strings.HasPrefix(mp4File, savePathAbs) {
+			resourceName = strings.TrimPrefix(mp4File[len(savePathAbs):], string(filepath.Separator))
 		}
 		if resource.Name != resourceName {
 			db.Model(&resource).Updates(map[string]any{

@@ -77,8 +77,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			coverURL = candidate
 		}
 	}
-	savePath := "/downloads"
-
 	contact, _ := pickAccountContact(&obj)
 	decryptKey := parseKeyFromExtension(ext)
 	if decryptKey == "" && obj.Type == "picture" {
@@ -102,15 +100,11 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 			UniqueID:   BuildDownloadTaskUniqueID(content.ExternalId, config),
 			PlatformId: PlatformID,
 			Status:     model.TaskStatusWaiting,
-			SavePath:   savePath,
 			SourceURL:  content.SourceURL,
 			CoverURL:   content.CoverURL,
 			ConfigJSON: string(configJSON),
 		}
-		if video, ok := ext.(*model.ContentVideo); ok {
-			task.CoverWidth = video.CoverWidth
-			task.CoverHeight = video.CoverHeight
-		}
+		_ = ext // No-op: ContentVideo no longer has CoverWidth/CoverHeight
 		return task
 	}
 
@@ -291,8 +285,6 @@ func buildLiveDownloadTask(jl *scraper.JoinLivePayload, config DownloadConfig) (
 		}
 	}
 
-	savePath := "/downloads/wx_channels"
-
 	now := time.Now().Unix()
 	configJSON, _ := json.Marshal(buildConfigJSON(config))
 	metadataJSON, _ := json.Marshal(map[string]any{
@@ -359,7 +351,6 @@ func buildLiveDownloadTask(jl *scraper.JoinLivePayload, config DownloadConfig) (
 			UniqueID:     uniqueID,
 			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
-			SavePath:     savePath,
 			ConfigJSON:   string(configJSON),
 			MetadataJSON: string(metadataJSON),
 		},

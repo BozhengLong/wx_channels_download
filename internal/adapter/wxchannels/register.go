@@ -47,7 +47,7 @@ func Register(d Deps) (*Handle, error) {
 	// 2. Interceptor plugins
 	icfg := NewConfig(d.Config)
 	if d.Interceptor != nil {
-		for _, p := range icfg.GetPlugins(adapterctx.AdapterContext{DB: d.DB, Logger: *d.Logger, Bus: d.Bus}) {
+		for _, p := range icfg.GetPlugins(adapterctx.AdapterContext{DB: d.DB, Logger: *d.Logger, Bus: d.Bus, BasePath: d.Config.GetDownloadDir()}) {
 			d.Interceptor.AddPostPlugin(p)
 		}
 	}
@@ -59,7 +59,7 @@ func Register(d Deps) (*Handle, error) {
 	}
 
 	// 4. Lifecycle hooks
-	RegisterLifecycleHooks(adapterctx.AdapterContext{DB: d.DB, Logger: *d.Logger, Bus: d.Bus})
+	RegisterLifecycleHooks(adapterctx.AdapterContext{DB: d.DB, Logger: *d.Logger, Bus: d.Bus, BasePath: d.Config.GetDownloadDir()})
 
 	return &Handle{routes: r, interceptorCfg: icfg}, nil
 }

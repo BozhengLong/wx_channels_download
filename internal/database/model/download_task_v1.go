@@ -38,7 +38,6 @@ type DownloadTaskV1 struct {
 	PlatformId   string  `gorm:"not null" json:"platform_id"`
 	UniqueID     string  `gorm:"column:unique_id;index:idx_task_unique_id" json:"unique_id"`
 	Status       int     `gorm:"not null;default:0" json:"status"`
-	SavePath     string  `gorm:"not null" json:"save_path"`
 	SourceURL    string  `json:"source_url"`
 	CoverURL     string  `json:"cover_url"`
 	CoverWidth   string  `json:"cover_width"`
