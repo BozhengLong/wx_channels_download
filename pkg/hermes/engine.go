@@ -461,6 +461,7 @@ func (d *Engine) run(taskID int, ctx context.Context) error {
 
 func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath string, resourceType string, resource Resource, config map[string]any) (string, error) {
 	originalDBName := resource.Name
+	configJSON, _ := json.Marshal(config)
 	resourceTask := &Task{
 		ID:               taskID,
 		Name:             resource.Name,
@@ -468,6 +469,7 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 		FilenameTemplate: d.filenameTemplate,
 		ResourceID:       resource.ID,
 		Endpoints:        resource.Endpoints,
+		Config:           string(configJSON),
 	}
 	candidates, err := d.endpointCandidates(resourceTask)
 	if err != nil {
@@ -555,6 +557,8 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 		if err := os.MkdirAll(filepath.Dir(filePath), 0755); err != nil {
 			return "", fmt.Errorf("创建下载目录失败: %w", err)
 		}
+
+		d.logInfo("task %d resource %d 开始下载资源: %s", taskID, resource.ID, filePath)
 
 		segmentCount := chooseSegmentCount(prepared)
 		if segmentCount > 1 {
@@ -648,19 +652,57 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 		}
 	}
 
-	// 步骤 4: 检查输出文件是否已存在
+	// 步骤 4: 检查输出文件是否已存在（检查 .tmp 和已后处理的最终文件）
 	if ext != "" {
-		tmpTask := &Task{
-			ID: task.ID, Name: dir + baseName + ext,
-			SavePath: task.SavePath, ResourceID: task.ResourceID,
+		tmpExt := ".tmp"
+		// 需要检查的潜在文件名：临时文件 .tmp 和 已后处理的最终文件（带 config suffix）
+		candidateNames := []string{dir + baseName + tmpExt}
+		if cfgSuffix := getConfigString(task.Config, "suffix"); cfgSuffix != "" && cfgSuffix != tmpExt {
+			candidateNames = append(candidateNames, dir+baseName+cfgSuffix)
 		}
-		if currentPath, err := taskFilePath(tmpTask, endpointURL); err == nil {
-			if fileInfo, statErr := os.Stat(currentPath); statErr == nil && fileInfo.Size() > 0 {
-				d.logInfo("task %d resource %d 输出文件已存在: %s，跳过文件名处理",
-					task.ID, task.ResourceID, currentPath)
-				task.Name = dir + baseName + ext
+
+		var currentPath string
+		var fileExists bool
+		for _, tryName := range candidateNames {
+			tmpTask := &Task{
+				ID: task.ID, Name: tryName,
+				SavePath: task.SavePath, ResourceID: task.ResourceID,
+			}
+			if path, err := taskFilePath(tmpTask, endpointURL); err == nil {
+				if info, statErr := os.Stat(path); statErr == nil && info.Size() > 0 {
+					currentPath = path
+					fileExists = true
+					d.logInfo("task %d resource %d 检测到输出文件已存在: %s", task.ID, task.ResourceID, currentPath)
+					break
+				}
+			}
+		}
+
+		if fileExists {
+			d.logInfo("task %d resource %d 输出文件已存在: %s，原始配置: %s",
+				task.ID, task.ResourceID, currentPath, task.Config)
+			isDup := getConfigBool(task.Config, "duplicate")
+			d.logInfo("task %d resource %d duplicate 配置解析结果: %v", task.ID, task.ResourceID, isDup)
+			// duplicate=true: 临时文件已存在时自动追加数字后缀 (1), (2) ...
+			if isDup {
+				newName := d.findNextDuplicateName(task, currentPath, dir, baseName, tmpExt)
+				d.logInfo("task %d resource %d 输出文件已存在: %s，duplicate=true，使用新名称: %s",
+					task.ID, task.ResourceID, currentPath, newName)
+				task.Name = newName
+				// DB 持久化临时文件名，最终扩展名由 postprocess finalizeNode 写入
+				if _, err := d.persistResourceName(task, newName, originalDBName, "duplicate"); err != nil {
+					d.logWarn("task %d resource %d 更新资源名失败: %v", task.ID, task.ResourceID, err)
+				}
 				return false, nil
 			}
+			// duplicate=false: 文件已存在，跳过下载但更新 DB 资源名保证一致性
+			task.Name = dir + baseName + tmpExt
+			d.logInfo("task %d resource %d 输出文件已存在: %s，duplicate=false，资源名持久化到 DB: %q -> %q",
+				task.ID, task.ResourceID, currentPath, originalDBName, task.Name)
+			if _, err := d.persistResourceName(task, task.Name, originalDBName, "overwrite"); err != nil {
+				d.logWarn("task %d resource %d 更新资源名失败: %v", task.ID, task.ResourceID, err)
+			}
+			return false, nil
 		}
 	}
 
@@ -678,8 +720,9 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 	}
 	d.logInfo("task %d resource %d 文件名清理: %q -> %q", task.ID, task.ResourceID, baseName, cleanBase)
 
-	// 截断过长文件名（235字节限制需包含扩展名）
-	maxBaseLen := fp.maxNameLength - len(ext)
+	// 截断过长文件名（235字节限制需包含临时扩展名 .tmp）
+	tmpExt := ".tmp"
+	maxBaseLen := fp.maxNameLength - len(tmpExt)
 	if maxBaseLen > 0 && len(cleanBase) > maxBaseLen {
 		truncated := fp.truncateString(cleanBase, maxBaseLen)
 		d.logInfo("task %d resource %d 文件名超长截断: %d -> %d 字节",
@@ -690,10 +733,10 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 		return false, fmt.Errorf("文件名仅包含无效字符")
 	}
 
-	// 步骤 7: 拼回完整路径
-	resourceName := dir + cleanBase + ext
-	d.logInfo("task %d resource %d 最终输出文件名: %q (base=%q ext=%q dir=%q)",
-		task.ID, task.ResourceID, resourceName, cleanBase, ext, dir)
+	// 步骤 7: 拼回完整临时文件路径（.tmp 后缀，最终扩展名由 postprocess finalizeNode 写入）
+	resourceName := dir + cleanBase + tmpExt
+	d.logInfo("task %d resource %d 最终输出临时文件名: %q (base=%q ext=%q dir=%q)",
+		task.ID, task.ResourceID, resourceName, cleanBase, tmpExt, dir)
 
 	// 步骤 8: 与数据库原始名称比对，名称未变化则跳过 DB 更新
 	if resourceName == originalDBName {
@@ -702,27 +745,13 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 		return false, nil
 	}
 
-	// 步骤 9: 更新资源名到数据库并触发回调
-	update := OutputNameUpdate{
-		TaskID:       task.ID,
-		ResourceID:   task.ResourceID,
-		ResourceName: resourceName,
-	}
-	d.logInfo("task %d resource %d 尝试更新数据库资源名: task_id=%d resource_id=%d resource_name=%q",
-		task.ID, task.ResourceID, update.TaskID, update.ResourceID, update.ResourceName)
-	if store, ok := d.store.(OutputNameStore); ok {
-		d.logInfo("task %d resource %d store 实现了 OutputNameStore，调用 UpdateOutputName", task.ID, task.ResourceID)
-		if err := store.UpdateOutputName(update); err != nil {
-			return false, fmt.Errorf("更新下载文件名到数据库失败: %w", err)
-		}
-		d.logInfo("task %d resource %d 数据库资源名已更新: %q -> %q",
-			task.ID, task.ResourceID, originalDBName, resourceName)
-	} else {
-		d.logWarn("task %d resource %d store 未实现 OutputNameStore，跳过数据库更新", task.ID, task.ResourceID)
-	}
-
+	// 步骤 9: 更新临时资源名到数据库
 	task.Name = resourceName
-	return true, nil
+	if updated, err := d.persistResourceName(task, resourceName, originalDBName, "new"); err != nil {
+		return false, err
+	} else {
+		return updated, nil
+	}
 }
 
 func extensionForContentType(contentType string) string {
@@ -1593,6 +1622,12 @@ func buildTemplateMeta(extra map[string]string, config map[string]any, currentNa
 		meta["author"] = extra["author"]
 		meta["created_at"] = extra["created_at"]
 	}
+	// 用户 config 中的 spec 覆盖资源元数据中的 spec
+	if config != nil {
+		if spec, ok := config["spec"].(string); ok && spec != "" {
+			meta["spec"] = spec
+		}
+	}
 	return meta
 }
 
@@ -1636,4 +1671,77 @@ func formatSpeed(bytesPerSec int64) string {
 		return fmt.Sprintf("%.1f MB/s", float64(bytesPerSec)/(1024*1024))
 	}
 	return fmt.Sprintf("%.0f KB/s", float64(bytesPerSec)/1024)
+}
+
+// getConfigBool 从 task 的配置 JSON 中读取指定布尔键的值。
+func getConfigBool(configJSON, key string) bool {
+	if configJSON == "" {
+		return false
+	}
+	var cfg map[string]interface{}
+	if err := json.Unmarshal([]byte(configJSON), &cfg); err != nil {
+		return false
+	}
+	if v, ok := cfg[key]; ok {
+		if b, ok := v.(bool); ok {
+			return b
+		}
+	}
+	return false
+}
+
+// getConfigString 从 task 的配置 JSON 中读取指定字符串键的值。
+func getConfigString(configJSON, key string) string {
+	if configJSON == "" {
+		return ""
+	}
+	var cfg map[string]interface{}
+	if err := json.Unmarshal([]byte(configJSON), &cfg); err != nil {
+		return ""
+	}
+	if v, ok := cfg[key]; ok {
+		if s, ok := v.(string); ok {
+			return s
+		}
+	}
+	return ""
+}
+
+// findNextDuplicateName 在文件已存在时查找下一个可用的 (n) 数字后缀文件名。
+// 例如 baseName.mp4 已存在 → 尝试 baseName(1).mp4, baseName(2).mp4 ...
+func (d *Engine) findNextDuplicateName(task *Task, existingPath, dir, baseName, ext string) string {
+	tmpExt := ".tmp"
+	for counter := 1; ; counter++ {
+		candidate := fmt.Sprintf("%s(%d)%s", baseName, counter, tmpExt)
+		candidatePath := filepath.Join(task.SavePath, dir, candidate)
+		if _, err := os.Stat(candidatePath); os.IsNotExist(err) {
+			return dir + candidate
+		}
+		d.logInfo("task %d resource %d 文件名 %s 也已存在，递增数字后缀", task.ID, task.ResourceID, dir+candidate)
+	}
+}
+
+// persistResourceName 将资源名更新到数据库。reason 用于日志标注触发场景。
+func (d *Engine) persistResourceName(task *Task, resourceName, originalDBName, reason string) (bool, error) {
+	if resourceName == originalDBName {
+		d.logInfo("task %d resource %d 文件名与数据库一致 (%s)，跳过数据库更新", task.ID, task.ResourceID, reason)
+		return false, nil
+	}
+	update := OutputNameUpdate{
+		TaskID:       task.ID,
+		ResourceID:   task.ResourceID,
+		ResourceName: resourceName,
+	}
+	d.logInfo("task %d resource %d 更新数据库资源名 (%s): task_id=%d resource_id=%d resource_name=%q",
+		task.ID, task.ResourceID, reason, update.TaskID, update.ResourceID, update.ResourceName)
+	if store, ok := d.store.(OutputNameStore); ok {
+		if err := store.UpdateOutputName(update); err != nil {
+			return false, fmt.Errorf("更新下载文件名到数据库失败: %w", err)
+		}
+		d.logInfo("task %d resource %d 数据库资源名已更新: %q -> %q",
+			task.ID, task.ResourceID, originalDBName, resourceName)
+	} else {
+		d.logWarn("task %d resource %d store 未实现 OutputNameStore，跳过数据库更新", task.ID, task.ResourceID)
+	}
+	return true, nil
 }

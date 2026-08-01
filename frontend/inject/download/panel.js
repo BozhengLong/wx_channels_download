@@ -70,10 +70,9 @@ function DownloaderEntry(props) {
       DownloaderEntry({
         popover$,
         onMounted(vm$) {
-          WXU.downloader.create = (feed, opt) =>
-            vm$.methods.createDownloadTask(feed, opt);
-          WXU.downloader.create_batch = (feeds, opt) =>
-            vm$.methods.createDownloadTaskBatch(feeds, opt);
+          WXU.downloader.create = function (feed, opt) {
+            return vm$.methods.createDownloadTask(feed, opt);
+          };
         },
       }),
       $trigger,

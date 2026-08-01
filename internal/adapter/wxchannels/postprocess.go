@@ -140,7 +140,18 @@ var finalizeNode = pipeline.NewFuncNode("finalize", "finalize", func(ctx context
 	if hasMP3 && mp3File != "" {
 		finalFile = mp3File
 	} else if decryptedFile != "" {
-		finalFile = decryptedFile
+		// 未转 MP3：将临时文件 .tmp 重命名为最终扩展名
+		cfg, _ := pc.Values["config"].(map[string]any)
+		suffix, _ := cfg["suffix"].(string)
+		if suffix != "" && strings.HasSuffix(decryptedFile, ".tmp") {
+			newPath := strings.TrimSuffix(decryptedFile, ".tmp") + suffix
+			if err := os.Rename(decryptedFile, newPath); err != nil {
+				return fmt.Errorf("重命名临时文件失败: %w", err)
+			}
+			finalFile = newPath
+		} else {
+			finalFile = decryptedFile
+		}
 	}
 
 	if finalFile == "" {

@@ -28,6 +28,7 @@ const (
 	CodeRemotePushFailed  = 2004
 	CodeTimeout           = 5002
 	CodeClientBusy        = 5003
+	CodeDuplicateTask     = 409 // 下载任务已存在
 )
 
 // 错误文案映射 [0]英文 [1]中文
@@ -51,6 +52,7 @@ var errMsgMap = map[int][2]string{
 	CodeRemotePushFailed:  {"Push credential failed", "同步凭证到远程服务器失败"},
 	CodeTimeout:           {"Request timeout", "请求超时"},
 	CodeClientBusy:        {"Client busy", "发送缓冲区已满，请稍后重试"},
+	CodeDuplicateTask:     {"Duplicate download task", "下载任务已存在"},
 }
 
 type Response struct {
@@ -78,6 +80,14 @@ func Err(ctx *gin.Context, code int, msg string) {
 	ctx.JSON(http.StatusOK, Response{
 		Code: code,
 		Msg:  msg,
+	})
+}
+
+func ErrWithData(ctx *gin.Context, code int, msg string, data interface{}) {
+	ctx.JSON(http.StatusOK, Response{
+		Code: code,
+		Msg:  msg,
+		Data: data,
 	})
 }
 

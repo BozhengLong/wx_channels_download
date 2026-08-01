@@ -1,6 +1,7 @@
 package wxchannels
 
 import (
+	"encoding/json"
 	"encoding/xml"
 	"net/http"
 	"net/url"
@@ -73,18 +74,32 @@ func (r *WebsocketRoutes) HandleParseSph(ctx *gin.Context) {
 		return
 	}
 
-	feedResp, err := scraper.FetchVideoProfileWithShareUrl(shareUrl, cookie)
+	rawResp, err := scraper.FetchVideoProfileWithShareUrl(shareUrl, cookie)
 	if err != nil {
 		util.Err(ctx, 400, err.Error())
 		return
 	}
 
-	// 处理 video URL：仅保留 encfilekey 和 token 参数，存储为 originVideoUrl
-	if feedResp != nil && feedResp.Data.Feedinfo.Videourl != "" {
-		feedResp.Data.Feedinfo.OriginVideoUrl = scraper.CleanVideoURL(feedResp.Data.Feedinfo.Videourl)
+	// 按需解析 feedInfo，添加 originVideoUrl，其他字段原样透传
+	var data map[string]interface{}
+	if err := json.Unmarshal(rawResp, &data); err == nil {
+		if dataWrap, ok := data["data"].(map[string]interface{}); ok {
+			if feedInfo, ok := dataWrap["feedInfo"].(map[string]interface{}); ok {
+				if videoUrl, ok := feedInfo["videoUrl"].(string); ok && videoUrl != "" {
+					feedInfo["originVideoUrl"] = scraper.CleanVideoURL(videoUrl)
+				}
+				// 提前存一份 videoUrl 供后续使用
+				if _, ok := feedInfo["originVideoUrl"]; !ok {
+					feedInfo["originVideoUrl"] = ""
+				}
+			}
+		}
+		util.Ok(ctx, data)
+		return
 	}
 
-	util.Ok(ctx, feedResp)
+	// 解析失败则直接透传原始响应
+	util.Ok(ctx, json.RawMessage(rawResp))
 }
 
 // HandleSearchChannelsContact 搜索视频号作者

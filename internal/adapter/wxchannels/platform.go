@@ -468,6 +468,9 @@ func buildConfigJSON(config DownloadConfig) map[string]any {
 	if config.Duplicate {
 		m["duplicate"] = true
 	}
+	if config.Spec != nil && *config.Spec != "" {
+		m["spec"] = *config.Spec
+	}
 	return m
 }
 

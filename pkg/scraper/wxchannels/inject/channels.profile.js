@@ -98,7 +98,7 @@
               }
               return true;
             });
-          var [err, data] = await WXU.downloader.create_batch(feeds, {
+          var [err, data] = await WXU.downloader.create(feeds, {
             suffix: ".mp4",
           });
           if (err) {

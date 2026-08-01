@@ -29,70 +29,6 @@ type ParseData struct {
 	PlayableUrl             string `json:"playable_url"`
 }
 
-// FeedResponse represents the response from channels feed API
-type FeedResponse struct {
-	Data    FeedResponseData `json:"data"`
-	Errcode int              `json:"errCode"`
-	Errmsg  string           `json:"errMsg"`
-}
-
-type FeedResponseData struct {
-	Authorinfo Authorinfo `json:"authorInfo"`
-	Feedinfo   Feedinfo   `json:"feedInfo"`
-	Errmsg     Errmsg     `json:"errMsg"`
-	Sceneinfo  Sceneinfo  `json:"sceneInfo"`
-}
-
-type Sceneinfo struct {
-	Dynamicexportid string `json:"dynamicExportId"`
-	Commentscene    int    `json:"commentScene"`
-	Expiredtime     int    `json:"expiredTime"`
-	Requestscene    int    `json:"requestScene"`
-	Entryscene      int    `json:"entryScene"`
-	Entrycardtype   int    `json:"entryCardType"`
-}
-
-type Feedinfo struct {
-	Picinfo         []interface{} `json:"picInfo"`
-	Videourl        string        `json:"videoUrl"`
-	OriginVideoUrl  string        `json:"originVideoUrl"`
-	Description     string        `json:"description"`
-	Mediatype       int           `json:"mediaType"`
-	Favcountfmt     string        `json:"favCountFmt"`
-	Likecountfmt    string        `json:"likeCountFmt"`
-	Forwardcountfmt string        `json:"forwardCountFmt"`
-	Commentcountfmt string        `json:"commentCountFmt"`
-	H264videoinfo   H264videoinfo `json:"h264VideoInfo"`
-	H265videoinfo   H265videoinfo `json:"h265VideoInfo"`
-	Createtime      int           `json:"createtime"`
-	Scalinginfo     Scalinginfo   `json:"scalingInfo"`
-	Ishardad        bool          `json:"isHardAd"`
-	Coverurl        string        `json:"coverUrl"`
-}
-
-type Scalinginfo struct {
-	Version               string  `json:"version"`
-	Issplitscreen         bool    `json:"isSplitScreen"`
-	Isdisablefollow       bool    `json:"isDisableFollow"`
-	Uppercentposition     float64 `json:"upPercentPosition"`
-	Downpercentposition   float64 `json:"downPercentPosition"`
-	Aspectratioexceeds169 bool    `json:"aspectRatioExceeds169"`
-}
-
-type H265videoinfo struct {
-	Videourl string `json:"videoUrl"`
-}
-
-type H264videoinfo struct {
-	Videourl string `json:"videoUrl"`
-}
-
-type Authorinfo struct {
-	Nickname    string `json:"nickname"`
-	Headimgurl  string `json:"headImgUrl"`
-	Authiconurl string `json:"authIconUrl"`
-}
-
 func generateRid() string {
 	timestampHex := fmt.Sprintf("%x", time.Now().Unix())
 	randomHex := make([]byte, 8)
@@ -164,7 +100,7 @@ func ParseShareUrl(shareUrl string, cookie string) (*ParseResponse, error) {
 	return &result, nil
 }
 
-func getFeedInfo(exportId, generalToken string) (*FeedResponse, error) {
+func getFeedInfo(exportId, generalToken string) (json.RawMessage, error) {
 	log.Println("[getFeedInfo] start, exportId:", exportId, "generalToken:", generalToken)
 	client := &http.Client{}
 	rid := generateRid()
@@ -203,16 +139,11 @@ func getFeedInfo(exportId, generalToken string) (*FeedResponse, error) {
 		log.Println("[getFeedInfo] read body failed:", err)
 		return nil, err
 	}
-	var feedResp FeedResponse
-	if err := json.Unmarshal(bodyText, &feedResp); err != nil {
-		log.Println("[getFeedInfo] unmarshal failed:", err)
-		return nil, err
-	}
-	log.Println("[getFeedInfo] success, errCode:", feedResp.Errcode)
-	return &feedResp, nil
+	log.Println("[getFeedInfo] success")
+	return bodyText, nil
 }
 
-func FetchVideoProfileWithShareUrl(shareUrl string, cookie string) (*FeedResponse, error) {
+func FetchVideoProfileWithShareUrl(shareUrl string, cookie string) (json.RawMessage, error) {
 	log.Println("[fetch] start, shareUrl:", shareUrl)
 
 	log.Println("[fetch] step 1/2: parseShareUrl...")

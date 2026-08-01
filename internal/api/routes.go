@@ -29,29 +29,27 @@ func (c *APIClient) SetupRoutes() {
 	// c.engine.POST("/api/v1/migration/file/list", c.handleMigrationFileList)
 	// c.engine.GET("/api/v1/migration/common_dirs", c.handleMigrationCommonDirs)
 	c.engine.GET("/admin", c.handlePlatformWorkflowWebsocket)
-	if !c.cfg.RemoteServerMode {
-		// 公众号接口
-		// c.engine.GET("/ws/mp", c.official.HandleWebsocket)
-		// c.engine.GET("/ws/manage", c.official.HandleManageWebsocket)
-		// c.engine.POST("/api/mp/refresh_with_frontend", c.official.HandleRefreshOfficialAccountWithFrontend)
-		// c.engine.GET("/api/mp/ws_pool", c.official.HandleFetchOfficialAccountClients)
-		// 文件传输助手接口
-		c.engine.GET("/filehelper", c.filehelper.HandlePage)
-		c.engine.GET("/api/filehelper/qrcode", c.filehelper.HandleGetQRCode)
-		c.engine.GET("/api/filehelper/login/wait", c.filehelper.HandleWaitLogin)
-		c.engine.GET("/api/filehelper/status", c.filehelper.HandleGetStatus)
-		c.engine.GET("/api/filehelper/synccheck", c.filehelper.HandleSyncCheck)
-		c.engine.GET("/api/filehelper/sync", c.filehelper.HandleSyncMessages)
-		c.engine.GET("/api/filehelper/messages", c.filehelper.HandleGetMessages)
-		c.engine.POST("/api/filehelper/send", c.filehelper.HandleSendMessage)
-		c.engine.POST("/api/filehelper/logout", c.filehelper.HandleLogout)
-		c.engine.POST("/api/filehelper/parse_finder_feed", c.filehelper.HandleParseFinderFeed)
-		// 文件操作
-		c.engine.POST("/api/show_file", c.handleHighlightFileInFolder)
-		c.engine.POST("/api/open_file", c.handleHighlightFileInFolder)
-		c.engine.POST("/api/open_download_dir", c.handleOpenDownloadDir)
-		c.engine.POST("/api/open", c.handleOpenURL)
-	}
+	// 公众号接口
+	// c.engine.GET("/ws/mp", c.official.HandleWebsocket)
+	// c.engine.GET("/ws/manage", c.official.HandleManageWebsocket)
+	// c.engine.POST("/api/mp/refresh_with_frontend", c.official.HandleRefreshOfficialAccountWithFrontend)
+	// c.engine.GET("/api/mp/ws_pool", c.official.HandleFetchOfficialAccountClients)
+	// 文件传输助手接口
+	c.engine.GET("/filehelper", c.filehelper.HandlePage)
+	c.engine.GET("/api/filehelper/qrcode", c.filehelper.HandleGetQRCode)
+	c.engine.GET("/api/filehelper/login/wait", c.filehelper.HandleWaitLogin)
+	c.engine.GET("/api/filehelper/status", c.filehelper.HandleGetStatus)
+	c.engine.GET("/api/filehelper/synccheck", c.filehelper.HandleSyncCheck)
+	c.engine.GET("/api/filehelper/sync", c.filehelper.HandleSyncMessages)
+	c.engine.GET("/api/filehelper/messages", c.filehelper.HandleGetMessages)
+	c.engine.POST("/api/filehelper/send", c.filehelper.HandleSendMessage)
+	c.engine.POST("/api/filehelper/logout", c.filehelper.HandleLogout)
+	c.engine.POST("/api/filehelper/parse_finder_feed", c.filehelper.HandleParseFinderFeed)
+	// 文件操作
+	c.engine.POST("/api/show_file", c.handleHighlightFileInFolder)
+	c.engine.POST("/api/open_file", c.handleHighlightFileInFolder)
+	c.engine.POST("/api/open_download_dir", c.handleOpenDownloadDir)
+	c.engine.POST("/api/open", c.handleOpenURL)
 	// 状态与 Hermes 下载任务接口
 	c.engine.GET("/ws/status", c.status_ws.HandleWebsocket)
 	c.engine.GET("/ws/admin", c.handlePlatformWorkflowWebsocket)

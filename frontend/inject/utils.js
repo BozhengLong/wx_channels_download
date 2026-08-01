@@ -134,13 +134,37 @@ var WXU = (() => {
     document.execCommand("copy");
     document.body.removeChild(textArea);
   }
+  // ── fluent logger (zerolog-style) ──────────────────────────────────
   /**
-   * @param {LogMsg} params
+   * LogBuilder 链式日志构造器，和 zerolog API 保持一致。
+   *   用法：WXU.log.Info().Str("key", val).Int("n", 1).Msg("描述")
    */
-  function __wx_log(params) {
+  class LogBuilder {
+    constructor(level) {
+      this._fields = {};
+      this._level = level;
+    }
+    Str(key, val) { this._fields[key] = val; return this; }
+    Int(key, val) { this._fields[key] = val; return this; }
+    Bool(key, val) { this._fields[key] = val; return this; }
+    Float(key, val) { this._fields[key] = val; return this; }
+    Msg(msg) {
+      const payload = { ...this._fields, msg, level: this._level };
+      console.log("[log]", payload);
+      request.post("/report", payload);
+    }
+  }
+
+  // WXU.log 同时是函数（兼容旧写法）和命名空间（fluent 风格）
+  /** @param {LogMsg} params - 旧写法，向前兼容 */
+  function Logger(params) {
     console.log("[log]", params);
     request.post("/report", { ...params, level: "info" });
   }
+  Logger.Info  = () => new LogBuilder("info");
+  Logger.Warn  = () => new LogBuilder("warn");
+  Logger.Error = () => new LogBuilder("error");
+  Logger.Debug = () => new LogBuilder("debug");
   /**
    * @param {ErrorMsg} params
    */
@@ -274,10 +298,7 @@ var WXU = (() => {
       show() {},
       hide() {},
       toggle() {},
-      async create(feed, opt) {
-        return [new Error("downloader not ready"), null];
-      },
-      async create_batch(feeds, opt) {
+      async create(feeds, opt) {
         return [new Error("downloader not ready"), null];
       },
     },
@@ -348,7 +369,7 @@ var WXU = (() => {
      * 提示相关
      */
     copy: __wx_copy,
-    log: __wx_log,
+    log: Logger,
     error: __wx_error,
     loading() {
       return __wx_loading();

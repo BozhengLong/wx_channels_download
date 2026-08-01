@@ -352,32 +352,54 @@ type duplicateConflict struct {
 // overwrite:   发现冲突时删除旧任务/文件，继续创建新任务
 // 默认:        返回 409 冲突
 func (c *APIClient) checkDuplicateV1(saveDir string, taskUniqueID string, resourceKeys []string, resourceNames []string, duplicate bool, overwrite bool) (bool, gin.H, error) {
+	c.logger.Info().
+		Str("save_dir", saveDir).
+		Str("task_unique_id", taskUniqueID).
+		Strs("resource_keys", resourceKeys).
+		Strs("resource_names", resourceNames).
+		Bool("duplicate", duplicate).
+		Bool("overwrite", overwrite).
+		Msg("checkDuplicateV1: 开始重复检查")
+
 	// 重复下载模式：允许重复创建，跳过冲突检查
 	if duplicate {
+		c.logger.Info().Msg("checkDuplicateV1: duplicate=true，跳过重复检查")
 		return false, nil, nil
 	}
 
 	var conflicts []duplicateConflict
 	var existingTaskID int
 
-	// 零、任务级重复检查：通过 task.unique_id 查找未完成任务
+	// 零、任务级重复检查：通过 task.unique_id 查找，任何状态都算重复
 	if taskUniqueID != "" {
 		var existingTask model.DownloadTaskV1
-		err := c.db.Where("unique_id = ? AND status NOT IN (?, ?, ?) AND deleted_at IS NULL",
-			taskUniqueID, model.TaskStatusFinished, model.TaskStatusFailed, model.TaskStatusCancelled).First(&existingTask).Error
+		err := c.db.Where("unique_id = ? AND deleted_at IS NULL",
+			taskUniqueID).First(&existingTask).Error
 		if err == nil {
+			c.logger.Info().
+				Int("existing_task_id", existingTask.Id).
+				Int("existing_task_status", existingTask.Status).
+				Str("task_unique_id", taskUniqueID).
+				Msg("checkDuplicateV1: 任务级重复 — 找到同名任务（不限状态）")
 			existingTaskID = existingTask.Id
 			conflicts = append(conflicts, duplicateConflict{
 				Type:        "task",
 				TaskID:      existingTask.Id,
 				ResourceKey: taskUniqueID,
 			})
+		} else {
+			c.logger.Info().
+				Str("task_unique_id", taskUniqueID).
+				Msg("checkDuplicateV1: 任务级检查通过，未发现重复任务")
 		}
+	} else {
+		c.logger.Info().Msg("checkDuplicateV1: task_unique_id 为空，跳过任务级重复检查")
 	}
 
 	// 1. 资源级重复检查：通过 unique_id 查找未完成任务中引用了相同资源的记录
 	for i, key := range resourceKeys {
 		if key == "" {
+			c.logger.Info().Int("resource_index", i).Str("resource_name", resourceNames[i]).Msg("checkDuplicateV1: 资源 unique_id 为空，跳过")
 			continue
 		}
 		var dup model.DownloadResource
@@ -388,12 +410,24 @@ func (c *APIClient) checkDuplicateV1(saveDir string, taskUniqueID string, resour
 			Where("download_task_v1.deleted_at IS NULL").
 			First(&dup).Error
 		if err == nil {
+			c.logger.Info().
+				Int("existing_task_id", dup.TaskId).
+				Str("resource_unique_id", key).
+				Str("resource_name", resourceNames[i]).
+				Int("resource_index", i).
+				Msg("checkDuplicateV1: 资源级重复 — 找到引用相同资源的未完成任务")
 			existingTaskID = dup.TaskId
 			conflicts = append(conflicts, duplicateConflict{
 				Type:        "resource",
 				TaskID:      dup.TaskId,
 				ResourceKey: resourceNames[i],
 			})
+		} else {
+			c.logger.Info().
+				Str("resource_unique_id", key).
+				Str("resource_name", resourceNames[i]).
+				Int("resource_index", i).
+				Msg("checkDuplicateV1: 资源级检查通过，未发现重复")
 		}
 	}
 
@@ -401,6 +435,10 @@ func (c *APIClient) checkDuplicateV1(saveDir string, taskUniqueID string, resour
 	for _, name := range resourceNames {
 		filePath := filepath.Join(saveDir, filepath.Base(name))
 		if fileInfo, err := os.Stat(filePath); err == nil && !fileInfo.IsDir() {
+			c.logger.Info().
+				Str("file_path", filePath).
+				Str("resource_name", name).
+				Msg("checkDuplicateV1: 文件级重复 — 输出文件已存在")
 			conflicts = append(conflicts, duplicateConflict{
 				Type:     "file",
 				FilePath: filePath,
@@ -410,27 +448,46 @@ func (c *APIClient) checkDuplicateV1(saveDir string, taskUniqueID string, resour
 
 	// 无冲突，继续创建
 	if len(conflicts) == 0 {
+		c.logger.Info().Msg("checkDuplicateV1: 无冲突，允许创建新任务")
 		return false, nil, nil
 	}
 
+	c.logger.Info().Int("conflict_count", len(conflicts)).Msg("checkDuplicateV1: 发现冲突")
+
 	// 覆盖模式：清理冲突后继续创建
 	if overwrite {
+		c.logger.Info().Msg("checkDuplicateV1: overwrite=true，清理冲突后继续创建")
 		for _, conflict := range conflicts {
 			switch conflict.Type {
 			case "task", "resource":
+				c.logger.Info().
+					Str("conflict_type", conflict.Type).
+					Int("task_id", conflict.TaskID).
+					Msg("checkDuplicateV1: 覆盖模式 — 删除已存在任务")
 				if err := c.deleteTaskWithFiles(conflict.TaskID); err != nil {
+					c.logger.Error().Err(err).Int("task_id", conflict.TaskID).Msg("checkDuplicateV1: 覆盖删除任务失败")
 					return false, nil, fmt.Errorf("覆盖已存在任务失败: %w", err)
 				}
 			case "file":
+				c.logger.Info().
+					Str("conflict_type", conflict.Type).
+					Str("file_path", conflict.FilePath).
+					Msg("checkDuplicateV1: 覆盖模式 — 删除已存在文件")
 				if err := os.Remove(conflict.FilePath); err != nil && !os.IsNotExist(err) {
+					c.logger.Error().Err(err).Str("file_path", conflict.FilePath).Msg("checkDuplicateV1: 覆盖删除文件失败")
 					return false, nil, fmt.Errorf("覆盖已存在文件失败: %w", err)
 				}
 			}
 		}
-		return false, nil, nil // 继续创建新任务
+		c.logger.Info().Msg("checkDuplicateV1: 覆盖清理完成，允许创建新任务")
+		return false, nil, nil
 	}
 
-	// 默认：返回 409
+	// 默认：返回业务码 409
+	c.logger.Warn().
+		Int("existing_task_id", existingTaskID).
+		Int("conflict_count", len(conflicts)).
+		Msg("checkDuplicateV1: 发现重复任务，返回业务码 409")
 	errResp := &DuplicateTaskError{}
 	if existingTaskID > 0 {
 		errResp.ExistingTaskID = existingTaskID
@@ -458,7 +515,7 @@ func (c *APIClient) deleteTaskWithFiles(taskID int) error {
 
 // createDownloadTaskV1Single 创建单个平台下载任务，返回结果数据或错误。
 func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (resp gin.H, retErr error) {
-	c.logger.Debug().Str("platform", body.Platform).Msg("开始处理单个下载任务创建请求")
+	c.logger.Info().Str("platform", body.Platform).Msg("开始处理单个下载任务创建请求")
 
 	var task model.DownloadTaskV1
 	defer func() {
@@ -493,11 +550,6 @@ func (c *APIClient) createDownloadTaskV1Single(body CreateDownloadTaskV1Body) (r
 		return nil, fmt.Errorf("准备保存目录失败: %w", err)
 	}
 
-	// suffix ".mp3" 等同于 convert_mp3: true
-	convertMP3 := body.Config.ConvertMP3 || strings.EqualFold(body.Config.Suffix, ".mp3")
-
-	body.Config.SavePath = saveDir
-	body.Config.ConvertMP3 = convertMP3
 	configJSON, err := json.Marshal(body.Config)
 	if err != nil {
 		return nil, fmt.Errorf("构建下载配置失败: %w", err)
@@ -680,10 +732,11 @@ func (c *APIClient) handleCreateDownloadTaskV1(ctx *gin.Context) {
 		data, err := c.createDownloadTaskV1Single(body)
 		if err != nil {
 			if errors.As(err, &duplicateErr) {
-				// 单个任务冲突：如果是单个请求则返回 409；批量请求中标记失败
+				// 单个任务冲突：返回业务码 409（HTTP 200），前端据此提示用户
 				if len(req.Objects) == 1 {
 					c.logger.Warn().Int("existing_task_id", duplicateErr.ExistingTaskID).Msg("POST /api/v1/download_task/create 任务冲突，已存在")
-					result.Err(ctx, duplicateErr.StatusCode(), duplicateErr.Error())
+					resp := gin.H{"existing_task_id": duplicateErr.ExistingTaskID}
+					result.ErrWithData(ctx, result.CodeDuplicateTask, duplicateErr.Error(), resp)
 					return
 				}
 				tasks = append(tasks, gin.H{"success": false, "error": err.Error(), "duplicate": true, "existing_task_id": duplicateErr.ExistingTaskID})

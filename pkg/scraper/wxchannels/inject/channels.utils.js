@@ -673,16 +673,7 @@ var WXBase64 = (() => {
           onClick() {
             const [err, profile] = WXU.check_feed_existing({ silence: true });
             if (err) return;
-            var spec = (() => {
-              if (WXU.config.defaultHighest) {
-                return null;
-              }
-              if (profile.spec[0]) {
-                return profile.spec[0].fileFormat;
-              }
-              return null;
-            })();
-            __wx_channels_handle_click_download__(spec, true);
+            __wx_channels_handle_click_download__({ suffix: '.mp3' });
             close_dropdown();
           },
         }),
@@ -714,7 +705,7 @@ var WXBase64 = (() => {
         new Timeless.ui.MenuItemCore({
           label: "原始视频",
           onClick() {
-            __wx_channels_handle_click_download__(null);
+            __wx_channels_handle_click_download__({ spec: null });
             close_dropdown();
           },
         }),
@@ -731,7 +722,9 @@ var WXBase64 = (() => {
               label: format_media_spec_short_label(spec),
               tooltip: format_media_spec_label(spec) || spec.fileFormat,
               onClick() {
-                __wx_channels_handle_click_download__(spec.fileFormat);
+                __wx_channels_handle_click_download__({
+                  spec: spec.fileFormat,
+                });
                 close_dropdown();
               },
             });
@@ -750,7 +743,10 @@ var WXBase64 = (() => {
     mount.className = "wx-download-dropdown-menu-root";
     mount.style.display = "contents";
     document.body.appendChild(mount);
-    Timeless.DOM.render(Timeless.weui.DropdownMenu({ store: dropdown$ }), mount);
+    Timeless.DOM.render(
+      Timeless.weui.DropdownMenu({ store: dropdown$ }),
+      mount,
+    );
 
     function set_reference() {
       dropdown$.setReference(
@@ -1016,7 +1012,9 @@ var WXBase64 = (() => {
   async function __wx_channels_download4(feed, opt) {
     console.log("__wx_channels_download4");
     if (!WXU.config.downloadInFrontend) {
-      var [err, data] = await WXU.downloader.create(feed, opt);
+      var something = await WXU.downloader.create([feed], opt);
+      console.log("after download create", something);
+      const [err, data] = something;
       if (err) {
         WXU.error({ msg: err.message });
         return;
@@ -1111,9 +1109,9 @@ var WXBase64 = (() => {
    * 所有下载功能统一先调用该方法
    * 由该方法分发到具体的 download 方法中
    * @param {string | null} spec 规格信息
-   * @param {boolean} mp3 是否转换为 MP3
+   * @param {string} [suffix] 后缀
    */
-  async function __wx_channels_handle_click_download__(spec, mp3) {
+  async function __wx_channels_handle_click_download__({ spec, suffix }) {
     const [err, feed] = WXU.check_feed_existing();
     if (err) return;
     const payload = { ...feed };
@@ -1124,9 +1122,8 @@ ${payload.original_url}
 ${payload.key || ""}`,
     });
     WXU.emit(WXU.Events.BeforeDownloadMedia, payload);
-    var suffix = ".mp4";
-    if (mp3) {
-      suffix = ".mp3";
+    if (!suffix) {
+      suffix = ".mp4";
     }
     if (payload.type === "picture") {
       suffix = ".zip";
@@ -1178,10 +1175,10 @@ ${payload.key || ""}`,
   }
   /** 下载视频封面 */
   async function __wx_channels_handle_download_cover() {
-    var [err, profile] = WXU.check_feed_existing();
+    var [err, feed] = WXU.check_feed_existing();
     if (err) return;
     if (!WXU.config.downloadInFrontend) {
-      var [err, data] = await WXU.downloader.create(profile, {
+      var [err, data] = await WXU.downloader.create([feed], {
         suffix: ".jpg",
       });
       if (err) {
@@ -1190,9 +1187,9 @@ ${payload.key || ""}`,
       }
       return;
     }
-    var url = profile.cover_url.replace(/^http:/, "https:");
+    var url = feed.cover_url.replace(/^http:/, "https:");
     var filename = WXU.build_filename(
-      profile,
+      feed,
       null,
       WXU.config.downloadFilenameTemplate,
     );
@@ -1214,18 +1211,9 @@ ${payload.key || ""}`,
 
   /** 下载图标 按钮，点击时的处理函数 */
   function __wx_download_btn_handler() {
-    const [err, profile] = WXU.check_feed_existing();
+    const [err, feed] = WXU.check_feed_existing();
     if (err) return;
-    var spec = (() => {
-      if (WXU.config.defaultHighest) {
-        return null;
-      }
-      if (Array.isArray(profile.spec) && profile.spec[0]) {
-        return profile.spec[0].fileFormat;
-      }
-      return null;
-    })();
-    __wx_channels_handle_click_download__(spec, false);
+    __wx_channels_handle_click_download__({});
   }
 
   Object.assign(WXU, {

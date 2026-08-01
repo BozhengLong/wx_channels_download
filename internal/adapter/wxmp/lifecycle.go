@@ -3,6 +3,7 @@ package wxmp
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/rs/zerolog"
 	"gorm.io/gorm"
@@ -107,7 +108,23 @@ func onDownloadFinished(db *gorm.DB, logger *zerolog.Logger, taskID int) {
 	ctx := context.Background()
 	if result, err := p.Run(ctx, pc); err != nil {
 		logger.Error().Err(err).Int("task_id", taskID).Msg("postprocess: pipeline failed")
+		markTaskFailed(db, logger, taskID, err)
 	} else if result != nil {
 		logger.Info().Int("task_id", taskID).Dur("duration", result.Duration).Msg("postprocess: pipeline completed")
+	}
+}
+
+// markTaskFailed 将任务标记为失败并写入错误信息到数据库。
+func markTaskFailed(db *gorm.DB, logger *zerolog.Logger, taskID int, err error) {
+	now := time.Now().UnixMilli()
+	if updateErr := db.Model(&model.DownloadTaskV1{}).Where("id = ?", taskID).
+		Updates(map[string]any{
+			"status":        model.TaskStatusFailed,
+			"error_message": err.Error(),
+			"updated_at":    now,
+		}).Error; updateErr != nil {
+		logger.Warn().Err(updateErr).Int("task_id", taskID).Msg("postprocess: 回写失败状态到数据库失败")
+	} else {
+		logger.Info().Int("task_id", taskID).Int("status", model.TaskStatusFailed).Msg("postprocess: 任务已标记为失败")
 	}
 }

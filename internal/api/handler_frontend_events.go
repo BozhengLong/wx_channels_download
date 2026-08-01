@@ -7,6 +7,7 @@ import (
 
 	"github.com/fatih/color"
 	"github.com/gin-gonic/gin"
+	"github.com/rs/zerolog"
 
 	scraper_wxchannels "wx_channel/pkg/scraper/wxchannels"
 	scraper_wxmp "wx_channel/pkg/scraper/wxmp"
@@ -70,6 +71,26 @@ func (c *APIClient) handleFrontendReport(ctx *gin.Context) {
 		result.Err(ctx, 400, err.Error())
 		return
 	}
+
+	// 写入日志文件——解析所有字段以支持前端 fluent logger 传入的任意 key=value
+	var extraFields map[string]interface{}
+	json.Unmarshal(body, &extraFields)
+	delete(extraFields, "level")
+	delete(extraFields, "msg")
+	delete(extraFields, "end")
+	delete(extraFields, "replace")
+	delete(extraFields, "ignore_prefix")
+	delete(extraFields, "prefix")
+
+	evt := c.logger.WithLevel(zerologLevel(data.Level)).
+		Str("source", "frontend").
+		Str("msg", data.Msg)
+	for k, v := range extraFields {
+		evt = evt.Interface(k, v)
+	}
+	evt.Msg("frontend report")
+
+	// 终端显示
 	if data.Level == "error" {
 		color.Red(fmt.Sprintf("[FRONTEND ERROR]%s\n", data.Msg))
 	} else {
@@ -89,6 +110,19 @@ func (c *APIClient) handleFrontendReport(ctx *gin.Context) {
 		}
 	}
 	result.Ok(ctx, nil)
+}
+
+func zerologLevel(level string) zerolog.Level {
+	switch level {
+	case "error":
+		return zerolog.ErrorLevel
+	case "warn":
+		return zerolog.WarnLevel
+	case "debug":
+		return zerolog.DebugLevel
+	default:
+		return zerolog.InfoLevel
+	}
 }
 
 // handleFrontendArticle handles official account article metadata posted from injected pages.

@@ -675,25 +675,29 @@ function DownloaderPanelViewModel(props = {}) {
   const createTaskReq = new Timeless.RequestCore(
     (params = {}) =>
       request.post("/api/v1/download_task/create_by_url", {
-        objects: [{
-          url: params.url,
-          filename: params.filename || "",
-          save_path: params.save_path || "",
-        }],
+        objects: [
+          {
+            url: params.url,
+            filename: params.filename || "",
+            save_path: params.save_path || "",
+          },
+        ],
       }),
     { client: http_client },
   );
   const createPlatformTaskReq = new Timeless.RequestCore(
     (params = {}) =>
       request.post("/api/v1/download_task/create", {
-        objects: [{
-          platform: params.platform || "",
-          content: params.content || {},
-          config: {
-            spec: params.spec || "",
-            download_cover: !!params.download_cover,
+        objects: [
+          {
+            platform: params.platform || "",
+            content: params.content || {},
+            config: {
+              spec: params.spec || "",
+              download_cover: !!params.download_cover,
+            },
           },
-        }],
+        ],
       }),
     { client: http_client },
   );
@@ -720,7 +724,6 @@ function DownloaderPanelViewModel(props = {}) {
       ]),
     { client: http_client },
   );
-
 
   const tasks_ = refarr([]);
   const task_count_ = ref(0);
@@ -2007,13 +2010,15 @@ function DownloaderPanelViewModel(props = {}) {
           if (code === 409) {
             // 409：任务已存在，弹出重复处理对话框
             duplicated_feed_prepare_download = {
-              objects: [{
-                platform: platform,
-                content: content,
-                config: {
-                  download_cover: create_platform_download_cover_.value,
+              objects: [
+                {
+                  platform: platform,
+                  content: content,
+                  config: {
+                    download_cover: create_platform_download_cover_.value,
+                  },
                 },
-              }],
+              ],
             };
             ui.createPlatformTaskPreviewDialog$.hide();
             ui.overwriteConfirmDialog$.show();
@@ -2223,7 +2228,6 @@ function DownloaderPanelViewModel(props = {}) {
       }
     },
     upsert(task, options) {
-      console.log("[]upsert task", task);
       if (!task || !task.id) {
         return;
       }
@@ -2333,41 +2337,16 @@ function DownloaderPanelViewModel(props = {}) {
       // }
       delete_delete_files_.as((prev) => !prev);
     },
-    async createDownloadTask(feed, opt = {}) {
-      console.log("[downloader.create]create", feed);
+    async createDownloadTask(feeds, opt = {}) {
+      WXU.log
+        .Info()
+        .Str("feed_count", feeds.length)
+        .Str("spec", opt.spec || "")
+        .Bool("overwrite", !!opt.overwrite)
+        .Bool("duplicate", !!opt.duplicate)
+        .Msg("[downloader.create]create");
       var requestBody = {
-        objects: [
-          {
-            platform: "wxchannels",
-            content: feed,
-            config: {
-              spec: opt.spec,
-              suffix: opt.suffix,
-              overwrite: !!opt.overwrite,
-              duplicate: !!opt.duplicate,
-            },
-          },
-        ],
-      };
-      var [err, data] = await WXU.request({
-        method: "POST",
-        url: WXEnv.apiOrigin + "/api/v1/download_task/create",
-        body: requestBody,
-      });
-      if (err && (err.code === 409 || err.status === 409)) {
-        duplicated_feed_prepare_download = requestBody;
-        ui.overwriteConfirmDialog$.show();
-        return [null, { skipped: true }];
-      }
-      WXU.downloader.show();
-      if (err) {
-        return [err, null];
-      }
-      return [null, data];
-    },
-    async createDownloadTaskBatch(feeds, opt = {}) {
-      var requestBody = {
-        objects: feeds.map(function (feed) {
+        objects: feeds.map((feed) => {
           return {
             platform: "wxchannels",
             content: feed,
@@ -2458,46 +2437,58 @@ function DownloaderPanelViewModel(props = {}) {
     overwriteConfirmDialog$: new Timeless.ui.DialogCore({
       async onOk() {
         const action = overwrite_.value.value;
+        WXU.log
+          .Info()
+          .Str("action", action || "")
+          .Msg("overwriteConfirmDialog: onOk 用户选择了操作类型");
         if (!action) {
+          WXU.log.Warn().Msg("overwriteConfirmDialog: action 为空，放弃重试");
           return;
         }
         if (!duplicated_feed_prepare_download) {
+          WXU.log
+            .Warn()
+            .Msg(
+              "overwriteConfirmDialog: duplicated_feed_prepare_download 为空，放弃重试",
+            );
           return;
         }
-        // 构造 V1 格式的请求体，将 overwrite/duplicate 放入每个 object 的 config 中
-        var body = duplicated_feed_prepare_download;
-        if (body.objects && Array.isArray(body.objects)) {
-          body = {
-            objects: body.objects.map(function (obj) {
-              return {
-                platform: obj.platform,
-                content: obj.content,
-                config: Object.assign({}, obj.config || {}, {
-                  overwrite: action === "overwrite",
-                  duplicate: action === "duplicate",
-                }),
-              };
-            }),
-          };
-        }
-        const r = await request.post("/api/v1/download_task/create", body);
-        if (r.error) {
-          var statusCode = r.error.status || r.error.code || 0;
-          if (statusCode === 409) {
-            WXU.error({ msg: r.error.message || "下载任务已存在" });
-          } else {
-            WXU.error({ msg: r.error.message });
-          }
+
+        const obj = duplicated_feed_prepare_download.objects[0];
+        const overwrite = action === "overwrite";
+        const duplicate = action === "duplicate";
+        WXU.log
+          .Info()
+          .Str("feed_id", obj.content.id || "")
+          .Str("action", action)
+          .Bool("overwrite", overwrite)
+          .Bool("duplicate", duplicate)
+          .Str("stored_config", JSON.stringify(obj.config))
+          .Msg("overwriteConfirmDialog: 准备重试创建下载任务");
+
+        const [err, data] = await methods.createDownloadTask([obj.content], {
+          spec: obj.config.spec,
+          suffix: obj.config.suffix,
+          overwrite,
+          duplicate,
+        });
+        if (err) {
+          WXU.log
+            .Error()
+            .Str("error", err.message || "")
+            .Int("code", err.code || 0)
+            .Msg("overwriteConfirmDialog: 重试创建下载任务失败");
+          WXU.error({ msg: err.message || "创建下载任务失败" });
           return;
         }
-        const taskResult = r.data && r.data.tasks && r.data.tasks[0];
-        if (taskResult && !taskResult.success) {
-          WXU.error({ msg: taskResult.error || "创建下载任务失败" });
+        if (data && data.skipped) {
+          WXU.log.Warn().Msg("overwriteConfirmDialog: 重试后仍返回 409 冲突");
           return;
         }
+
+        WXU.log.Info().Msg("overwriteConfirmDialog: 重试创建下载任务成功");
         duplicated_feed_prepare_download = null;
         ui.overwriteConfirmDialog$.hide();
-        WXU.downloader.show();
         await reloadTasks();
         return;
       },
@@ -2953,7 +2944,11 @@ function PreviewResourceTree(props) {
       each: computed(preview, (t) => {
         var tree = buildPreviewTree(t);
         var children = tree && tree.children ? tree.children : [];
-        console.log("build tree children", t, tree, children);
+        WXU.log
+          .Info()
+          .Int("task_id", t.task_id || 0)
+          .Int("children_count", children.length)
+          .Msg("build tree children");
         return children;
       }),
       render(node) {
@@ -3324,7 +3319,7 @@ function OverwriteDownloadConfirmDialog(props) {
   var selectedAction_ = props.store.state.overwrite;
 
   function select(actionValue) {
-    console.log("select overwrite type", actionValue);
+    WXU.log.Info().Str("action", actionValue).Msg("select overwrite type");
     selectedAction_.as({ value: actionValue });
   }
 
