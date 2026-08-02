@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -38,7 +39,11 @@ func NewHTTPDriver() *HTTPDriver {
 	return &HTTPDriver{
 		pool: pool,
 		stdHTTP: &http.Client{
-			Timeout: 5 * time.Second,
+			Transport: &http.Transport{
+				DialContext: (&net.Dialer{
+					Timeout: 5 * time.Second,
+				}).DialContext,
+			},
 		},
 	}
 }

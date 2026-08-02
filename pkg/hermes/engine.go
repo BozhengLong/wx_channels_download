@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sort"
 	"strconv"
 	"strings"
@@ -510,6 +511,11 @@ func (d *Engine) schedule(taskID int, job *job) {
 		defer func() {
 			if recovered := recover(); recovered != nil {
 				runErr = fmt.Errorf("下载协程异常退出: %v", recovered)
+				d.logger.Error().
+					Int("taskID", taskID).
+					Interface("panic", recovered).
+					Str("stack", string(debug.Stack())).
+					Msg("download goroutine panicked")
 			}
 		}()
 		runErr = d.run(taskID, job.ctx)
@@ -584,8 +590,10 @@ func (d *Engine) run(taskID int, ctx context.Context) error {
 	// 启动定时进度发射
 	progressTicker := time.NewTicker(d.progressEmitInterval)
 	defer progressTicker.Stop()
+	progressDone := make(chan struct{})
 	emitDone := make(chan struct{})
 	defer func() {
+		close(progressDone) // signal goroutine to exit on normal completion
 		<-emitDone
 	}()
 	go func() {
@@ -594,6 +602,9 @@ func (d *Engine) run(taskID int, ctx context.Context) error {
 			select {
 			case <-progressTicker.C:
 				d.emitProgress(taskID)
+			case <-progressDone:
+				d.emitProgress(taskID) // 最后发送一次最终进度
+				return
 			case <-ctx.Done():
 				d.emitProgress(taskID) // 最后发送一次最终进度
 				return
@@ -1567,6 +1578,7 @@ func (d *Engine) downloadFile(
 		if err := d.persistProgress(taskID, resourceID, segments[0].ID, downloaded, 0); err != nil {
 			return err
 		}
+		d.updateTracker(taskID, resourceID, downloaded, 0)
 		return nil
 	}
 	if !prepared.SupportsRange || downloaded < 0 || (prepared.Size > 0 && downloaded > prepared.Size) {
@@ -1761,16 +1773,25 @@ func (d *Engine) downloadSegments(
 
 	// Resume logic: if final file already exists with correct size, all segments are done.
 	if fi, statErr := os.Stat(filePath); statErr == nil && fi.Size() == fileSize {
+		d.updateTracker(taskID, resourceID, fileSize, 0)
+		states := make([]segmentProgress, len(segments))
+		for i, seg := range segments {
+			states[i] = segmentProgress{slot: i, downloaded: seg.Size, done: true}
+		}
+		_ = d.persistAggregate(taskID, resourceID, segments, states)
 		return nil
 	}
-	// Reset segment progress and clean stale segment files.
+	// Verify segment files match DB progress; reset only mismatched segments.
 	for i := range segments {
-		segments[i].Downloaded = 0
-		if err := d.store.UpdateSegmentProgress(segments[i].ID, 0); err != nil {
-			return fmt.Errorf("重置分片进度失败: %w", err)
-		}
 		segPath := fmt.Sprintf("%s.seg%d", filePath, segments[i].Index)
-		os.Remove(segPath)
+		fi, statErr := os.Stat(segPath)
+		if statErr != nil || fi.Size() != segments[i].Downloaded {
+			segments[i].Downloaded = 0
+			if err := d.store.UpdateSegmentProgress(segments[i].ID, 0); err != nil {
+				return fmt.Errorf("重置分片进度失败: %w", err)
+			}
+			os.Remove(segPath)
+		}
 	}
 
 	workerCtx, cancelWorkers := context.WithCancel(ctx)
@@ -2593,12 +2614,11 @@ func buildTemplateMeta(extra map[string]string, config map[string]any, currentNa
 // 返回合并后的 config map 和单独的 metadata map。
 func parseConfigAndMetadata(configJSON, metadataJSON string) (map[string]any, map[string]any) {
 	result := make(map[string]any)
-	var meta map[string]any
+	meta := make(map[string]any)
 	if configJSON != "" {
 		json.Unmarshal([]byte(configJSON), &result)
 	}
 	if metadataJSON != "" {
-		meta = make(map[string]any)
 		if json.Unmarshal([]byte(metadataJSON), &meta) == nil {
 			for k, v := range meta {
 				if _, exists := result[k]; !exists {
@@ -2606,6 +2626,13 @@ func parseConfigAndMetadata(configJSON, metadataJSON string) (map[string]any, ma
 				}
 			}
 		}
+	}
+	// Protect against json.Unmarshal setting maps to nil when input is "null".
+	if result == nil {
+		result = make(map[string]any)
+	}
+	if meta == nil {
+		meta = make(map[string]any)
 	}
 	return result, meta
 }
