@@ -39,6 +39,7 @@ func NewHTTPDriver() *HTTPDriver {
 	return &HTTPDriver{
 		pool: pool,
 		stdHTTP: &http.Client{
+			Timeout: 300 * time.Second,
 			Transport: &http.Transport{
 				DialContext: (&net.Dialer{
 					Timeout: 5 * time.Second,
