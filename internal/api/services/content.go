@@ -181,7 +181,6 @@ type ContentDownloadTaskRecord struct {
 	RootTaskID   int     `json:"root_task_id"`
 	RelationType string  `json:"relation_type,omitempty"`
 	Name         string  `json:"name"`
-	Title        string  `json:"title"`
 	PlatformID   string  `json:"platform_id"`
 	Status       int     `json:"status"`
 	SourceURL    string  `json:"source_url"`
@@ -357,7 +356,6 @@ func (s *ContentService) ListContents(options ContentListOptions) (*ContentListR
 					RootTaskID:   task.RootTaskID,
 					RelationType: task.RelationType,
 					Name:         task.Name,
-					Title:        task.Title,
 					PlatformID:   task.PlatformId,
 					Status:       task.Status,
 					SourceURL:    task.SourceURL,

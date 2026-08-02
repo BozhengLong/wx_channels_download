@@ -34,7 +34,6 @@ type DownloadTaskV1 struct {
 	RootTaskID   int     `gorm:"column:root_task_id;index:idx_download_task_v1_root" json:"root_task_id"`
 	RelationType string  `gorm:"column:relation_type" json:"relation_type,omitempty"`
 	Name         string  `gorm:"not null" json:"name"`
-	Title        string  `json:"title"`
 	PlatformId   string  `gorm:"not null" json:"platform_id"`
 	UniqueID     string  `gorm:"column:unique_id;index:idx_task_unique_id" json:"unique_id"`
 	Status       int     `gorm:"not null;default:0" json:"status"`

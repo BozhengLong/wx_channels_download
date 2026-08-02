@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
+
 	"wx_channel/pkg/testui/assert"
 	"wx_channel/pkg/testui/require"
 )
@@ -255,7 +257,7 @@ func (d *testHTTPDriver) Open(ctx context.Context, endpoint Endpoint, request Re
 	return resp.Body, nil
 }
 
-func (t *eventTracker) record(taskID int, event EventType) {
+func (t *eventTracker) record(taskID int, event EventType, _ *TaskProgress) {
 	t.mu.Lock()
 	t.events = append(t.events, event)
 	t.mu.Unlock()
@@ -301,7 +303,7 @@ func (t *eventTracker) waitFor(event EventType, timeout time.Duration) bool {
 // Tests
 // ---------------------------------------------------------------------------
 
-func newTestEngine(store Store, logger Logger, handler EventHandler, maxConcurrent int, filenameTemplate string) *Engine {
+func newTestEngine(store Store, logger *zerolog.Logger, handler EventHandler, maxConcurrent int, filenameTemplate string) *Engine {
 	engine := New(NewOpt{
 		Store:            store,
 		Logger:           logger,
@@ -317,7 +319,7 @@ func TestEngineSetEventHandler(t *testing.T) {
 	var gotTaskID int
 	var gotEvent EventType
 
-	engine.SetEventHandler(func(taskID int, event EventType) {
+	engine.SetEventHandler(func(taskID int, event EventType, _ *TaskProgress) {
 		gotTaskID = taskID
 		gotEvent = event
 	})
@@ -343,14 +345,16 @@ func TestEngineInfersExtensionFromContentTypeBeforeWriting(t *testing.T) {
 		SavePath:   saveDir,
 	}
 
-	changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name)
+	extensions := make(map[int]string)
+	changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name, extensions)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Equal(t, "cover.png", task.Name)
+	assert.Equal(t, "cover.tmp", task.Name)
+	assert.Equal(t, ".png", extensions[2])
 	assert.Equal(t, []OutputNameUpdate{{
 		TaskID:       1,
 		ResourceID:   2,
-		ResourceName: "cover.png",
+		ResourceName: "cover.tmp",
 	}}, store.outputNameUpdates())
 }
 
@@ -365,12 +369,13 @@ func TestEngineInfersExtensionFromContentTypeIgnoresUserExtension(t *testing.T) 
 		wantChanged bool
 		wantName    string
 	}{
-		{name: "video.mp4", contentType: "image/png", wantChanged: true, wantName: "video.mp4.png"},
+		{name: "video.mp4", contentType: "image/png", wantChanged: true, wantName: "video.mp4.tmp"},
 		{name: "video", contentType: "application/octet-stream", wantChanged: false, wantName: "video"},
-		{name: "playlist", contentType: "application/vnd.apple.mpegurl", wantChanged: true, wantName: "playlist.m3u8"},
+		{name: "playlist", contentType: "application/vnd.apple.mpegurl", wantChanged: true, wantName: "playlist.tmp"},
 	} {
 		task := &Task{ID: 1, ResourceID: 2, Name: testCase.name, SavePath: filepath.Join(t.TempDir(), testCase.name)}
-		changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: testCase.contentType}, "", task.Name)
+		extensions := make(map[int]string)
+		changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: testCase.contentType}, "", task.Name, extensions)
 		require.NoError(t, err)
 		assert.Equal(t, testCase.wantChanged, changed, testCase)
 		assert.Equal(t, testCase.wantName, task.Name)
@@ -387,7 +392,7 @@ func TestEngineDoesNotRenameResumedResource(t *testing.T) {
 		SavePath:   filepath.Join(t.TempDir(), "cover"),
 	}
 
-	changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name)
+	changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name, nil)
 	require.NoError(t, err)
 	assert.False(t, changed)
 	assert.Equal(t, "cover", task.Name)
@@ -407,13 +412,15 @@ func TestEngineInfersExtensionForLongFilenames(t *testing.T) {
 				SavePath:   filepath.Join(t.TempDir(), name),
 			}
 
-			changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name)
+			extensions := make(map[int]string)
+			changed, err := engine.processOutputFilename(task, "https://example.com/media", PreparedResource{ContentType: "image/png"}, "", task.Name, extensions)
 			require.NoError(t, err)
 			assert.True(t, changed)
-			assert.True(t, strings.HasSuffix(task.Name, ".png"))
+			assert.True(t, strings.HasSuffix(task.Name, ".tmp"))
+			assert.Equal(t, ".png", extensions[2])
 			assert.LessOrEqual(t, len(task.Name), 235)
 			if length <= 200 {
-				assert.Equal(t, length+len(".png"), len(task.Name))
+				assert.Equal(t, length+len(".tmp"), len(task.Name))
 			} else {
 				assert.Equal(t, 235, len(task.Name))
 			}
@@ -455,11 +462,13 @@ func TestEngineExtensionFallback(t *testing.T) {
 		Name:       "myfile",
 		SavePath:   t.TempDir(),
 	}
+	extensions := make(map[int]string)
 	changed, err := engine.processOutputFilename(task, "https://example.com/media",
-		PreparedResource{ContentType: ""}, ".mp4", task.Name)
+		PreparedResource{ContentType: ""}, ".mp4", task.Name, extensions)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Equal(t, "myfile.mp4", task.Name)
+	assert.Equal(t, "myfile.tmp", task.Name)
+	assert.Equal(t, ".mp4", extensions[2])
 }
 
 func TestEngineMagicBytesTakesPriorityOverFallback(t *testing.T) {
@@ -476,10 +485,12 @@ func TestEngineMagicBytesTakesPriorityOverFallback(t *testing.T) {
 	prepared := PreparedResource{
 		ProbeData: []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A},
 	}
-	changed, err := engine.processOutputFilename(task, "https://example.com/media", prepared, ".mp4", task.Name)
+	extensions := make(map[int]string)
+	changed, err := engine.processOutputFilename(task, "https://example.com/media", prepared, ".mp4", task.Name, extensions)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Equal(t, "photo.png", task.Name) // 应使用 magic bytes 结果，不是 fallback 的 .mp4
+	assert.Equal(t, "photo.tmp", task.Name) // 保存为 .tmp，扩展名由 finishTask 阶段重命名
+	assert.Equal(t, ".png", extensions[2])  // 应使用 magic bytes 结果，不是 fallback 的 .mp4
 }
 
 func TestEngineContentTypeTakesPriorityOverMagicBytes(t *testing.T) {
@@ -497,10 +508,12 @@ func TestEngineContentTypeTakesPriorityOverMagicBytes(t *testing.T) {
 		ContentType: "image/jpeg",
 		ProbeData:   []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}, // 实际是 PNG magic bytes
 	}
-	changed, err := engine.processOutputFilename(task, "https://example.com/media", prepared, "", task.Name)
+	extensions := make(map[int]string)
+	changed, err := engine.processOutputFilename(task, "https://example.com/media", prepared, "", task.Name, extensions)
 	require.NoError(t, err)
 	assert.True(t, changed)
-	assert.Equal(t, "file.jpg", task.Name) // Content-Type 优先
+	assert.Equal(t, "file.tmp", task.Name) // 保存为 .tmp，扩展名由 finishTask 阶段重命名
+	assert.Equal(t, ".jpg", extensions[2]) // Content-Type 优先
 }
 
 func TestEngine_RetriesEndpointPreparation(t *testing.T) {
@@ -1147,6 +1160,32 @@ func TestApplyFilenameTemplate_CurlyBraceSyntaxWithSubdirectory(t *testing.T) {
 	}
 	result := engine.applyFilenameTemplate(task, "https://example.com/video.mp4", meta)
 	assert.Equal(t, "AuthorName/video_1080p", result)
+}
+
+func TestApplyFilenameTemplate_CurlyBraceSyntaxWithSpacesAroundSeparator(t *testing.T) {
+	engine := newTestEngine(nil, nil, nil, 1, "")
+	task := &Task{
+		Name:             "video.mp4",
+		FilenameTemplate: "{{author}} / {{filename}}_{{spec}}",
+	}
+	meta := map[string]string{
+		"author":   "AuthorName",
+		"filename": "video",
+		"spec":     "1080p",
+	}
+	result := engine.applyFilenameTemplate(task, "https://example.com/video.mp4", meta)
+	assert.Equal(t, "AuthorName/video_1080p", result)
+}
+
+func TestApplyFilenameTemplate_JavascriptExpressionWithSpacesAroundSeparator(t *testing.T) {
+	engine := newTestEngine(nil, nil, nil, 1, "")
+	task := &Task{
+		ID:               42,
+		Name:             "video",
+		FilenameTemplate: "name + ' / ' + task_id",
+	}
+	result := engine.applyFilenameTemplate(task, "https://example.com/video.mp4", nil)
+	assert.Equal(t, "video/42", result)
 }
 
 func TestApplyFilenameTemplate_JavascriptExpressionWithoutCurlyBrace(t *testing.T) {

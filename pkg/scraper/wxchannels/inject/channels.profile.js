@@ -132,7 +132,7 @@
   WXU.onInit((data) => {
     my_username = data.mainFinderUsername;
   });
-  WXU.observe_node(".opr-area", () => {
+  WXU.observe_node({ selector: ".opr-area", container: "#app", onOk: () => {
     __wx_insert_batch_download_btn();
-  });
+  }});
 })();

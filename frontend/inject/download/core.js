@@ -4401,53 +4401,58 @@ function DownloaderPanelView(props) {
             ok() {
               return [
                 View({ class: "wx-dl-status-counts" }, [
-                  ...DOWNLOAD_STATUS_COUNT_ITEMS.map((item) => {
-                    return View(
-                      {
-                        role: "button",
-                        tabIndex: "0",
-                        attributes: {
-                          "aria-pressed": computed(active_status_, (status) =>
-                            status === item.key ? "true" : "false",
+                  For({
+                    each: DOWNLOAD_STATUS_COUNT_ITEMS,
+                    render(item) {
+                      return View(
+                        {
+                          role: "button",
+                          tabIndex: "0",
+                          attributes: {
+                            "aria-pressed": computed(
+                              active_status_,
+                              (status) =>
+                                status === item.key ? "true" : "false",
+                            ),
+                          },
+                          class: computed(active_status_, (status) =>
+                            [
+                              "wx-dl-status-count",
+                              "wx-dl-status-count-filter",
+                              status === item.key
+                                ? "wx-dl-status-count-active"
+                                : "",
+                              item.key === "error"
+                                ? "wx-dl-status-count-error"
+                                : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" "),
                           ),
-                        },
-                        class: computed(active_status_, (status) =>
-                          [
-                            "wx-dl-status-count",
-                            "wx-dl-status-count-filter",
-                            status === item.key
-                              ? "wx-dl-status-count-active"
-                              : "",
-                            item.key === "error"
-                              ? "wx-dl-status-count-error"
-                              : "",
-                          ]
-                            .filter(Boolean)
-                            .join(" "),
-                        ),
-                        onClick() {
-                          vm$.methods.setStatusFilter(item.key);
-                        },
-                        onKeyDown(e) {
-                          if (e.key === " " || e.key === "Enter") {
-                            e.preventDefault();
+                          onClick() {
                             vm$.methods.setStatusFilter(item.key);
-                          }
+                          },
+                          onKeyDown(e) {
+                            if (e.key === " " || e.key === "Enter") {
+                              e.preventDefault();
+                              vm$.methods.setStatusFilter(item.key);
+                            }
+                          },
                         },
-                      },
-                      [
-                        View({ class: "wx-dl-status-count-label" }, [
-                          item.label,
-                        ]),
-                        View({ class: "wx-dl-status-count-value" }, [
-                          computed(status_counts_, (counts) => {
-                            return String(
-                              get_download_status_count(counts, item),
-                            );
-                          }),
-                        ]),
-                      ],
-                    );
+                        [
+                          View({ class: "wx-dl-status-count-label" }, [
+                            item.label,
+                          ]),
+                          View({ class: "wx-dl-status-count-value" }, [
+                            computed(status_counts_, (counts) => {
+                              return String(
+                                get_download_status_count(counts, item),
+                              );
+                            }),
+                          ]),
+                        ],
+                      );
+                    },
                   }),
                 ]),
               ];

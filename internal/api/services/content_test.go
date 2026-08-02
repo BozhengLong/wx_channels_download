@@ -94,7 +94,6 @@ func TestContentServiceListContentsPaginatesAndLoadsAccounts(t *testing.T) {
 		RootTaskID:   101,
 		RelationType: model.TaskRelationDiscovered,
 		Name:         "较早的视频.mp4",
-		Title:        "较早的视频",
 		PlatformId:   "wxchannels",
 		Status:       model.TaskStatusFinished,
 		SourceURL:    "https://example.com/old-video",

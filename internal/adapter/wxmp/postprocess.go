@@ -11,25 +11,17 @@ import (
 	"strings"
 
 	"github.com/PuerkitoBio/goquery"
+	"github.com/rs/zerolog"
 	"gorm.io/gorm"
 
 	"wx_channel/internal/database/model"
 	"wx_channel/internal/pipeline"
 )
 
-// PostProcessPipeline 构建文章后处理管道：assemble_html → finalize
-func (h *handler) PostProcessPipeline(pc *pipeline.Context) *pipeline.Pipeline {
-	builder := pipeline.NewBuilder("wxmp_postprocess").
-		Add("assemble_html", assembleHTMLNode).
-		Add("finalize", finalizeNode)
-
-	builder.Chain("assemble_html", "finalize")
-	return builder.Build()
-}
-
-// assembleHTMLNode 解析 content HTML，将图片 URL 替换为本地下载文件名，包装为完整 HTML 文档
-// 对于图集类型（biz_type=2），直接从已下载的图片资源生成图集 HTML
-var assembleHTMLNode = pipeline.NewFuncNode("assemble_html", "assemble_html", func(ctx context.Context, pc *pipeline.Context) error {
+// AssembleHTMLNode parses content HTML, replaces image URLs with local downloaded filenames,
+// and wraps it as a complete HTML document. For album type (biz_type=2), generates gallery
+// HTML directly from downloaded image resources.
+var AssembleHTMLNode = pipeline.NewFuncNode("assemble_html", "assemble_html", func(ctx context.Context, pc *pipeline.Context) error {
 	savePath, _ := pc.Values["save_path"].(string)
 	if savePath == "" {
 		return fmt.Errorf("缺少 save_path")
@@ -40,6 +32,16 @@ var assembleHTMLNode = pipeline.NewFuncNode("assemble_html", "assemble_html", fu
 	}
 	taskID, _ := pc.Values["task_id"].(int)
 	bizType, _ := pc.Values["biz_type"].(int)
+
+	log, _ := pc.Values["logger"].(zerolog.Logger)
+	infof := func(msg string, args ...interface{}) {
+		log.Info().Int("task_id", taskID).Msg(fmt.Sprintf(msg, args...))
+	}
+	warnf := func(msg string, args ...interface{}) {
+		log.Warn().Int("task_id", taskID).Msg(fmt.Sprintf(msg, args...))
+	}
+
+	infof("assemble_html: savePath=%q taskName=%q bizType=%d", savePath, taskName, bizType)
 
 	var bodyHTML string
 
@@ -55,6 +57,7 @@ var assembleHTMLNode = pipeline.NewFuncNode("assemble_html", "assemble_html", fu
 			Order("merge_order ASC").Find(&imageResources).Error; err != nil {
 			return fmt.Errorf("加载图片资源失败: %w", err)
 		}
+		infof("assemble_html: 图集模式，加载到 %d 张图片资源", len(imageResources))
 
 		var galleryBuilder strings.Builder
 		contentHTML, _ := pc.Values["content_html"].(string)
@@ -86,44 +89,84 @@ var assembleHTMLNode = pipeline.NewFuncNode("assemble_html", "assemble_html", fu
 			Order("merge_order ASC").Find(&imageResources).Error; err != nil {
 			return fmt.Errorf("加载图片资源失败: %w", err)
 		}
+		infof("assemble_html: 文章模式，从DB加载到 %d 张图片资源 (kind=\"image\")", len(imageResources))
+		for i, res := range imageResources {
+			infof("assemble_html: DB图片[%d] id=%d name=%q merge_order=%d", i, res.Id, res.Name, res.MergeOrder)
+		}
 
-		// Build map: MD5 hash → resource.Name (with hermes-assigned extension)
+		// Build map: MD5 hash → resource.Name (strip directory prefix and template suffix)
+		// Original resource name is just the MD5 hash (e.g. "644ac3fe..."). After filenameTemplate
+		// (e.g. "{{author}}/{{filename}}_{{spec}}"), the name becomes "author/hash_.jpg".
+		// We need to extract just the hash part to match against image URLs.
 		md5ToName := make(map[string]string, len(imageResources))
 		for _, res := range imageResources {
-			base := res.Name
-			if ext := filepath.Ext(res.Name); ext != "" {
-				base = res.Name[:len(res.Name)-len(ext)]
-			}
-			md5ToName[base] = res.Name
+			filename := filepath.Base(res.Name) // "hash_.jpg"
+			ext := filepath.Ext(filename)       // ".jpg"
+			filenameWithoutExt := strings.TrimSuffix(filename, ext) // "hash_"
+			// Strip trailing "_" from filenameTemplate pattern ({{filename}}_{{spec}})
+			filenameWithoutExt = strings.TrimSuffix(filenameWithoutExt, "_") // "hash"
+			md5ToName[filenameWithoutExt] = res.Name
+			infof("assemble_html: md5ToName[%q] = %q (from DB name=%q)", filenameWithoutExt, res.Name, res.Name)
 		}
+
+		infof("assemble_html: md5ToName 构建完成，共 %d 个条目", len(md5ToName))
 
 		doc, err := goquery.NewDocumentFromReader(strings.NewReader(contentHTML))
 		if err != nil {
 			return fmt.Errorf("解析 content HTML 失败: %w", err)
 		}
 
+		embeddedNames := make(map[string]bool) // resource names embedded as base64
+		totalImgs := 0
+		matchedImgs := 0
+		dataURIImgs := 0
+		filenameFallbackImgs := 0
 		doc.Find("img").Each(func(i int, s *goquery.Selection) {
+			totalImgs++
 			imgURL := s.AttrOr("data-src", "")
+			srcAttr := "data-src"
 			if imgURL == "" {
 				imgURL = s.AttrOr("src", "")
+				srcAttr = "src"
 			}
 			imgURL = normalizeImageURL(imgURL)
 			if imgURL == "" {
+				warnf("assemble_html: img[%d] 无有效URL (data-src和src均为空)", i)
 				return
 			}
 
 			hash := md5.Sum([]byte(imgURL))
 			hashStr := hex.EncodeToString(hash[:])
+			infof("assemble_html: img[%d] URL=%q attr=%s → hash=%s", i, imgURL, srcAttr, hashStr)
+
 			if name, ok := md5ToName[hashStr]; ok {
-				dataURI := imageToDataURI(filepath.Join(savePath, name))
+				matchedImgs++
+				filePath := filepath.Join(savePath, name)
+				dataURI := imageToDataURI(filePath)
+
 				if dataURI != "" {
 					s.SetAttr("src", dataURI)
+					dataURIImgs++
+					embeddedNames[name] = true
+					infof("assemble_html: img[%d] ✓ base64内嵌成功 (file=%s size=%d)",
+						i, name, len(dataURI))
 				} else {
 					s.SetAttr("src", name)
+					filenameFallbackImgs++
+					warnf("assemble_html: img[%d] ✗ base64读取失败 , 降级为文件名引用 (file=%s path=%s)",
+						i, name, filePath)
 				}
 				s.RemoveAttr("data-src")
+			} else {
+				warnf("assemble_html: img[%d] ✗ 未匹配到本地资源 (URL=%q hash=%q, md5ToName keys=%v)",
+					i, imgURL, hashStr, mapKeys(md5ToName))
 			}
 		})
+
+		infof("assemble_html: 统计 total_imgs=%d matched=%d data_uri=%d filename_fallback=%d unmatched=%d embedded_names=%v",
+			totalImgs, matchedImgs, dataURIImgs, filenameFallbackImgs, totalImgs-matchedImgs, mapKeysBool(embeddedNames))
+
+		pc.Values["embedded_resource_names"] = embeddedNames
 
 		bodyHTML, err = doc.Find("body").Html()
 		if err != nil {
@@ -136,16 +179,25 @@ var assembleHTMLNode = pipeline.NewFuncNode("assemble_html", "assemble_html", fu
 	if bizType == 2 {
 		fullHTML = assembleAlbumFullHTML(taskName, bodyHTML)
 	} else {
-		fullHTML = assembleFullHTML(taskName, bodyHTML)
+		fullHTML = AssembleFullHTML(taskName, bodyHTML)
 	}
 
-	// Ensure output file has .html extension
-	if !strings.HasSuffix(taskName, ".html") {
-		taskName += ".html"
+	// Ensure output file has .html extension.
+	// Sanitize task name to replace "/" which can appear in titles (e.g. "简中/繁中")
+	// and would break filepath.Join by creating unintended subdirectories.
+	var outputPath string
+	if outFile, _ := pc.Values["output_file"].(string); outFile != "" {
+		outputPath = outFile
+	} else {
+		safeName := strings.ReplaceAll(taskName, "/", "-")
+		if !strings.HasSuffix(safeName, ".html") {
+			safeName += ".html"
+		}
+		outputPath = filepath.Join(savePath, safeName)
 	}
-	outputPath := filepath.Join(savePath, taskName)
 
-	if err := os.MkdirAll(savePath, 0755); err != nil {
+	dir := filepath.Dir(outputPath)
+	if err := os.MkdirAll(dir, 0755); err != nil {
 		return fmt.Errorf("创建输出目录失败: %w", err)
 	}
 	if err := os.WriteFile(outputPath, []byte(fullHTML), 0644); err != nil {
@@ -156,46 +208,8 @@ var assembleHTMLNode = pipeline.NewFuncNode("assemble_html", "assemble_html", fu
 	return nil
 })
 
-// finalizeNode 更新 task 和 resource 的 name
-var finalizeNode = pipeline.NewFuncNode("finalize", "finalize", func(ctx context.Context, pc *pipeline.Context) error {
-	db, _ := pc.Values["db"].(*gorm.DB)
-	if db == nil {
-		return fmt.Errorf("缺少 db")
-	}
-	taskID, ok := pc.Values["task_id"].(int)
-	if !ok {
-		return fmt.Errorf("缺少 task_id")
-	}
-	finalHTML, _ := pc.Values["final_html"].(string)
-	if finalHTML == "" {
-		return fmt.Errorf("缺少 final_html")
-	}
-
-	// Update task name
-	var task model.DownloadTaskV1
-	if err := db.Where("id = ?", taskID).First(&task).Error; err == nil {
-		htmlName := filepath.Base(finalHTML)
-		if task.Name != htmlName {
-			db.Model(&task).Update("name", htmlName)
-		}
-	}
-
-	// Create an HTML resource entry for the generated HTML file
-	htmlRelPath := filepath.Base(finalHTML)
-	htmlResource := model.DownloadResource{
-		TaskId:     taskID,
-		Name:       htmlRelPath,
-		Kind:       "html",
-		UniqueID:   fmt.Sprintf("%d_html", taskID),
-		MergeOrder: 0,
-	}
-	db.Create(&htmlResource)
-
-	return nil
-})
-
-// assembleFullHTML 将 body HTML 包装为完整的独立 HTML 文档
-func assembleFullHTML(title, bodyHTML string) string {
+// AssembleFullHTML wraps body HTML into a complete standalone HTML document.
+func AssembleFullHTML(title, bodyHTML string) string {
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html>
 <html lang="zh-CN">
@@ -257,6 +271,24 @@ func mimeByExtension(ext string) string {
 	}
 }
 
+// mapKeys returns the keys of a map[string]string as a slice for debug logging.
+func mapKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+// mapKeysBool returns the keys of a map[string]bool as a slice for debug logging.
+func mapKeysBool(m map[string]bool) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
 func escapeHTMLStr(s string) string {
 	s = strings.ReplaceAll(s, "&", "&amp;")
 	s = strings.ReplaceAll(s, "<", "&lt;")
@@ -265,7 +297,8 @@ func escapeHTMLStr(s string) string {
 	return s
 }
 
-// assembleAlbumFullHTML 将图集 body HTML 包装为完整 HTML 文档，使用居中画廊布局
+// assembleAlbumFullHTML wraps album body HTML into a complete HTML document
+// using a centered gallery layout.
 func assembleAlbumFullHTML(title, bodyHTML string) string {
 	var b strings.Builder
 	b.WriteString(`<!DOCTYPE html>

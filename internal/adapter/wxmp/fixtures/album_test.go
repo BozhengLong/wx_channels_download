@@ -107,7 +107,6 @@ func TestBuildDownloadTask_FromAlbumFixture(t *testing.T) {
 	testui.AssertStrictEqual(t, "DownloadTaskV1", &model.DownloadTaskV1{
 		ContentId:    &expectedAlbumContentID,
 		Name:         "比女孩成熟，比女人天真🖤",
-		Title:        "比女孩成熟，比女人天真🖤",
 		UniqueID:     "MzMwNDA3NDg2MQ==",
 		PlatformId:   "wxmp",
 		Status:       model.TaskStatusWaiting,
@@ -138,7 +137,6 @@ func TestBuildDownloadTask_FromAlbumFixture_WithSuffix(t *testing.T) {
 	testui.AssertStrictEqual(t, "DownloadTaskV1", &model.DownloadTaskV1{
 		ContentId:    &expectedAlbumContentID,
 		Name:         "比女孩成熟，比女人天真🖤",
-		Title:        "比女孩成熟，比女人天真🖤",
 		UniqueID:     "MzMwNDA3NDg2MQ==_html",
 		PlatformId:   "wxmp",
 		Status:       model.TaskStatusWaiting,

@@ -487,6 +487,109 @@ CREATE TABLE IF NOT EXISTS `content_article` (
   `is_original` INTEGER NOT NULL DEFAULT 0
 );
 
+-- 直播内容扩展表 (ContentLive)
+CREATE TABLE IF NOT EXISTS `content_live` (
+  `content_id` TEXT PRIMARY KEY,
+  `duration` INTEGER,
+  `stream_url` TEXT,
+  `cover_width` INTEGER,
+  `cover_height` INTEGER,
+  `viewer_count` INTEGER,
+  `format` TEXT,
+  `bitrate` INTEGER,
+  `size` INTEGER,
+  `metadata` TEXT
+);
+
+-- 小说内容扩展表 (ContentNovel)
+CREATE TABLE IF NOT EXISTS `content_novel` (
+  `content_id` TEXT PRIMARY KEY,
+  `author_name` TEXT,
+  `word_count` INTEGER,
+  `chapter_count` INTEGER,
+  `volume_count` INTEGER,
+  `series_name` TEXT,
+  `is_finished` INTEGER,
+  `content_text` TEXT,
+  `content_html` TEXT
+);
+
+-- 图集/相册内容扩展表 (ContentAlbum)
+CREATE TABLE IF NOT EXISTS `content_album` (
+  `content_id` TEXT PRIMARY KEY,
+  `image_count` INTEGER,
+  `images` TEXT,
+  `cover_width` INTEGER,
+  `cover_height` INTEGER,
+  `format` TEXT,
+  `description` TEXT
+);
+
+-- 播客内容扩展表 (ContentPodcast)
+CREATE TABLE IF NOT EXISTS `content_podcast` (
+  `content_id` TEXT PRIMARY KEY,
+  `duration` INTEGER,
+  `bitrate` INTEGER,
+  `format` TEXT,
+  `sample_rate` INTEGER,
+  `artist` TEXT,
+  `series_name` TEXT,
+  `episode_number` INTEGER,
+  `season_number` INTEGER,
+  `size` INTEGER
+);
+
+-- 文档内容扩展表 (ContentDocument)
+CREATE TABLE IF NOT EXISTS `content_document` (
+  `content_id` TEXT PRIMARY KEY,
+  `page_count` INTEGER,
+  `file_format` TEXT,
+  `file_size` INTEGER,
+  `author_name` TEXT,
+  `word_count` INTEGER,
+  `isbn` TEXT,
+  `publisher` TEXT,
+  `language` TEXT
+);
+
+-- 课程内容扩展表 (ContentCourse)
+CREATE TABLE IF NOT EXISTS `content_course` (
+  `content_id` TEXT PRIMARY KEY,
+  `duration` INTEGER,
+  `instructor` TEXT,
+  `series_name` TEXT,
+  `episode_number` INTEGER,
+  `total_episodes` INTEGER,
+  `platform_name` TEXT,
+  `chapter_count` INTEGER
+);
+
+-- 漫画内容扩展表 (ContentComic)
+CREATE TABLE IF NOT EXISTS `content_comic` (
+  `content_id` TEXT PRIMARY KEY,
+  `chapter_number` INTEGER,
+  `volume_number` INTEGER,
+  `series_name` TEXT,
+  `page_count` INTEGER,
+  `author_name` TEXT,
+  `artist_name` TEXT,
+  `format` TEXT,
+  `is_finished` INTEGER,
+  `reading_direction` TEXT
+);
+
+-- 帖子/动态内容扩展表 (ContentPost)
+CREATE TABLE IF NOT EXISTS `content_post` (
+  `content_id` TEXT PRIMARY KEY,
+  `content_text` TEXT,
+  `reply_count` INTEGER,
+  `repost_count` INTEGER,
+  `quote_count` INTEGER,
+  `language` TEXT,
+  `mentions_json` TEXT,
+  `hashtags_json` TEXT
+);
+
 -- 内容与帐号关联表 (多对多) - 记录内容归属的帐号
 CREATE TABLE IF NOT EXISTS `content_account` (
   `content_id` TEXT NOT NULL,
@@ -590,8 +693,6 @@ CREATE TABLE IF NOT EXISTS `download_task_v1` (
   `platform_id` TEXT NOT NULL DEFAULT '',
   `unique_id` TEXT,
   `status` INTEGER NOT NULL DEFAULT 0,
-  `save_path` TEXT NOT NULL,
-  `title` TEXT,
   `source_url` TEXT,
   `cover_url` TEXT,
   `cover_width` TEXT,

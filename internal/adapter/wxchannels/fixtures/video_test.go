@@ -209,7 +209,6 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 	expectedTask := model.DownloadTaskV1{
 		ContentId:   &expectedVideoContentID,
 		Name:        "讨厌我有什么用 有本事弄死我",
-		Title:       "讨厌我有什么用 有本事弄死我",
 		PlatformId:  "wxchannels",
 		UniqueID:    "14962486294771997060",
 		Status:      model.TaskStatusWaiting,
@@ -311,7 +310,6 @@ func TestBuildDownloadTask_FromContent_WithSpecAndSuffix(t *testing.T) {
 	testui.AssertStrictEqual(t, "DownloadTaskV1", model.DownloadTaskV1{
 		ContentId:   &expectedVideoContentID,
 		Name:        "讨厌我有什么用 有本事弄死我",
-		Title:       "讨厌我有什么用 有本事弄死我",
 		PlatformId:  "wxchannels",
 		UniqueID:    "14962486294771997060_xWT111_mp3",
 		Status:      model.TaskStatusWaiting,

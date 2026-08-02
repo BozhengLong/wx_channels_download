@@ -106,7 +106,7 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	coverMergeOrder := 100 + len(imageResources)
 	coverResource := model.DownloadResource{
 		Name:       title + "_cover.jpg",
-		Kind:       "cover",
+		Kind:       "image",
 		UniqueID:   externalID + "_cover",
 		MergeOrder: coverMergeOrder,
 		Extra:      extraJSON,
@@ -119,19 +119,28 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 	}
 
 	// HTML content resource (content_noencode saved as .html file)
+	htmlName := title
+	if config.Suffix != "" {
+		htmlName = title + "." + strings.TrimPrefix(strings.TrimSpace(config.Suffix), ".")
+	}
 	htmlResource := model.DownloadResource{
-		Name:       title + ".html",
+		Name:       htmlName,
 		Kind:       "html",
 		UniqueID:   externalID + "_html",
 		MergeOrder: 0,
 		Extra:      extraJSON,
+	}
+	htmlEndpoint := model.DownloadEndpoint{
+		Protocol: "inline",
+		URL:      data.ContentNoencode,
+		Enabled:  1,
 	}
 
 	// Build resources list: html first, then content images, then cover
 	resources := make([]*types.ResourceInfo, 0, len(imageResources)+2)
 	resources = append(resources, &types.ResourceInfo{
 		DownloadResource: htmlResource,
-		Endpoints:        nil,
+		Endpoints:        []model.DownloadEndpoint{htmlEndpoint},
 	})
 	for _, r := range imageResources {
 		resources = append(resources, r)
@@ -145,7 +154,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		Task: &model.DownloadTaskV1{
 			ContentId:    &content.Id,
 			Name:         title,
-			Title:        content.Title,
 			UniqueID:     buildDownloadTaskUniqueID(externalID, config.Suffix),
 			PlatformId:   PlatformID,
 			Status:       model.TaskStatusWaiting,
@@ -165,7 +173,7 @@ func buildDownloadTaskUniqueID(externalID, suffix string) string {
 	suffix = strings.TrimSpace(suffix)
 	suffix = strings.TrimPrefix(suffix, ".")
 	if suffix == "" {
-		return externalID
+		return externalID + "_html"
 	}
 	return externalID + "_" + suffix
 }

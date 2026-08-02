@@ -55,6 +55,16 @@ type DownloadTaskFileRecord struct {
 	Error        string  `json:"error"`
 }
 
+// DownloadTaskStats 各状态下载任务的数量统计。
+type DownloadTaskStats struct {
+	Total       int `json:"total"`
+	Downloading int `json:"downloading"`
+	Paused      int `json:"paused"`
+	Waiting     int `json:"waiting"`
+	Finished    int `json:"finished"`
+	Error       int `json:"error"`
+}
+
 func taskProgressPercent(downloaded, total int64, status int) float64 {
 	if status == model.TaskStatusFinished {
 		return 100
@@ -258,6 +268,7 @@ func (c *APIClient) buildDownloadTaskRecords(tasks []model.DownloadTaskV1) ([]Do
 				Error:        fileError,
 			})
 		}
+		effectiveStatus := computeEffectiveTaskStatus(task.Status, files)
 		records = append(records, DownloadTaskRecord{
 			ID:           task.Id,
 			ContentID:    task.ContentId,
@@ -267,7 +278,7 @@ func (c *APIClient) buildDownloadTaskRecords(tasks []model.DownloadTaskV1) ([]Do
 			ChildCount:   childCountByTask[task.Id],
 			Name:         task.Name,
 			PlatformID:   task.PlatformId,
-			Status:       task.Status,
+			Status:       effectiveStatus,
 			SourceURL:    task.SourceURL,
 			CoverURL:     task.CoverURL,
 			CoverWidth:   task.CoverWidth,
@@ -278,7 +289,7 @@ func (c *APIClient) buildDownloadTaskRecords(tasks []model.DownloadTaskV1) ([]Do
 			Size:         totalSize,
 			Downloaded:   downloadedByTask[task.Id],
 			Speed:        speedByTask[task.Id],
-			Progress:     taskProgressPercent(downloadedByTask[task.Id], totalSize, task.Status),
+			Progress:     taskProgressPercent(downloadedByTask[task.Id], totalSize, effectiveStatus),
 			Error:        errorMessage,
 			Files:        files,
 			FileCount:    len(files),
@@ -294,4 +305,34 @@ func mapResourceTaskStatus(status int) int {
 		return model.TaskStatusFinished
 	}
 	return model.TaskStatusDownloading
+}
+
+func computeEffectiveTaskStatus(dbStatus int, files []DownloadTaskFileRecord) int {
+	switch dbStatus {
+	case model.TaskStatusPaused, model.TaskStatusFailed,
+		model.TaskStatusCancelled, model.TaskStatusMerging:
+		return dbStatus
+	}
+	if len(files) == 0 {
+		return dbStatus
+	}
+	allFinished := true
+	hasDownloading := false
+	for _, f := range files {
+		switch f.Status {
+		case "finished":
+		case "downloading":
+			hasDownloading = true
+			allFinished = false
+		default:
+			allFinished = false
+		}
+	}
+	if allFinished {
+		return model.TaskStatusFinished
+	}
+	if hasDownloading {
+		return model.TaskStatusDownloading
+	}
+	return model.TaskStatusWaiting
 }

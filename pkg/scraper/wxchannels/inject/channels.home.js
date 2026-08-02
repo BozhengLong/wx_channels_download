@@ -51,17 +51,18 @@ async function __wx_insert_download_btn_to_home_page() {
   }
 }
 
-WXU.observe_node(
-  ".slides-item",
-  function () {
+WXU.observe_node({
+  selector: ".slides-item",
+  container: "#app",
+  onOk: function () {
     __wx_insert_download_btn_to_home_page();
   },
-  function () {
+  onError: function () {
     __wx_render_sider_tools();
   },
-);
+});
 
-WXU.observe_node(".slides-scroll", function ($scroll_view) {
+WXU.observe_node({ selector: ".slides-scroll", container: "#app", onOk: function ($scroll_view) {
   // console.log("[feed.js].slides-scroll found, setting up MutationObserver");
   var observer = new MutationObserver(function (mutations) {
     mutations.forEach(function (mutation) {
@@ -106,7 +107,7 @@ WXU.observe_node(".slides-scroll", function ($scroll_view) {
     }
   });
   observer.observe($scroll_view, { childList: true, subtree: true });
-});
+}});
 
 WXU.onDOMContentLoaded(function () {
   var error_tip_timer = setTimeout(() => {

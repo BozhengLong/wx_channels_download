@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
+	"time"
 
 	"wx_channel/pkg/clawreq"
 	"wx_channel/pkg/hermes"
@@ -17,18 +17,30 @@ import (
 
 // HTTPDriver 是 HTTP/HTTPS 协议驱动，使用 clawreq (CycleTLS) 提供
 // Chrome 112 的 JA3/uTLS 指纹，避免被风控识别为 Go HTTP 客户端。
+// 使用客户端池支持并发 HTTP Range 请求，消除单客户端互斥锁带来的串行瓶颈。
 type HTTPDriver struct {
-	mu     sync.Mutex
-	client *clawreq.Client
+	pool    chan *clawreq.Client
+	stdHTTP *http.Client
 }
+
+const httpDriverPoolSize = 3
 
 // NewHTTPDriver 创建新的 HTTP 协议驱动实例。
 func NewHTTPDriver() *HTTPDriver {
-	client, _ := clawreq.New(clawreq.Config{
-		Profile:         clawreq.ProfileChrome,
-		FollowRedirects: true,
-	})
-	return &HTTPDriver{client: client}
+	pool := make(chan *clawreq.Client, httpDriverPoolSize)
+	for i := 0; i < httpDriverPoolSize; i++ {
+		client, _ := clawreq.New(clawreq.Config{
+			Profile:         clawreq.ProfileChrome,
+			FollowRedirects: true,
+		})
+		pool <- client
+	}
+	return &HTTPDriver{
+		pool: pool,
+		stdHTTP: &http.Client{
+			Timeout: 5 * time.Second,
+		},
+	}
 }
 
 // Protocols 返回该驱动支持的协议标识符。
@@ -76,35 +88,66 @@ func (d *HTTPDriver) Prepare(ctx context.Context, endpoint hermes.Endpoint) (her
 }
 
 // Open 根据 ReadRequest 下载资源并返回可读数据流。
-// clawreq 会缓冲完整响应体，适用于公众号文章等中小型资源。
+// 对于 Range 请求（分片下载），使用 net/http 标准库直接发起请求，返回
+// resp.Body 实现流式读取，从而在上层下载循环中产生实时进度事件。
+// 对于非 Range 请求，仍使用 clawreq 以保留浏览器指纹。
 func (d *HTTPDriver) Open(ctx context.Context, endpoint hermes.Endpoint, request hermes.ReadRequest) (io.ReadCloser, error) {
-	var opts []clawreq.RequestOption
 	if request.UseRange {
-		opts = append(opts, clawreq.WithHeader("Range", fmt.Sprintf("bytes=%d-%d", request.OffsetStart, request.OffsetEnd)))
+		return d.openRange(ctx, endpoint, request)
+	}
+	return d.openFull(ctx, endpoint)
+}
+
+// openRange 使用 net/http 标准库发起 Range 请求，返回流式 resp.Body。
+// WeChat CDN 的 Range 请求无需浏览器指纹伪装，用标准库即可获得实时进度。
+func (d *HTTPDriver) openRange(ctx context.Context, endpoint hermes.Endpoint, request hermes.ReadRequest) (io.ReadCloser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.URL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", request.OffsetStart, request.OffsetEnd))
+	req.Header.Set("Accept-Encoding", "identity")
+	req.Header.Set("Accept", "*/*")
+	for key, value := range endpoint.Headers {
+		req.Header.Set(key, value)
+	}
+	if endpoint.Cookies != "" {
+		req.Header.Set("Cookie", endpoint.Cookies)
 	}
 
-	resp, err := d.do(ctx, endpoint, opts...)
+	resp, err := d.stdHTTP.Do(req)
 	if err != nil {
 		return nil, err
 	}
 
-	if request.UseRange {
-		if resp.StatusCode != http.StatusPartialContent {
-			return nil, fmt.Errorf("服务器不支持请求范围，状态码 %d", resp.StatusCode)
-		}
-		start, end, _, ok := parseContentRange(resp.Header.Get("Content-Range"))
-		if !ok || start != request.OffsetStart || end > request.OffsetEnd {
-			return nil, errors.New("服务器返回的 Content-Range 与请求不匹配")
-		}
-	} else if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("服务器返回错误状态码: %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusPartialContent {
+		resp.Body.Close()
+		return nil, fmt.Errorf("服务器不支持请求范围，状态码 %d", resp.StatusCode)
+	}
+	start, end, _, ok := parseContentRange(resp.Header.Get("Content-Range"))
+	if !ok || start != request.OffsetStart || end > request.OffsetEnd {
+		resp.Body.Close()
+		return nil, errors.New("服务器返回的 Content-Range 与请求不匹配")
 	}
 
+	return resp.Body, nil
+}
+
+// openFull 使用 clawreq 下载完整资源（非 Range），保留浏览器指纹。
+func (d *HTTPDriver) openFull(ctx context.Context, endpoint hermes.Endpoint) (io.ReadCloser, error) {
+	resp, err := d.do(ctx, endpoint)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("服务器返回错误状态码: %d", resp.StatusCode)
+	}
 	return io.NopCloser(bytes.NewReader(resp.Body)), nil
 }
 
 // do 发送 GET 请求。覆盖默认 Accept 头（去掉 image/webp），
 // 避免 WeChat CDN 等服务器将图片转码为 webp 格式。
+// 使用客户端池支持并发 HTTP 请求，每个 goroutine 从池中获取独立客户端。
 func (d *HTTPDriver) do(ctx context.Context, endpoint hermes.Endpoint, opts ...clawreq.RequestOption) (*clawreq.Response, error) {
 	allOpts := make([]clawreq.RequestOption, 0, len(opts)+len(endpoint.Headers)+3)
 	allOpts = append(allOpts, clawreq.WithHeader("Accept-Encoding", "identity"))
@@ -117,9 +160,9 @@ func (d *HTTPDriver) do(ctx context.Context, endpoint hermes.Endpoint, opts ...c
 	}
 	allOpts = append(allOpts, opts...)
 
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.client.Do(ctx, "GET", endpoint.URL, nil, allOpts...)
+	client := <-d.pool
+	defer func() { d.pool <- client }()
+	return client.Do(ctx, "GET", endpoint.URL, nil, allOpts...)
 }
 
 func parseContentRange(value string) (start, end, total int64, ok bool) {

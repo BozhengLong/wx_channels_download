@@ -96,7 +96,6 @@ func (h *handler) BuildDownloadTask(contentJSON json.RawMessage, configRaw json.
 		task := &model.DownloadTaskV1{
 			ContentId:  &contentID,
 			Name:       title,
-			Title:      content.Title,
 			UniqueID:   BuildDownloadTaskUniqueID(content.ExternalId, config),
 			PlatformId: PlatformID,
 			Status:     model.TaskStatusWaiting,

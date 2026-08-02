@@ -164,7 +164,7 @@ function __wx_attach_live_download_dropdown_menu(trigger, options) {
     }
   }
 
-  WXU.observe_node(".host__info .extra", function ($elm) {
+  WXU.observe_node({ selector: ".host__info .extra", container: "#app", onOk: function ($elm) {
     if (__wx_live_download_btn) {
       return;
     }
@@ -176,7 +176,7 @@ function __wx_attach_live_download_dropdown_menu(trigger, options) {
     $elm.insertBefore($btn, relative_node);
     __wx_live_download_btn = $btn;
     __wx_setup_live_btn();
-  });
+  }});
 
   async function handleLoaded(profile, data) {
     if (!data) {

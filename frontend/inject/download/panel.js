@@ -83,7 +83,7 @@ function DownloaderEntry(props) {
   }
   let mounted = false;
   if (window.location.pathname === "/web/pages/profile") {
-    WXU.observe_node(".page-profile", () => {
+    WXU.observe_node({ selector: ".page-profile", container: "#app", onOk: () => {
       var $page = document.querySelector(".page-profile");
       if (mounted) return;
       if (!$page) return;
@@ -93,11 +93,11 @@ function DownloaderEntry(props) {
         "z-index: 999; position: fixed; right: 40px; top: 36px;";
       insert_downloader($box, $btn_wrap);
       mounted = true;
-    });
+    }});
   } else if (window.location.hostname === "mp.weixin.qq.com") {
     //
   } else {
-    WXU.observe_node(".home-header", () => {
+    WXU.observe_node({ selector: ".home-header", container: "#app", onOk: () => {
       var $header = document.querySelector(".home-header");
       console.log("[DOWNLOADER]insert_downloader", mounted, $header);
       if (mounted) return;
@@ -111,6 +111,6 @@ function DownloaderEntry(props) {
       var $download_panel_button = Icons.download_btn7();
       insert_downloader($btn_wrap, $download_panel_button);
       mounted = true;
-    });
+    }});
   }
 })();

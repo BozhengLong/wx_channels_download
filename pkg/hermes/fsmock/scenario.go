@@ -19,7 +19,7 @@ type EventTracker struct {
 }
 
 // Record stores an event.
-func (t *EventTracker) Record(taskID int, event hermes.EventType) {
+func (t *EventTracker) Record(taskID int, event hermes.EventType, _ *hermes.TaskProgress) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.Events = append(t.Events, event)
@@ -197,7 +197,7 @@ func SingleFileHTTPTask(id int, name string, saveDir string, url string) *hermes
 		Name:       name,
 		SavePath:   saveDir,
 		ResourceID: id * 100,
-		URL:        url,
+		Endpoints:  []hermes.Endpoint{{URL: url}},
 	}
 }
 

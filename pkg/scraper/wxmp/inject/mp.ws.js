@@ -434,9 +434,6 @@
     document.body.classList.add("wx-officialaccount-download-menu-mounted");
     var $wraps = document.querySelectorAll(".interaction_bar");
     var $container = $wraps[$wraps.length - 1];
-    // if (window.cgiDataNew.page_type === 2) {
-    //   $container = $wraps[0];
-    // }
     const no_container = !$container || !$container.lastElementChild;
     console.log("[mp.ws.js]before if (no_container", $container, no_container);
     if (no_container) {
@@ -618,17 +615,21 @@
     }
     report_article_loaded();
     console.log("[wxmp.ws.js]before observe_node .interaction_bar");
-    WXU.observe_node(".interaction_bar", (node) => {
-      console.log(
-        "[wxmp.ws.js]observe_node callback",
-        node,
-        document.querySelectorAll(".interaction_bar"),
-      );
-      if (__download_btn_inserted) {
-        return;
-      }
-      __download_btn_inserted = true;
-      insert_download_button();
+    WXU.observe_node({
+      selector: ".interaction_bar",
+      container: "body",
+      onOk(node) {
+        console.log(
+          "[wxmp.ws.js]observe_node callback",
+          node,
+          document.querySelectorAll(".interaction_bar"),
+        );
+        if (__download_btn_inserted) {
+          return;
+        }
+        __download_btn_inserted = true;
+        insert_download_button();
+      },
     });
   }
   var __download_btn_inserted = false;

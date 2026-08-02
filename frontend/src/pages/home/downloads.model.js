@@ -853,6 +853,21 @@ export function DownloadTaskPanelModel(props) {
 
   function handleWSMessage(message) {
     if (!message || !message.type) return;
+    if (message.type === "task_stats") {
+      const stats = message.stats;
+      if (stats) {
+        status_counts_.as({
+          total: Number(stats.total || 0),
+          running: Number(stats.downloading || 0),
+          queued: Number(stats.waiting || 0),
+          done: Number(stats.finished || 0),
+          error: Number(stats.error || 0),
+          paused: Number(stats.paused || 0),
+        });
+        total_.as(Number(stats.total || 0));
+      }
+      return;
+    }
     if (message.type === "task_upsert") {
       const tasks = message.tasks;
       if (tasks && tasks.length) {

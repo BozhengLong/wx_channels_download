@@ -86,7 +86,7 @@ func TestToContent_FromArticleFixture(t *testing.T) {
 }
 
 func TestBuildDownloadTask_FromContent(t *testing.T) {
-	raw, _ := articleFixture(t)
+	raw, data := articleFixture(t)
 	contentJSON := json.RawMessage(raw)
 
 	h := registry.Get(wxmp.PlatformID)
@@ -148,7 +148,6 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 		Task: &model.DownloadTaskV1{
 			ContentId:    &expectedArticleContentID,
 			Name:         "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
-			Title:        "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
 			UniqueID:     "MzkyNjQ2NjI2NA==_html",
 			PlatformId:   "wxmp",
 			Status:       model.TaskStatusWaiting,
@@ -166,6 +165,11 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 					MergeOrder: 0,
 					Extra:      extraJSON,
 				},
+				Endpoints: []model.DownloadEndpoint{{
+					Protocol: "inline",
+					URL:      data.ContentNoencode,
+					Enabled:  1,
+				}},
 			},
 			{
 				DownloadResource: model.DownloadResource{
@@ -245,7 +249,7 @@ func TestBuildDownloadTask_FromContent(t *testing.T) {
 }
 
 func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
-	raw, _ := articleFixture(t)
+	raw, data := articleFixture(t)
 	contentJSON := json.RawMessage(raw)
 
 	h := registry.Get(wxmp.PlatformID)
@@ -279,7 +283,6 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 		Task: &model.DownloadTaskV1{
 			ContentId:    &expectedArticleContentID,
 			Name:         "自定义文件名",
-			Title:        "fingerprintjs/fingerprintjs，我用了两周，说说真实感受",
 			UniqueID:     "MzkyNjQ2NjI2NA==_html",
 			PlatformId:   "wxmp",
 			Status:       model.TaskStatusWaiting,
@@ -298,6 +301,11 @@ func TestBuildDownloadTask_WithCustomConfig(t *testing.T) {
 					MergeOrder: 0,
 					Extra:      extraJSON,
 				},
+				Endpoints: []model.DownloadEndpoint{{
+					Protocol: "inline",
+					URL:      data.ContentNoencode,
+					Enabled:  1,
+				}},
 			},
 			{
 				// 2. content_noencode 中的图片

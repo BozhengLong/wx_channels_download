@@ -109,9 +109,7 @@ var WXU = (() => {
     this._flushing = false;
   }
   LogTransport.prototype.enqueue = function (entry) {
-    if (
-      LOG_LEVEL_VALUES[entry.level] < LOG_LEVEL_VALUES[this.cfg.minLevel]
-    ) {
+    if (LOG_LEVEL_VALUES[entry.level] < LOG_LEVEL_VALUES[this.cfg.minLevel]) {
       return;
     }
     entry._retries = 0;
@@ -175,7 +173,7 @@ var WXU = (() => {
     entry._retries = retries + 1;
     var delay = Math.min(
       this.cfg.baseRetryMs * Math.pow(2, retries),
-      this.cfg.maxRetryMs
+      this.cfg.maxRetryMs,
     );
     var self = this;
     setTimeout(function () {
@@ -283,12 +281,9 @@ var WXU = (() => {
    *   用法：WXU.log.Info().Str("key", val).Int("n", 1).Msg("描述")
    */
   // ── shared log transport instance ──────────────────────────────
-  var logTransport = new LogTransport(
-    function (entry) {
-      return reqs.report.run(entry);
-    },
-    LOG_CFG,
-  );
+  var logTransport = new LogTransport(function (entry) {
+    return reqs.report.run(entry);
+  }, LOG_CFG);
 
   class LogBuilder {
     constructor(level, transport) {
@@ -325,10 +320,18 @@ var WXU = (() => {
     console.log("[log]", params);
     logTransport.enqueue(Object.assign({ level: "info" }, params));
   }
-  Logger.Info = function () { return new LogBuilder("info", logTransport); };
-  Logger.Warn = function () { return new LogBuilder("warn", logTransport); };
-  Logger.Error = function () { return new LogBuilder("error", logTransport); };
-  Logger.Debug = function () { return new LogBuilder("debug", logTransport); };
+  Logger.Info = function () {
+    return new LogBuilder("info", logTransport);
+  };
+  Logger.Warn = function () {
+    return new LogBuilder("warn", logTransport);
+  };
+  Logger.Error = function () {
+    return new LogBuilder("error", logTransport);
+  };
+  Logger.Debug = function () {
+    return new LogBuilder("debug", logTransport);
+  };
   /**
    * @param {ErrorMsg} params
    */
@@ -556,10 +559,10 @@ var WXU = (() => {
     // create_dropdown_menu: __wx_create_dropdown_menu,
     // create_popover: __wx_create_popover,
     fetch: __wx_fetch,
-    observe_node(selector, cb, error_cb) {
+    observe_node({ selector, container, onOk, onError }) {
       var $existing = document.querySelector(selector);
       if ($existing) {
-        cb($existing);
+        onOk($existing);
         return;
       }
       var observer = new MutationObserver((mutations, obs) => {
@@ -569,14 +572,12 @@ var WXU = (() => {
               if (node.nodeType === 1) {
                 if (node.matches(selector) || node.querySelector(selector)) {
                   clearTimeout(timer);
-                  cb(
+                  onOk(
                     node.matches(selector)
                       ? node
                       : node.querySelector(selector),
                   );
-                  if (document.querySelector(selector)) {
-                    obs.disconnect();
-                  }
+                  obs.disconnect();
                 }
               }
             });
@@ -584,36 +585,25 @@ var WXU = (() => {
         });
       });
       var timer = null;
-      if (error_cb) {
+      if (onError) {
         timer = setTimeout(() => {
           observer.disconnect();
-          error_cb();
+          onError();
         }, 5000);
       }
-      // var timer2 = setInterval(() => {
-      //   var $existing = document.querySelector(selector);
-      //   if (!$existing) {
-      //     return;
-      //   }
-      //   cb($existing);
-      //   clearInterval(timer2);
-      //   observer.disconnect();
-      // }, 600);
       function startObserve() {
-        const $root = document.getElementById("app");
+        var $root = typeof container === "string"
+          ? document.querySelector(container)
+          : (container || null);
         if (!$root) {
-          return;
+          $root = document.body || document.documentElement;
         }
         observer.observe($root, {
           childList: true,
           subtree: true,
         });
       }
-      if (document.readyState === "complete") {
-        startObserve();
-      } else {
-        WXU.onWindowLoaded(startObserve);
-      }
+      startObserve();
     },
     /**
      * @param {{ url: string; method: 'GET' | 'POST'; body?: any }} opt

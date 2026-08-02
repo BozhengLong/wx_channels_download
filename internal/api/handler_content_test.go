@@ -68,7 +68,6 @@ func TestHandleCompatContentListUsesPageParameters(t *testing.T) {
 		ContentId:  &firstContentID,
 		RootTaskID: 51,
 		Name:       "first.mp4",
-		Title:      "第一页之外",
 		PlatformId: "test",
 		Status:     model.TaskStatusDownloading,
 		SourceURL:  "https://example.com/first",

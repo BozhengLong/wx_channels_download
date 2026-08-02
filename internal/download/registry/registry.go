@@ -7,7 +7,6 @@ import (
 	"sync"
 
 	"wx_channel/internal/download/types"
-	"wx_channel/internal/pipeline"
 )
 
 // PlatformHandler 平台处理器接口。
@@ -21,11 +20,6 @@ type PlatformHandler interface {
 	// configJSON: 平台自定义下载配置 JSON（目录、文件名、清晰度、覆盖策略等）
 	// Content 和 Account 嵌入在返回的 DownloadTaskResult 中。
 	BuildDownloadTask(contentJSON json.RawMessage, configJSON json.RawMessage) (*types.DownloadTaskResult, error)
-}
-
-// PostProcessor 后处理接口。平台处理器可选实现此接口，根据上下文配置返回后处理管道。
-type PostProcessor interface {
-	PostProcessPipeline(pc *pipeline.Context) *pipeline.Pipeline
 }
 
 var (

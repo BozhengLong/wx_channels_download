@@ -34,6 +34,7 @@ import (
 type APIClient struct {
 	downloader  *hermes.Engine
 	hookManager *hermes.HookManager
+	broadcaster *taskBroadcaster
 	// official      *officialaccount.OfficialAccountClient
 	// channels      *channels.ChannelsClient
 	status_ws    *download.StatusHub
@@ -114,14 +115,16 @@ func NewAPIClient(cfg *APIConfig, parent_logger *zerolog.Logger, db *gorm.DB, st
 
 	apiClient.downloader = hermes.New(hermes.NewOpt{
 		Store:            &dbTaskStore{db: db, logger: &logger},
-		Logger:           &zerologAdapter{logger: &logger},
+		// SpeedLimit: 10 * 1024,
+		Logger:           &logger,
 		MaxConcurrent:    cfg.MaxRunning,
 		FilenameTemplate: cfg.FilenameTemplate,
 		BasePath:         cfg.DownloadDir,
 	})
-	apiClient.downloader.SetEventHandler(func(taskID int, event hermes.EventType) {
+	apiClient.broadcaster = newTaskBroadcaster()
+	apiClient.downloader.SetEventHandler(func(taskID int, event hermes.EventType, progress *hermes.TaskProgress) {
 		logger.Debug().Int("task_id", taskID).Str("event", string(event)).Msg("Hermes task event")
-		apiClient.broadcastDownloadTaskUpsert([]int{taskID})
+		apiClient.broadcaster.notify(apiClient, taskID, event, progress)
 		if event == hermes.EventFinished && apiClient.bus != nil {
 			go func() {
 				apiClient.bus.Publish(events.DownloadTaskFinished{TaskID: taskID})
@@ -132,6 +135,10 @@ func NewAPIClient(cfg *APIConfig, parent_logger *zerolog.Logger, db *gorm.DB, st
 	apiClient.downloader.SetHooks(hookManager)
 	apiClient.downloader.RegisterProtocol(protocol.NewHTTPDriver())
 	apiClient.downloader.RegisterProtocol(protocol.NewStreamDriver())
+	apiClient.downloader.RegisterProtocol(protocol.NewInlineDriver())
+
+	// Set up composite postprocessor for platform-specific post-download processing
+	apiClient.downloader.SetPostprocessor(NewPlatformPostprocessor(db, logger, cfg.DownloadDir))
 
 	status_ws.OnConnected = func(wsClient *download.StatusWSClient) {
 		data, err := json.Marshal(APIClientWSMessage{
@@ -412,23 +419,6 @@ func (s *dbTaskStore) debug(format string, args ...interface{}) {
 var _ hermes.Store = (*dbTaskStore)(nil)
 var _ hermes.OutputNameStore = (*dbTaskStore)(nil)
 
-// zerologAdapter wraps zerolog.Logger to implement hermes.Logger.
-type zerologAdapter struct {
-	logger *zerolog.Logger
-}
-
-func (z *zerologAdapter) Info(format string, args ...interface{}) {
-	z.logger.Info().Msgf(format, args...)
-}
-
-func (z *zerologAdapter) Warn(format string, args ...interface{}) {
-	z.logger.Warn().Msgf(format, args...)
-}
-
-func (z *zerologAdapter) Error(format string, args ...interface{}) {
-	z.logger.Error().Msgf(format, args...)
-}
-
 func (s *dbTaskStore) LoadTask(taskID int) (*hermes.Task, error) {
 	var task model.DownloadTaskV1
 	if err := s.db.Where("id = ?", taskID).First(&task).Error; err != nil {
@@ -480,6 +470,7 @@ func (s *dbTaskStore) LoadTask(taskID int) (*hermes.Task, error) {
 		resourceInfos = append(resourceInfos, hermes.Resource{
 			ID:           resource.Id,
 			Name:         resource.Name,
+			Kind:         resource.Kind,
 			ResourceType: resource.ResourceType,
 			Endpoints:    resourceEndpoints,
 			Extra:        extra,
@@ -488,9 +479,9 @@ func (s *dbTaskStore) LoadTask(taskID int) (*hermes.Task, error) {
 	primary := resourceInfos[0]
 	return &hermes.Task{
 		ID:         task.Id,
-		Name:       primary.Name,
-		URL:        primary.Endpoints[0].URL,
+		Name:       task.Name,
 		ResourceID: primary.ID,
+		Platform:   task.PlatformId,
 		Endpoints:  primary.Endpoints,
 		Resources:  resourceInfos,
 		Config:     task.ConfigJSON,

@@ -14,11 +14,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
-	"wx_channel/pkg/util"
-
 	"github.com/dop251/goja"
+	"github.com/rs/zerolog"
+
+	"wx_channel/pkg/util"
 )
 
 // EventType 下载器事件类型。
@@ -72,14 +74,14 @@ type Endpoint struct {
 }
 
 // Task 下载器需要的任务信息（由外部通过 LoadTask 提供）。
-// URL 和 ResourceID 保留用于兼容旧的 store；新实现优先使用 Endpoints。
+// ResourceID 用于标识当前正在处理的资源，在多资源下载时传递资源级上下文。
 type Task struct {
 	ID               int
 	Name             string
 	SavePath         string
 	FilenameTemplate string
-	URL              string
 	ResourceID       int
+	Platform         string    // PlatformId from DB, used by postprocessor for platform routing
 	Endpoints        []Endpoint
 	Resources        []Resource
 	Config           string // ConfigJSON from DB, download configuration for hooks
@@ -90,6 +92,7 @@ type Task struct {
 type Resource struct {
 	ID           int
 	Name         string
+	Kind         string // "html", "image", "video", etc.
 	ResourceType string // "FILE" | "STREAM"
 	Endpoints    []Endpoint
 	Extra        map[string]string // 用户自定义字段，与下载无关，透传到 hook
@@ -115,16 +118,31 @@ type Segment struct {
 	Downloaded  int64
 }
 
-// Logger is a simple structured logging interface used by Engine
-// for lifecycle messages. Nil means no-op.
-type Logger interface {
-	Info(format string, args ...interface{})
-	Warn(format string, args ...interface{})
-	Error(format string, args ...interface{})
+// EventHandler 接收任务生命周期和进度事件。
+// progress 为 nil 时表示非进度事件（如 started, finished, failed 等）。
+type EventHandler func(taskID int, event EventType, progress *TaskProgress)
+
+// TaskProgress carries the current aggregate download progress, computed
+// entirely from in-memory state without database queries.
+type TaskProgress struct {
+	TotalSize      int64              `json:"total_size"`
+	Downloaded     int64              `json:"downloaded"`
+	Speed          int64              `json:"speed"`
+	ResourceCount  int                `json:"resource_count"`
+	Resources      []ResourceProgress `json:"resources"`
+	Keepalive      bool               `json:"-"` // true when emitted as keepalive (no real progress change)
 }
 
-// EventHandler 接收任务生命周期和进度事件。
-type EventHandler func(taskID int, event EventType)
+// ResourceProgress carries a single resource's download progress.
+type ResourceProgress struct {
+	ID           int    `json:"id"`
+	Name         string `json:"name,omitempty"`
+	Kind         string `json:"kind,omitempty"`
+	ResourceType string `json:"resource_type,omitempty"`
+	Size         int64  `json:"size"`
+	Downloaded   int64  `json:"downloaded"`
+	Speed        int64  `json:"speed"`
+}
 
 type segmentProgress struct {
 	slot       int
@@ -202,21 +220,78 @@ type OutputNameStore interface {
 	UpdateOutputName(update OutputNameUpdate) error
 }
 
+// Postprocessor defines platform-specific post-download processing.
+// Called by Engine after all resources download, before .tmp renaming and DB updates.
+type Postprocessor interface {
+	Process(ctx context.Context, info *PostprocessInfo) error
+}
+
+// PostprocessInfo provides postprocessing context.
+type PostprocessInfo struct {
+	TaskID    int
+	TaskName  string
+	SavePath  string
+	Config    map[string]any
+	Metadata  map[string]any
+	Resources []PostprocessResource
+}
+
+// PostprocessResource describes one downloaded resource for postprocessing.
+type PostprocessResource struct {
+	ID           int
+	Name         string            // Current filename
+	Kind         string            // "video", "image", "html", etc.
+	ResourceType string            // "FILE", "STREAM"
+	Extra        map[string]string // Platform metadata (decode_key, etc.)
+	TargetExt    string            // Correct final extension (e.g., ".mp4")
+	FilePath     string            // Absolute path to downloaded file
+}
+
 // Engine 是协议无关的有限资源下载调度器。
 // FILE 和 COLLECTION 由同一任务调度，STREAM 由录制调度器处理。
 type Engine struct {
-	mu               sync.Mutex
-	eventMu          sync.RWMutex
-	maxConcurrent    int
-	sem              chan struct{}
-	jobs             map[int]*job
-	store            Store
-	logger           Logger
-	onEvent          EventHandler
-	drivers          map[string]ProtocolDriver
-	filenameTemplate string
-	hooks            *HookManager
-	basePath         string // absolute download root directory
+	mu                  sync.Mutex
+	eventMu             sync.RWMutex
+	maxConcurrent       int
+	sem                 chan struct{}
+	jobs                map[int]*job
+	store               Store
+	logger              zerolog.Logger
+	onEvent             EventHandler
+	drivers             map[string]ProtocolDriver
+	filenameTemplate    string
+	hooks               *HookManager
+	basePath            string // absolute download root directory
+	postprocessor       Postprocessor
+	progressMu          sync.Mutex
+	progressCache       map[int]*progressTracker // keyed by task ID
+	progressEmitInterval time.Duration           // interval for periodic progress emission
+	speedLimit           int64                    // per-segment download speed limit (bytes/sec), 0 means no limit
+	segmentConcurrency   int                      // max concurrent segments per resource, 0 means unlimited (legacy)
+}
+
+// progressTracker holds in-memory progress for all resources of a task.
+type progressTracker struct {
+	mu                   sync.Mutex
+	resources            map[int]*resourceTracker
+	order                []int // resource IDs in merge_order
+	lastEmitDownloaded   int64     // last emitted total downloaded, used to skip duplicate broadcasts
+	lastEmitSpeed        int64     // last emitted total speed
+	lastEmitTime         time.Time // last emission time, used for keepalive when segments are connecting
+}
+
+// resourceTracker holds the current download progress and metadata of a single resource.
+// resourceTracker holds the current download progress and metadata of a single resource.
+// speed stores the real-time speed reported by the download loop (copyReader/downloadSegment),
+// which is updated every progressInterval (500ms). snapshotProgress uses this value directly
+// for the WS push rather than re-computing from deltas, ensuring speed is never stale.
+type resourceTracker struct {
+	size         int64
+	downloaded   int64
+	speed        int64
+	name         string
+	kind         string
+	resourceType string
 }
 
 type cancellationReason uint8
@@ -253,11 +328,14 @@ func (j *job) cancellationReason() cancellationReason {
 
 // NewOpt is the configuration struct for Engine construction.
 type NewOpt struct {
-	Store            Store
-	Logger           Logger
-	MaxConcurrent    int
-	FilenameTemplate string
-	BasePath         string
+	Store               Store
+	Logger              *zerolog.Logger
+	MaxConcurrent       int
+	FilenameTemplate    string
+	BasePath            string
+	ProgressEmitInterval time.Duration // 进度事件发射间隔，<=0 使用默认 180ms
+	SpeedLimit          int64          // 每分片下载速度限制 (bytes/sec)，0 表示不限速
+	SegmentConcurrency  int            // 每个资源的分片并发下载数，<=0 使用默认 5
 }
 
 // New creates a new Engine from the given configuration.
@@ -266,15 +344,31 @@ func New(opt NewOpt) *Engine {
 	if maxConcurrent <= 0 {
 		maxConcurrent = 3
 	}
+	progressEmitInterval := opt.ProgressEmitInterval
+	if progressEmitInterval <= 0 {
+		progressEmitInterval = 180 * time.Millisecond
+	}
+	segmentConcurrency := opt.SegmentConcurrency
+	if segmentConcurrency <= 0 {
+		segmentConcurrency = 5
+	}
+	logger := zerolog.Nop()
+	if opt.Logger != nil {
+		logger = *opt.Logger
+	}
 	e := &Engine{
-		maxConcurrent:    maxConcurrent,
-		sem:              make(chan struct{}, maxConcurrent),
-		jobs:             make(map[int]*job),
-		store:            opt.Store,
-		logger:           opt.Logger,
-		drivers:          make(map[string]ProtocolDriver),
-		filenameTemplate: opt.FilenameTemplate,
-		basePath:         opt.BasePath,
+		maxConcurrent:        maxConcurrent,
+		sem:                  make(chan struct{}, maxConcurrent),
+		jobs:                 make(map[int]*job),
+		store:                opt.Store,
+		logger:               logger,
+		drivers:              make(map[string]ProtocolDriver),
+		filenameTemplate:     opt.FilenameTemplate,
+		basePath:             opt.BasePath,
+		progressCache:        make(map[int]*progressTracker),
+		progressEmitInterval: progressEmitInterval,
+		speedLimit:           opt.SpeedLimit,
+		segmentConcurrency:   segmentConcurrency,
 	}
 	return e
 }
@@ -289,6 +383,11 @@ func (d *Engine) SetEventHandler(handler EventHandler) {
 // SetHooks 设置 JS hook 管理器。传入 nil 禁用 hook。
 func (d *Engine) SetHooks(h *HookManager) {
 	d.hooks = h
+}
+
+// SetPostprocessor registers platform-specific post-processing.
+func (d *Engine) SetPostprocessor(p Postprocessor) {
+	d.postprocessor = p
 }
 
 // RegisterProtocol 注册或替换协议驱动。协议名不区分大小写。
@@ -336,7 +435,7 @@ func (d *Engine) Start(taskID int) error {
 		return fmt.Errorf("更新准备状态失败: %w", err)
 	}
 	d.emit(taskID, EventCreated)
-	d.logInfo("task %d started", taskID)
+	d.logger.Info().Int("taskID", taskID).Msg("task started")
 	go d.schedule(taskID, job)
 	return nil
 }
@@ -372,8 +471,9 @@ func (d *Engine) Delete(taskID int) {
 		job.stop(cancelDelete)
 		<-job.done
 		_ = d.store.UpdateStatus(taskID, TaskStatusCancelled)
-		d.logInfo("task %d deleted", taskID)
+		d.logger.Info().Int("taskID", taskID).Msg("task deleted")
 		d.emit(taskID, EventDeleted)
+		d.deleteTracker(taskID)
 	}
 }
 
@@ -438,16 +538,30 @@ func (d *Engine) run(taskID int, ctx context.Context) error {
 	if info == nil {
 		return errors.New("加载任务信息失败: task is nil")
 	}
-	resources := info.Resources
-	if len(resources) == 0 {
-		endpoints := info.Endpoints
-		if len(endpoints) == 0 && strings.TrimSpace(info.URL) != "" {
-			endpoints = []Endpoint{{URL: info.URL}}
-		}
-		resources = []Resource{{ID: info.ResourceID, Name: info.Name, Endpoints: endpoints}}
-	}
-	if len(resources) == 0 {
+	if len(info.Resources) == 0 {
 		return errors.New("任务没有可下载资源")
+	}
+	resources := info.Resources
+
+	// 任务启动日志：记录任务基本信息
+	d.logger.Info().
+		Int("taskID", taskID).
+		Str("taskName", info.Name).
+		Str("savePath", info.SavePath).
+		Int("resourceCount", len(resources)).
+		Msg("download task started")
+
+	// 记录每个资源的详细信息
+	for i, r := range resources {
+		d.logger.Info().
+			Int("taskID", taskID).
+			Int("resourceID", r.ID).
+			Int("resourceIndex", i+1).
+			Str("resourceName", r.Name).
+			Str("resourceKind", r.Kind).
+			Str("resourceType", r.ResourceType).
+			Int("endpointCount", len(r.Endpoints)).
+			Msg("resource info")
 	}
 
 	if err := d.store.UpdateStatus(taskID, TaskStatusDownloading); err != nil {
@@ -460,19 +574,201 @@ func (d *Engine) run(taskID int, ctx context.Context) error {
 
 	config, _ := parseConfigAndMetadata(info.Config, info.Metadata)
 
-	filePaths := make([]string, 0, len(resources))
-	for _, resource := range resources {
-		filePath, err := d.downloadResource(ctx, taskID, info.SavePath, resource.ResourceType, resource, config)
-		if err != nil {
-			return fmt.Errorf("资源 %s 下载失败: %w", resource.Name, err)
+	// 预探测所有资源大小，记录时间开销
+	probeStart := time.Now()
+	resourceSizes := d.ensureResourceSizes(ctx, taskID, resources)
+	probeElapsed := time.Since(probeStart).Round(time.Millisecond)
+
+	d.initTracker(taskID, resourceSizes, resources)
+
+	// 启动定时进度发射
+	progressTicker := time.NewTicker(d.progressEmitInterval)
+	defer progressTicker.Stop()
+	emitDone := make(chan struct{})
+	defer func() {
+		<-emitDone
+	}()
+	go func() {
+		defer close(emitDone)
+		for {
+			select {
+			case <-progressTicker.C:
+				d.emitProgress(taskID)
+			case <-ctx.Done():
+				d.emitProgress(taskID) // 最后发送一次最终进度
+				return
+			}
 		}
-		filePaths = append(filePaths, filePath)
+	}()
+
+	// 统计并记录资源大小探测结果
+	var totalTaskSize int64
+	knownSizes := 0
+	unknownSizes := 0
+	for _, r := range resources {
+		if sz, ok := resourceSizes[r.ID]; ok && sz > 0 {
+			knownSizes++
+			totalTaskSize += sz
+			d.logger.Info().
+				Int("taskID", taskID).
+				Int("resourceID", r.ID).
+				Str("resourceName", r.Name).
+				Int64("resourceSize", sz).
+				Str("resourceSizeReadable", formatSize(sz)).
+				Msg("resource size probed")
+		} else {
+			unknownSizes++
+		}
 	}
-	d.logInfo("task %d 所有资源下载完毕，完成任务持久化中...", taskID)
-	return d.finishTask(taskID, strings.Join(filePaths, ", "))
+	hasSizes := totalTaskSize > 0 && len(resourceSizes) > 1
+
+	if totalTaskSize > 0 {
+		d.logger.Info().
+			Int("taskID", taskID).
+			Int64("totalSize", totalTaskSize).
+			Str("totalSizeReadable", formatSize(totalTaskSize)).
+			Int("resourceCount", len(resources)).
+			Int("knownSizeCount", knownSizes).
+			Int("unknownSizeCount", unknownSizes).
+			Str("probeElapsed", probeElapsed.String()).
+			Msg("task size summary")
+	} else {
+		d.logger.Info().
+			Int("taskID", taskID).
+			Int("resourceCount", len(resources)).
+			Int("unknownSizeCount", unknownSizes).
+			Str("probeElapsed", probeElapsed.String()).
+			Msg("task total size unknown, downloading resource by resource")
+	}
+
+	// 并发下载所有资源
+	downloadStart := time.Now()
+	var extensionsMu sync.Mutex
+	resourceExtensions := make(map[int]string)
+	var completedSize atomic.Int64
+
+	type resourceResult struct {
+		filePath   string
+		err        error
+		elapsed    time.Duration
+	}
+	results := make([]*resourceResult, len(resources))
+
+	downloadCtx, cancelDownloads := context.WithCancel(ctx)
+	defer cancelDownloads()
+
+	var wg sync.WaitGroup
+	var firstErr error
+	var errOnce sync.Once
+
+	for i, resource := range resources {
+		d.logger.Info().
+			Int("taskID", taskID).
+			Int("resourceID", resource.ID).
+			Int("resourceIndex", i+1).
+			Int("totalResources", len(resources)).
+			Str("resourceName", resource.Name).
+			Msg("downloading resource")
+
+		wg.Add(1)
+		go func(idx int, res Resource) {
+			defer wg.Done()
+			resStart := time.Now()
+			localExts := make(map[int]string)
+			filePath, err := d.downloadResource(downloadCtx, taskID, info.SavePath, res.ResourceType, res, config, localExts)
+			elapsed := time.Since(resStart).Round(time.Millisecond)
+
+			results[idx] = &resourceResult{filePath: filePath, err: err, elapsed: elapsed}
+
+			if err != nil {
+				if !errors.Is(err, context.Canceled) && downloadCtx.Err() == nil {
+					errOnce.Do(func() {
+						firstErr = fmt.Errorf("资源 %s 下载失败: %w", res.Name, err)
+						cancelDownloads()
+					})
+				}
+				d.logger.Error().
+					Int("taskID", taskID).
+					Int("resourceID", res.ID).
+					Int("resourceIndex", idx+1).
+					Str("resourceName", res.Name).
+					Str("elapsed", elapsed.String()).
+					Err(err).
+					Msg("resource download failed")
+				return
+			}
+
+			if sz, ok := resourceSizes[res.ID]; ok {
+				completedSize.Add(sz)
+			}
+			extensionsMu.Lock()
+			for k, v := range localExts {
+				resourceExtensions[k] = v
+			}
+			extensionsMu.Unlock()
+
+			d.logger.Info().
+				Int("taskID", taskID).
+				Int("resourceID", res.ID).
+				Int("totalResources", len(resources)).
+				Str("elapsed", elapsed.String()).
+				Msg("resource downloaded")
+		}(i, resource)
+	}
+	wg.Wait()
+
+	// 如果父 context 已被取消（pause/delete），直接返回取消原因，
+	// 不要继续执行 finishTask，避免状态跃迁 Finished → Paused 的竞争。
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
+
+	if firstErr != nil {
+		return firstErr
+	}
+
+	// 按原始顺序收集文件路径
+	filePaths := make([]string, 0, len(resources))
+	for _, r := range results {
+		if r != nil {
+			filePaths = append(filePaths, r.filePath)
+		}
+	}
+
+	if hasSizes && totalTaskSize > 0 {
+		downloaded := completedSize.Load()
+		totalRes := len(filePaths)
+		pct := float64(downloaded) * 100 / float64(totalTaskSize)
+		d.logger.Info().
+			Int("taskID", taskID).
+			Int64("downloadedSize", downloaded).
+			Int64("totalSize", totalTaskSize).
+			Float64("progressPercent", pct).
+			Int("completedResources", totalRes).
+			Int("totalResources", len(resources)).
+			Msg("overall concurrent download progress")
+	}
+
+	// 所有资源下载完毕，记录总结信息
+	downloadElapsed := time.Since(downloadStart).Round(time.Millisecond)
+	logEvent := d.logger.Info().
+		Int("taskID", taskID).
+		Int("resourceCount", len(resources)).
+		Str("downloadElapsed", downloadElapsed.String())
+	if totalTaskSize > 0 && downloadElapsed.Seconds() > 0 {
+		avgSpeed := int64(float64(totalTaskSize) / downloadElapsed.Seconds())
+		logEvent.
+			Int64("totalSize", totalTaskSize).
+			Str("totalSizeReadable", formatSize(totalTaskSize)).
+			Int64("avgSpeedBytes", avgSpeed).
+			Str("avgSpeed", formatSpeed(avgSpeed))
+	}
+	logEvent.Msg("all resources downloaded, starting task finalization")
+
+	return d.finishTask(taskID, strings.Join(filePaths, ", "), resourceExtensions)
 }
 
-func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath string, resourceType string, resource Resource, config map[string]any) (string, error) {
+func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath string, resourceType string, resource Resource, config map[string]any, resourceExtensions map[int]string) (string, error) {
 	originalDBName := resource.Name
 	configJSON, _ := json.Marshal(config)
 	resourceTask := &Task{
@@ -523,14 +819,21 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 			if err := d.updateResourceSize(taskID, resource.ID, prepared.Size); err != nil {
 				return "", fmt.Errorf("更新资源大小失败: %w", err)
 			}
+			d.updateTrackerSize(taskID, resource.ID, prepared.Size)
 		}
 		if resourceTask.FilenameTemplate != "" {
 			meta := buildTemplateMeta(resource.Extra, config, resourceTask.Name)
 			rawName := resourceTask.Name
 			if newName := d.applyFilenameTemplate(resourceTask, candidate.endpoint.URL, meta); newName != "" {
 				resourceTask.Name = newName
-				d.logInfo("task %d resource %d filenameTemplate 应用: %q -> %q (template=%q, meta=%v)",
-					taskID, resource.ID, rawName, newName, resourceTask.FilenameTemplate, meta)
+				d.logger.Info().
+					Int("taskID", taskID).
+					Int("resourceID", resource.ID).
+					Str("oldName", rawName).
+					Str("newName", newName).
+					Str("template", resourceTask.FilenameTemplate).
+					Interface("meta", meta).
+					Msg("filename template applied")
 			}
 		}
 
@@ -547,22 +850,22 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 			}
 			rawName := resourceTask.Name
 			if newName, err := d.hooks.InvokeFilenameHook(params, resourceTask.Name); err != nil {
-				d.logWarn("onFilename hook 执行失败: %v", err)
+				d.logger.Warn().Err(err).Msg("onFilename hook execution failed")
 			} else if newName != "" {
 				resourceTask.Name = newName
-				d.logInfo("task %d resource %d onFilename hook 应用: %q -> %q",
-					taskID, resource.ID, rawName, newName)
+				d.logger.Info().
+					Int("taskID", taskID).
+					Int("resourceID", resource.ID).
+					Str("oldName", rawName).
+					Str("newName", newName).
+					Msg("onFilename hook applied")
 			}
 		}
 
-		nameUpdated, err := d.processOutputFilename(resourceTask, candidate.endpoint.URL, prepared, resource.Extension, originalDBName)
+		_, err = d.processOutputFilename(resourceTask, candidate.endpoint.URL, prepared, resource.Extension, originalDBName, resourceExtensions)
 		if err != nil {
 			return "", err
 		}
-		if nameUpdated {
-			d.emit(taskID, EventProgress)
-		}
-
 		filePath, err = d.filePathForResource(resourceTask, candidate.endpoint.URL)
 		if err != nil {
 			return "", err
@@ -571,29 +874,47 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 			return "", fmt.Errorf("创建下载目录失败: %w", err)
 		}
 
-		d.logInfo("task %d resource %d 开始下载资源: %s", taskID, resource.ID, d.relLogPath(filePath))
+		d.logger.Info().
+			Int("taskID", taskID).
+			Int("resourceID", resource.ID).
+			Str("filePath", d.relLogPath(filePath)).
+			Msg("starting resource download")
 
 		segmentCount := chooseSegmentCount(prepared)
+		d.logger.Info().
+			Int("taskID", taskID).
+			Int("resourceID", resource.ID).
+			Bool("segmented", segmentCount > 1).
+			Int("segmentCount", segmentCount).
+			Int64("segmentSize", minimumSegmentSize).
+			Msg("download mode selected")
 		if segmentCount > 1 {
 			err = d.downloadSegments(ctx, candidate.driver, candidate.endpoint, filePath, resource.ID, prepared.Size, segmentCount, taskID)
 		} else {
 			err = d.downloadFile(ctx, candidate.driver, candidate.endpoint, filePath, resource.ID, prepared, taskID)
 		}
 		if err == nil {
-			d.logInfo("task %d resource %d 数据传输完成: %s", taskID, resource.ID, d.relLogPath(filePath))
+			d.logger.Info().
+				Int("taskID", taskID).
+				Int("resourceID", resource.ID).
+				Str("filePath", d.relLogPath(filePath)).
+				Msg("data transfer completed")
 			if prepared.Size <= 0 {
 				if fileInfo, statErr := os.Stat(filePath); statErr == nil {
 					if err := d.updateResourceSize(taskID, resource.ID, fileInfo.Size()); err != nil {
 						return "", fmt.Errorf("更新资源最终大小失败: %w", err)
 					}
+					d.updateTrackerSize(taskID, resource.ID, fileInfo.Size())
 				}
 			}
 			if store, ok := d.store.(ResourceStore); ok {
-				d.logInfo("task %d resource %d 持久化资源状态中...", taskID, resource.ID)
+				d.logger.Info().
+					Int("taskID", taskID).
+					Int("resourceID", resource.ID).
+					Msg("persisting resource state")
 				if err := store.FinishResource(resource.ID); err != nil {
 					return "", fmt.Errorf("完成资源持久化失败: %w", err)
 				}
-				d.emit(taskID, EventProgress)
 			}
 			return filePath, nil
 		}
@@ -601,7 +922,12 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 			return "", context.Cause(ctx)
 		}
 		endpointErrors = append(endpointErrors, fmt.Sprintf("%s: %v", candidate.protocol, err))
-		d.logWarn("下载端点 %d 失败，尝试下一个镜像: %v", candidate.endpoint.ID, err)
+		d.logger.Warn().
+			Int("endpointID", candidate.endpoint.ID).
+			Int("taskID", taskID).
+			Int("resourceID", resource.ID).
+			Err(err).
+			Msg("endpoint failed, trying next mirror")
 	}
 	return "", fmt.Errorf("所有下载端点均不可用: %s", strings.Join(endpointErrors, "; "))
 }
@@ -614,7 +940,7 @@ func (d *Engine) downloadResource(ctx context.Context, taskID int, savePath stri
 //  4. 拼回完整路径并更新任务/资源信息到数据库
 //
 // 每步处理均输出日志，便于问题排查。
-func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared PreparedResource, extensionFallback string, originalDBName string) (bool, error) {
+func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared PreparedResource, extensionFallback string, originalDBName string, resourceExtensions map[int]string) (bool, error) {
 	if task == nil || task.ResourceID <= 0 {
 		return false, nil
 	}
@@ -626,30 +952,52 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 
 	// 步骤 1: 分离目录和基础文件名（用户输入是纯文件名，不自带扩展名）
 	dir, baseName := filepath.Split(rawName)
-	d.logInfo("task %d resource %d 输出文件名处理开始: raw=%q dir=%q base=%q",
-		task.ID, task.ResourceID, rawName, dir, baseName)
+	d.logger.Info().
+		Int("taskID", task.ID).
+		Int("resourceID", task.ResourceID).
+		Str("rawName", rawName).
+		Str("dir", dir).
+		Str("baseName", baseName).
+		Msg("output filename processing started")
 
 	// 步骤 2: 确定扩展名
 	// 优先级：Content-Type → magic bytes → 用户指定回退后缀
 	ext := extensionForContentType(prepared.ContentType)
 	if ext != "" {
-		d.logInfo("task %d resource %d 从 Content-Type 推断扩展名: %s (Content-Type: %s)",
-			task.ID, task.ResourceID, ext, prepared.ContentType)
+		d.logger.Info().
+			Int("taskID", task.ID).
+			Int("resourceID", task.ResourceID).
+			Str("extension", ext).
+			Str("contentType", prepared.ContentType).
+			Msg("extension from content type")
 	}
 	if ext == "" {
 		if detectedType := detectContentTypeFromBytes(prepared.ProbeData); detectedType != "" {
 			ext = extensionForContentType(detectedType)
 			if ext != "" {
-				d.logInfo("task %d resource %d 从 magic bytes 推断扩展名: %s (检测类型: %s)",
-					task.ID, task.ResourceID, ext, detectedType)
+				d.logger.Info().
+				Int("taskID", task.ID).
+				Int("resourceID", task.ResourceID).
+				Str("extension", ext).
+				Str("detectedType", detectedType).
+				Msg("extension from magic bytes")
 			}
 		}
 	}
 	if ext == "" {
 		ext = extensionFallback
 		if ext != "" {
-			d.logInfo("task %d resource %d 使用用户指定的回退后缀: %s", task.ID, task.ResourceID, ext)
+			d.logger.Info().
+				Int("taskID", task.ID).
+				Int("resourceID", task.ResourceID).
+				Str("extension", ext).
+				Msg("using user-specified fallback extension")
 		}
+	}
+
+	// 持久化扩展名，供 finishTask 阶段文件重命名使用
+	if ext != "" && resourceExtensions != nil {
+		resourceExtensions[task.ResourceID] = ext
 	}
 
 	// 步骤 3: 检查是否已存在下载分片（断点续传跳过文件名处理）
@@ -659,8 +1007,11 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 			return false, fmt.Errorf("读取已有下载分片失败: %w", err)
 		}
 		if len(segments) > 0 {
-			d.logInfo("task %d resource %d 已有 %d 个分片，跳过文件名处理(断点续传)",
-				task.ID, task.ResourceID, len(segments))
+			d.logger.Info().
+			Int("taskID", task.ID).
+			Int("resourceID", task.ResourceID).
+			Int("segmentCount", len(segments)).
+			Msg("existing segments found, skipping filename processing (resume)")
 			return false, nil
 		}
 	}
@@ -685,35 +1036,64 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 				if info, statErr := os.Stat(path); statErr == nil && info.Size() > 0 {
 					currentPath = path
 					fileExists = true
-					d.logInfo("task %d resource %d 检测到输出文件已存在: %s", task.ID, task.ResourceID, currentPath)
+					d.logger.Info().
+						Int("taskID", task.ID).
+						Int("resourceID", task.ResourceID).
+						Str("filePath", currentPath).
+						Msg("existing output file detected")
 					break
 				}
 			}
 		}
 
 		if fileExists {
-			d.logInfo("task %d resource %d 输出文件已存在: %s，原始配置: %s",
-				task.ID, task.ResourceID, currentPath, task.Config)
+			d.logger.Info().
+			Int("taskID", task.ID).
+			Int("resourceID", task.ResourceID).
+			Str("filePath", currentPath).
+			Str("config", task.Config).
+			Msg("file exists with config")
 			isDup := getConfigBool(task.Config, "duplicate")
-			d.logInfo("task %d resource %d duplicate 配置解析结果: %v", task.ID, task.ResourceID, isDup)
+			d.logger.Info().
+				Int("taskID", task.ID).
+				Int("resourceID", task.ResourceID).
+				Bool("duplicate", isDup).
+				Msg("duplicate config parsed")
 			// duplicate=true: 临时文件已存在时自动追加数字后缀 (1), (2) ...
 			if isDup {
 				newName := d.findNextDuplicateName(task, currentPath, dir, baseName, tmpExt)
-				d.logInfo("task %d resource %d 输出文件已存在: %s，duplicate=true，使用新名称: %s",
-					task.ID, task.ResourceID, currentPath, newName)
+				d.logger.Info().
+				Int("taskID", task.ID).
+				Int("resourceID", task.ResourceID).
+				Str("existingPath", currentPath).
+				Str("newName", newName).
+				Msg("file exists, duplicate enabled")
 				task.Name = newName
-				// DB 持久化临时文件名，最终扩展名由 postprocess finalizeNode 写入
+				// DB 持久化临时文件名，最终扩展名由 finishTask 阶段写入
 				if _, err := d.persistResourceName(task, newName, originalDBName, "duplicate"); err != nil {
-					d.logWarn("task %d resource %d 更新资源名失败: %v", task.ID, task.ResourceID, err)
+					d.logger.Warn().
+						Int("taskID", task.ID).
+						Int("resourceID", task.ResourceID).
+						Err(err).
+						Msg("failed to update resource name")
 				}
 				return false, nil
 			}
 			// duplicate=false: 文件已存在，跳过下载但更新 DB 资源名保证一致性
 			task.Name = dir + baseName + tmpExt
-			d.logInfo("task %d resource %d 输出文件已存在: %s，duplicate=false，资源名持久化到 DB: %q -> %q",
-				task.ID, task.ResourceID, currentPath, originalDBName, task.Name)
+			d.logger.Info().
+				Int("taskID", task.ID).
+				Int("resourceID", task.ResourceID).
+				Str("existingPath", currentPath).
+				Str("oldDBName", originalDBName).
+				Str("newDBName", task.Name).
+				Msg("file exists, duplicate disabled, resource name persisted to DB")
 			if _, err := d.persistResourceName(task, task.Name, originalDBName, "overwrite"); err != nil {
-				d.logWarn("task %d resource %d 更新资源名失败: %v", task.ID, task.ResourceID, err)
+				d.logger.Warn().
+					Int("taskID", task.ID).
+					Int("resourceID", task.ResourceID).
+					Err(err).
+					Msg("failed to update resource name")
 			}
 			return false, nil
 		}
@@ -721,7 +1101,10 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 
 	// 步骤 5: 如果没有扩展名，放弃文件名处理
 	if ext == "" {
-		d.logInfo("task %d resource %d 无法确定扩展名，跳过文件名处理", task.ID, task.ResourceID)
+		d.logger.Info().
+			Int("taskID", task.ID).
+			Int("resourceID", task.ResourceID).
+			Msg("cannot determine extension, skipping filename processing")
 		return false, nil
 	}
 
@@ -731,29 +1114,47 @@ func (d *Engine) processOutputFilename(task *Task, endpointURL string, prepared 
 	if err != nil {
 		return false, fmt.Errorf("清理文件名失败: %w", err)
 	}
-	d.logInfo("task %d resource %d 文件名清理: %q -> %q", task.ID, task.ResourceID, baseName, cleanBase)
+	d.logger.Info().
+		Int("taskID", task.ID).
+		Int("resourceID", task.ResourceID).
+		Str("oldName", baseName).
+		Str("cleanName", cleanBase).
+		Msg("filename sanitized")
 
 	// 截断过长文件名（235字节限制需包含临时扩展名 .tmp）
 	tmpExt := ".tmp"
 	maxBaseLen := fp.maxNameLength - len(tmpExt)
 	if maxBaseLen > 0 && len(cleanBase) > maxBaseLen {
 		truncated := fp.truncateString(cleanBase, maxBaseLen)
-		d.logInfo("task %d resource %d 文件名超长截断: %d -> %d 字节",
-			task.ID, task.ResourceID, len(cleanBase), len(truncated))
+		d.logger.Info().
+			Int("taskID", task.ID).
+			Int("resourceID", task.ResourceID).
+			Int("oldLen", len(cleanBase)).
+			Int("newLen", len(truncated)).
+			Msg("filename truncated due to length")
 		cleanBase = truncated
 	}
 	if cleanBase == "" {
 		return false, fmt.Errorf("文件名仅包含无效字符")
 	}
 
-	// 步骤 7: 拼回完整临时文件路径（.tmp 后缀，最终扩展名由 postprocess finalizeNode 写入）
+	// 步骤 7: 拼回完整临时文件路径（.tmp 后缀，最终扩展名由 finishTask 阶段写入）
 	resourceName := dir + cleanBase + tmpExt
-	d.logInfo("task %d resource %d 最终输出临时文件名: %q (base=%q ext=%q dir=%q)",
-		task.ID, task.ResourceID, resourceName, cleanBase, tmpExt, dir)
+	d.logger.Info().
+		Int("taskID", task.ID).
+		Int("resourceID", task.ResourceID).
+		Str("resourceName", resourceName).
+		Str("baseName", cleanBase).
+		Str("tmpExt", tmpExt).
+		Str("dir", dir).
+		Msg("final temp output filename")
 
 	// 步骤 8: 与数据库原始名称比对，名称未变化则跳过 DB 更新
 	if resourceName == originalDBName {
-		d.logInfo("task %d resource %d 文件名与数据库一致，跳过数据库更新", task.ID, task.ResourceID)
+		d.logger.Info().
+			Int("taskID", task.ID).
+			Int("resourceID", task.ResourceID).
+			Msg("filename matches DB, skipping DB update")
 		task.Name = resourceName
 		return false, nil
 	}
@@ -915,7 +1316,7 @@ func prepareWithRetry(ctx context.Context, driver ProtocolDriver, endpoint Endpo
 func (d *Engine) applyFilenameTemplate(task *Task, endpointURL string, meta map[string]string) string {
 	// If template contains {{var}} syntax, use shared template var replacement
 	if strings.Contains(task.FilenameTemplate, "{{") {
-		return util.ReplaceTemplateVars(task.FilenameTemplate, meta)
+		return cleanPathSeparators(util.ReplaceTemplateVars(task.FilenameTemplate, meta))
 	}
 
 	// Fall through to JS VM evaluation for expression-based templates
@@ -955,18 +1356,26 @@ func (d *Engine) applyFilenameTemplate(task *Task, endpointURL string, meta map[
 
 	result, err := vm.RunString(task.FilenameTemplate)
 	if err != nil {
-		d.logWarn("filename template error: %v", err)
+		d.logger.Warn().Err(err).Msg("filename template error")
 		return ""
 	}
 
-	return strings.TrimSpace(result.String())
+	return cleanPathSeparators(result.String())
+}
+
+// cleanPathSeparators trims whitespace around each / separator in a path string,
+// so that e.g. "AuthorName / VideoTitle" becomes "AuthorName/VideoTitle".
+// Leading/trailing whitespace is also trimmed.
+func cleanPathSeparators(s string) string {
+	parts := strings.Split(s, "/")
+	for i, p := range parts {
+		parts[i] = strings.TrimSpace(p)
+	}
+	return strings.Trim(strings.Join(parts, "/"), "/")
 }
 
 func (d *Engine) endpointCandidates(info *Task) ([]endpointCandidate, error) {
 	endpoints := append([]Endpoint(nil), info.Endpoints...)
-	if len(endpoints) == 0 && strings.TrimSpace(info.URL) != "" {
-		endpoints = []Endpoint{{URL: info.URL}}
-	}
 	if len(endpoints) == 0 {
 		return nil, errors.New("任务没有可用下载端点")
 	}
@@ -987,6 +1396,43 @@ func (d *Engine) endpointCandidates(info *Task) ([]endpointCandidate, error) {
 		candidates = append(candidates, endpointCandidate{endpoint: endpoint, protocol: protocol, driver: driver})
 	}
 	return candidates, nil
+}
+
+// ensureResourceSizes probes each resource to determine its size before the
+// download loop starts. When all resource sizes are known upfront, the API can
+// compute correct task-level aggregate progress (sum of all resource segments
+// divided by sum of all resource sizes), avoiding the 100%→partial→100%
+// oscillation that occurs when sizes are discovered one resource at a time.
+// Failures are non-fatal; the download loop will retry Prepares as needed.
+// Returns a map of resourceID→size for resources whose size was successfully
+// determined.
+func (d *Engine) ensureResourceSizes(ctx context.Context, taskID int, resources []Resource) map[int]int64 {
+	sizes := make(map[int]int64)
+	for i := range resources {
+		res := &resources[i]
+		candidates, err := d.endpointCandidates(&Task{Endpoints: res.Endpoints})
+		if err != nil {
+			continue
+		}
+		for _, c := range candidates {
+			if ctx.Err() != nil {
+				return sizes
+			}
+			if c.driver == nil {
+				continue
+			}
+			prepared, err := c.driver.Prepare(ctx, c.endpoint)
+			if err != nil {
+				continue
+			}
+			if prepared.Size > 0 {
+				_ = d.updateResourceSize(taskID, res.ID, prepared.Size)
+				sizes[res.ID] = prepared.Size
+				break
+			}
+		}
+	}
+	return sizes
 }
 
 // absFilePath constructs absolute path: basePath + savePath + name.
@@ -1157,9 +1603,9 @@ func (d *Engine) downloadFile(
 			return fmt.Errorf("打开目标文件失败: %w", openErr)
 		}
 
-		err = d.copyReader(ctx, reader, file, prepared.Size, &downloaded, func(total, speed int64) error {
+		err = d.copyReader(ctx, reader, file, prepared.Size, &downloaded, taskID, resourceID, func(total, speed int64) error {
 			return d.persistProgress(taskID, resourceID, segments[0].ID, total, speed)
-		}, taskID, resourceID)
+		})
 		closeErr := errors.Join(reader.Close(), file.Close())
 		if err == nil {
 			err = closeErr
@@ -1195,9 +1641,9 @@ func (d *Engine) copyReader(
 	writer io.Writer,
 	expectedSize int64,
 	downloaded *int64,
-	onProgress func(total, speed int64) error,
 	taskID int,
 	resourceID int,
+	onProgress func(total, speed int64) error,
 ) error {
 	buf := make([]byte, 32*1024)
 	lastProgress := time.Now()
@@ -1205,6 +1651,7 @@ func (d *Engine) copyReader(
 	lastDownloaded := *downloaded
 	lastLogDownloaded := *downloaded
 	for {
+		chunkStart := time.Now()
 		if err := context.Cause(ctx); err != nil {
 			_ = onProgress(*downloaded, 0)
 			return err
@@ -1225,30 +1672,48 @@ func (d *Engine) copyReader(
 				return fmt.Errorf("写入文件失败: %w", err)
 			}
 			*downloaded += int64(n)
+			if d.speedLimit > 0 {
+				expected := time.Duration(float64(n) / float64(d.speedLimit) * float64(time.Second))
+				elapsed := time.Since(chunkStart)
+				if expected > elapsed {
+					select {
+					case <-ctx.Done():
+						return context.Cause(ctx)
+					case <-time.After(expected - elapsed):
+					}
+				}
+			}
 		}
 		now := time.Now()
-		if now.Sub(lastProgress) >= progressInterval || readErr != nil {
-			elapsed := now.Sub(lastProgress).Seconds()
-			var speed int64
-			if elapsed > 0 {
-				speed = int64(float64(*downloaded-lastDownloaded) / elapsed)
-			}
-			if err := onProgress(*downloaded, speed); err != nil {
-				return err
-			}
-			lastProgress = now
-			lastDownloaded = *downloaded
+		elapsed := now.Sub(lastProgress).Seconds()
+		var speed int64
+		if elapsed > 0 {
+			speed = int64(float64(*downloaded-lastDownloaded) / elapsed)
 		}
+		if err := onProgress(*downloaded, speed); err != nil {
+			return err
+		}
+		lastProgress = now
+		lastDownloaded = *downloaded
 		// Progress log every 3 seconds for diagnostics
 		if now.Sub(lastLog) >= progressLogInterval {
 			if expectedSize > 0 {
 				pct := float64(*downloaded) * 100 / float64(expectedSize)
 				logSpeed := calcSpeed(lastLog, lastLogDownloaded, now, *downloaded)
-				d.logInfo("task %d resource %d 下载进度: %d/%d (%.1f%%) speed=%s",
-					taskID, resourceID, *downloaded, expectedSize, pct, formatSpeed(logSpeed))
+				d.logger.Info().
+					Int("taskID", taskID).
+					Int("resourceID", resourceID).
+					Int64("downloaded", *downloaded).
+					Int64("totalSize", expectedSize).
+					Float64("percent", pct).
+					Str("speed", formatSpeed(logSpeed)).
+					Msg("download progress")
 			} else {
-				d.logInfo("task %d resource %d 下载进度: %d (大小未知)",
-					taskID, resourceID, *downloaded)
+				d.logger.Info().
+					Int("taskID", taskID).
+					Int("resourceID", resourceID).
+					Int64("downloaded", *downloaded).
+					Msg("download progress (size unknown)")
 			}
 			lastLog = now
 			lastLogDownloaded = *downloaded
@@ -1294,31 +1759,25 @@ func (d *Engine) downloadSegments(
 		}
 	}
 
-	fileValid := false
+	// Resume logic: if final file already exists with correct size, all segments are done.
 	if fi, statErr := os.Stat(filePath); statErr == nil && fi.Size() == fileSize {
-		fileValid = true
+		return nil
 	}
-	file, err := os.OpenFile(filePath, os.O_CREATE|os.O_RDWR, 0644)
-	if err != nil {
-		return fmt.Errorf("打开目标文件失败: %w", err)
-	}
-	defer file.Close()
-	if err := file.Truncate(fileSize); err != nil {
-		return fmt.Errorf("预分配文件大小失败: %w", err)
-	}
-	if !fileValid {
-		for i := range segments {
-			segments[i].Downloaded = 0
-			if err := d.store.UpdateSegmentProgress(segments[i].ID, 0); err != nil {
-				return fmt.Errorf("重置分片进度失败: %w", err)
-			}
+	// Reset segment progress and clean stale segment files.
+	for i := range segments {
+		segments[i].Downloaded = 0
+		if err := d.store.UpdateSegmentProgress(segments[i].ID, 0); err != nil {
+			return fmt.Errorf("重置分片进度失败: %w", err)
 		}
+		segPath := fmt.Sprintf("%s.seg%d", filePath, segments[i].Index)
+		os.Remove(segPath)
 	}
 
 	workerCtx, cancelWorkers := context.WithCancel(ctx)
 	defer cancelWorkers()
 	progressCh := make(chan segmentProgress, len(segments)*2)
 	var wg sync.WaitGroup
+	segSem := make(chan struct{}, d.segmentConcurrency)
 	for slot, segment := range segments {
 		if segment.Downloaded >= segment.Size {
 			progressCh <- segmentProgress{slot: slot, downloaded: segment.Size, done: true}
@@ -1327,7 +1786,13 @@ func (d *Engine) downloadSegments(
 		wg.Add(1)
 		go func(slot int, segment Segment) {
 			defer wg.Done()
-			d.downloadSegment(workerCtx, driver, endpoint, file, segment, slot, progressCh)
+			select {
+			case segSem <- struct{}{}:
+			case <-workerCtx.Done():
+				return
+			}
+			defer func() { <-segSem }()
+			d.downloadSegment(workerCtx, driver, endpoint, filePath, segment, slot, progressCh)
 		}(slot, segment)
 	}
 	go func() {
@@ -1345,8 +1810,13 @@ func (d *Engine) downloadSegments(
 	for i := range states {
 		lastLogDownloaded += states[i].downloaded
 	}
+	lastPersist := time.Now()
 	var firstErr error
+	var progressEventCount int64
+	lastProgressEventCount := time.Now()
+	lastProgressEventCountN := int64(0)
 	for progress := range progressCh {
+		progressEventCount++
 		if progress.slot < 0 || progress.slot >= len(states) {
 			if firstErr == nil {
 				firstErr = errors.New("收到无效的分片进度索引")
@@ -1359,9 +1829,20 @@ func (d *Engine) downloadSegments(
 			firstErr = progress.err
 			cancelWorkers()
 		}
-		if err := d.persistAggregate(taskID, resourceID, segments, states); err != nil && firstErr == nil {
-			firstErr = err
-			cancelWorkers()
+		// Always update in-memory tracker for real-time WS progress.
+		var totalStateDL, totalStateSpd int64
+		for _, s := range states {
+			totalStateDL += s.downloaded
+			totalStateSpd += s.speed
+		}
+		d.updateTracker(taskID, resourceID, totalStateDL, totalStateSpd)
+		// Throttle DB persistence to progressInterval to avoid excessive writes.
+		if time.Since(lastPersist) >= progressInterval || progress.done || progress.err != nil {
+			if err := d.persistAggregate(taskID, resourceID, segments, states); err != nil && firstErr == nil {
+				firstErr = err
+				cancelWorkers()
+			}
+			lastPersist = time.Now()
 		}
 		// Progress log every 3 seconds for diagnostics
 		if time.Since(lastLog) >= progressLogInterval {
@@ -1371,10 +1852,40 @@ func (d *Engine) downloadSegments(
 			}
 			pct := float64(totalDl) * 100 / float64(fileSize)
 			logSpeed := calcSpeed(lastLog, lastLogDownloaded, time.Now(), totalDl)
-			d.logInfo("task %d resource %d 分片下载进度: %d/%d (%.1f%%) speed=%s segments=%d",
-				taskID, resourceID, totalDl, fileSize, pct, formatSpeed(logSpeed), len(segments))
+			// Count how many progress events were received per second in this window
+			eventWindow := time.Since(lastProgressEventCount)
+			eventsPerSec := float64(progressEventCount-lastProgressEventCountN) / eventWindow.Seconds()
+			d.logger.Info().
+				Int("taskID", taskID).
+				Int("resourceID", resourceID).
+				Int64("downloaded", totalDl).
+				Int64("totalSize", fileSize).
+				Float64("percent", pct).
+				Str("speed", formatSpeed(logSpeed)).
+				Int("segmentCount", len(segments)).
+				Int64("totalEvents", progressEventCount).
+				Float64("eventsPerSec", eventsPerSec).
+				Msg("segment download progress")
+			// Per-slot detail for diagnostics.
+			for _, s := range states {
+				segSize := segments[s.slot].Size
+				var segPct float64
+				if segSize > 0 {
+					segPct = float64(s.downloaded) * 100 / float64(segSize)
+				}
+				d.logger.Info().
+					Int("slot", s.slot).
+					Int64("downloaded", s.downloaded).
+					Int64("size", segSize).
+					Float64("pct", segPct).
+					Str("speed", formatSpeed(s.speed)).
+					Bool("done", s.done).
+					Msg("seg: detail")
+			}
 			lastLog = time.Now()
 			lastLogDownloaded = totalDl
+			lastProgressEventCount = time.Now()
+			lastProgressEventCountN = progressEventCount
 		}
 	}
 	if ctx.Err() != nil {
@@ -1387,6 +1898,15 @@ func (d *Engine) downloadSegments(
 		if !state.done {
 			return errors.New("分片下载未完整结束")
 		}
+	}
+	// Merge segment files into the final file.
+	if err := mergeSegmentFiles(filePath, segments); err != nil {
+		return fmt.Errorf("合并分片文件失败: %w", err)
+	}
+	// Clean up individual segment files.
+	for _, seg := range segments {
+		segPath := fmt.Sprintf("%s.seg%d", filePath, seg.Index)
+		os.Remove(segPath)
 	}
 	return d.persistAggregate(taskID, resourceID, segments, states)
 }
@@ -1408,7 +1928,7 @@ func (d *Engine) downloadSegment(
 	ctx context.Context,
 	driver ProtocolDriver,
 	endpoint Endpoint,
-	file *os.File,
+	filePath string,
 	segment Segment,
 	slot int,
 	progressCh chan<- segmentProgress,
@@ -1416,6 +1936,27 @@ func (d *Engine) downloadSegment(
 	downloaded := segment.Downloaded
 	lastProgress := time.Now()
 	lastDownloaded := downloaded
+	lastSegLog := time.Now()
+	lastSegLogDownloaded := downloaded
+
+	segPath := fmt.Sprintf("%s.seg%d", filePath, segment.Index)
+	file, err := os.OpenFile(segPath, os.O_CREATE|os.O_RDWR|os.O_APPEND, 0644)
+	if err != nil {
+		progressCh <- segmentProgress{slot: slot, downloaded: downloaded, done: true, err: fmt.Errorf("打开分片文件失败: %w", err)}
+		return
+	}
+	defer file.Close()
+
+	// Verify segment file size matches resume state; truncate and reset if mismatch.
+	if fi, statErr := file.Stat(); statErr == nil {
+		if fi.Size() != segment.Downloaded {
+			if err := file.Truncate(0); err != nil {
+				progressCh <- segmentProgress{slot: slot, downloaded: downloaded, done: true, err: fmt.Errorf("截断分片文件失败: %w", err)}
+				return
+			}
+			downloaded = 0
+		}
+	}
 
 	for attempt := 0; attempt < maxReadAttempts; attempt++ {
 		if err := context.Cause(ctx); err != nil {
@@ -1423,8 +1964,22 @@ func (d *Engine) downloadSegment(
 			return
 		}
 		request := ReadRequest{OffsetStart: segment.OffsetStart + downloaded, OffsetEnd: segment.OffsetEnd, UseRange: true}
+		openStart := time.Now()
+		d.logger.Info().
+			Int("slot", slot).
+			Int("attempt", attempt+1).
+			Int64("offset", segment.OffsetStart+downloaded).
+			Int64("remaining", segment.Size-downloaded).
+			Msg("seg: Open() starting")
 		reader, err := driver.Open(ctx, endpoint, request)
+		openElapsed := time.Since(openStart)
 		if err != nil {
+			d.logger.Info().
+				Int("slot", slot).
+				Int("attempt", attempt+1).
+				Dur("elapsed", openElapsed).
+				Err(err).
+				Msg("seg: Open() failed")
 			if attempt == maxReadAttempts-1 {
 				progressCh <- segmentProgress{slot: slot, downloaded: downloaded, done: true, err: err}
 				return
@@ -1435,9 +1990,15 @@ func (d *Engine) downloadSegment(
 			}
 			continue
 		}
+		d.logger.Info().
+			Int("slot", slot).
+			Int("attempt", attempt+1).
+			Dur("openElapsed", openElapsed).
+			Msg("seg: Open() done, reading")
 
 		buf := make([]byte, 32*1024)
 		for downloaded < segment.Size {
+			chunkStart := time.Now()
 			remaining := segment.Size - downloaded
 			readBuf := buf
 			if remaining < int64(len(readBuf)) {
@@ -1445,26 +2006,58 @@ func (d *Engine) downloadSegment(
 			}
 			n, readErr := reader.Read(readBuf)
 			if n > 0 {
-				if _, err := file.WriteAt(readBuf[:n], segment.OffsetStart+downloaded); err != nil {
+				if _, err := file.Write(readBuf[:n]); err != nil {
 					reader.Close()
 					progressCh <- segmentProgress{slot: slot, downloaded: downloaded, done: true, err: err}
 					return
 				}
 				downloaded += int64(n)
+				if d.speedLimit > 0 {
+					expected := time.Duration(float64(n) / float64(d.speedLimit) * float64(time.Second))
+					elapsed := time.Since(chunkStart)
+					if expected > elapsed {
+						select {
+						case <-ctx.Done():
+							progressCh <- segmentProgress{slot: slot, downloaded: downloaded, err: context.Cause(ctx)}
+							return
+						case <-time.After(expected - elapsed):
+						}
+					}
+				}
 			}
 			now := time.Now()
-			if now.Sub(lastProgress) >= progressInterval || readErr != nil || downloaded == segment.Size {
-				elapsed := now.Sub(lastProgress).Seconds()
-				var speed int64
-				if elapsed > 0 {
-					speed = int64(float64(downloaded-lastDownloaded) / elapsed)
-				}
-				progressCh <- segmentProgress{slot: slot, downloaded: downloaded, speed: speed}
-				lastProgress = now
-				lastDownloaded = downloaded
+			elapsed := now.Sub(lastProgress).Seconds()
+			var speed int64
+			if elapsed > 0 {
+				speed = int64(float64(downloaded-lastDownloaded) / elapsed)
+			}
+			progressCh <- segmentProgress{slot: slot, downloaded: downloaded, speed: speed}
+			lastProgress = now
+			lastDownloaded = downloaded
+			// Periodic per-segment progress log for diagnostics (every ~1.5s or at 5% increments).
+			segPct := float64(downloaded) * 100 / float64(segment.Size)
+			if time.Since(lastSegLog) >= 1500*time.Millisecond ||
+				int64(segPct) >= int64(float64(lastSegLogDownloaded)*100/float64(segment.Size))+5 {
+				segLogSpeed := calcSpeed(lastSegLog, lastSegLogDownloaded, now, downloaded)
+				d.logger.Info().
+					Int("slot", slot).
+					Int("index", segment.Index).
+					Int64("dl", downloaded).
+					Int64("size", segment.Size).
+					Float64("pct", segPct).
+					Str("speed", formatSpeed(segLogSpeed)).
+					Msg("seg: progress")
+				lastSegLog = now
+				lastSegLogDownloaded = downloaded
 			}
 			if readErr != nil {
 				reader.Close()
+				d.logger.Info().
+					Int("slot", slot).
+					Err(readErr).
+					Int64("progress", downloaded).
+					Int64("total", segment.Size).
+					Msg("seg: Read() error, will retry")
 				if errors.Is(readErr, context.Canceled) || ctx.Err() != nil {
 					progressCh <- segmentProgress{slot: slot, downloaded: downloaded, err: context.Cause(ctx)}
 					return
@@ -1474,6 +2067,10 @@ func (d *Engine) downloadSegment(
 		}
 		reader.Close()
 		if downloaded == segment.Size {
+			d.logger.Info().
+				Int("slot", slot).
+				Int64("size", segment.Size).
+				Msg("seg: finished")
 			progressCh <- segmentProgress{slot: slot, downloaded: downloaded, done: true}
 			return
 		}
@@ -1483,6 +2080,27 @@ func (d *Engine) downloadSegment(
 		}
 	}
 	progressCh <- segmentProgress{slot: slot, downloaded: downloaded, done: true, err: io.ErrUnexpectedEOF}
+}
+
+func mergeSegmentFiles(filePath string, segments []Segment) error {
+	out, err := os.Create(filePath)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	for _, seg := range segments {
+		segPath := fmt.Sprintf("%s.seg%d", filePath, seg.Index)
+		f, err := os.Open(segPath)
+		if err != nil {
+			return fmt.Errorf("打开分片 %d 失败: %w", seg.Index, err)
+		}
+		_, err = io.Copy(out, f)
+		f.Close()
+		if err != nil {
+			return fmt.Errorf("合并分片 %d 失败: %w", seg.Index, err)
+		}
+	}
+	return nil
 }
 
 func waitForRetry(ctx context.Context, attempt int) bool {
@@ -1507,7 +2125,7 @@ func (d *Engine) persistProgress(taskID, resourceID, segmentID int, downloaded, 
 	if err := d.updateResourceProgress(taskID, resourceID, downloaded, speed); err != nil {
 		return fmt.Errorf("更新任务进度失败: %w", err)
 	}
-	d.emit(taskID, EventProgress)
+	d.updateTracker(taskID, resourceID, downloaded, speed)
 	return nil
 }
 
@@ -1524,30 +2142,185 @@ func (d *Engine) persistAggregate(taskID, resourceID int, segments []Segment, st
 	if err := d.updateResourceProgress(taskID, resourceID, totalDownloaded, totalSpeed); err != nil {
 		return fmt.Errorf("更新任务进度失败: %w", err)
 	}
-	d.emit(taskID, EventProgress)
+	d.updateTracker(taskID, resourceID, totalDownloaded, totalSpeed)
 	return nil
 }
 
-func (d *Engine) finishTask(taskID int, filePath string) error {
-	d.logInfo("task %d 写入任务完成状态到数据库...", taskID)
+func (d *Engine) finishTask(taskID int, filePath string, resourceExtensions map[int]string) error {
+	// 1. Load task from Store to get full resource info
+	info, err := d.store.LoadTask(taskID)
+	if err != nil {
+		return fmt.Errorf("加载任务信息失败: %w", err)
+	}
+	if info == nil {
+		return errors.New("加载任务信息失败: task is nil")
+	}
+
+	// 2. Parse config and metadata
+	d.logger.Info().
+		Int("taskID", taskID).
+		Str("rawConfig", info.Config).
+		Str("rawMetadata", info.Metadata).
+		Msg("finishTask: raw config and metadata")
+	config, metadata := parseConfigAndMetadata(info.Config, info.Metadata)
+	// Inject PlatformId from DB row into metadata for postprocessor routing.
+	// MetadataJSON may not contain "platform" (it's a column on download_task_v1).
+	if _, ok := metadata["platform"]; !ok && info.Platform != "" {
+		metadata["platform"] = info.Platform
+	}
+	d.logger.Info().
+		Int("taskID", taskID).
+		Interface("config", config).
+		Interface("metadata", metadata).
+		Msg("finishTask: parsed config and metadata")
+
+	// 3. Build PostprocessInfo with TargetExt from resourceExtensions
+	ppResources := make([]PostprocessResource, 0, len(info.Resources))
+	for _, r := range info.Resources {
+		targetExt := resourceExtensions[r.ID]
+		d.logger.Info().
+			Int("taskID", taskID).
+			Int("resourceID", r.ID).
+			Str("resourceName", r.Name).
+			Str("resourceType", r.ResourceType).
+			Str("targetExt", targetExt).
+			Msg("building postprocess resource info")
+		ppResources = append(ppResources, PostprocessResource{
+			ID:           r.ID,
+			Name:         r.Name,
+			Kind:         r.Kind,
+			ResourceType: r.ResourceType,
+			Extra:        r.Extra,
+			TargetExt:    targetExt,
+			FilePath:     d.absFilePath(info.SavePath, r.Name),
+		})
+	}
+
+	// 4. Rename .tmp files to correct extensions (before postprocessing)
+	if err := d.renameTempFiles(info.SavePath, ppResources); err != nil {
+		return fmt.Errorf("重命名临时文件失败: %w", err)
+	}
+
+	// 5. Update resource names in DB (before postprocessor so assemble_html can read correct names)
+	if err := d.persistResourceNames(taskID, ppResources); err != nil {
+		d.logger.Warn().Int("taskID", taskID).Err(err).Msg("failed to update resource names")
+	}
+
+	// 6. Call postprocessor if set
+	if d.postprocessor != nil {
+		ppInfo := &PostprocessInfo{
+			TaskID:    taskID,
+			TaskName:  info.Name,
+			SavePath:  info.SavePath,
+			Config:    config,
+			Metadata:  metadata,
+			Resources: ppResources,
+		}
+		d.logger.Info().Int("taskID", taskID).Msg("starting postprocessing")
+		if err := d.postprocessor.Process(context.Background(), ppInfo); err != nil {
+			d.logger.Error().Int("taskID", taskID).Err(err).Msg("postprocessing failed")
+			d.failTask(taskID, err.Error())
+			return fmt.Errorf("后处理失败: %w", err)
+		}
+		d.logger.Info().Int("taskID", taskID).Msg("postprocessing completed")
+	}
+
+	// 7. Update resource names in DB again (postprocessor may have changed them)
+	if err := d.persistResourceNames(taskID, ppResources); err != nil {
+		d.logger.Warn().Int("taskID", taskID).Err(err).Msg("failed to update resource names (postprocessing)")
+	}
+
+	// Rebuild filePaths after possible postprocessing changes
+	finalPaths := make([]string, 0, len(ppResources))
+	for _, r := range ppResources {
+		finalPaths = append(finalPaths, r.FilePath)
+	}
+	finalFilePath := strings.Join(finalPaths, ", ")
+
+	// 8. Update task status
+	d.logger.Info().Int("taskID", taskID).Msg("writing task completion status to DB")
 	if err := d.store.FinishTask(taskID); err != nil {
 		return fmt.Errorf("完成任务持久化失败: %w", err)
 	}
-	d.logInfo("下载完成, 文件: %s", d.relLogPath(filePath))
+	d.logger.Info().Int("taskID", taskID).Str("filePath", d.relLogPath(finalFilePath)).Msg("download completed")
 
-	// Post-download hook (async, non-blocking)
+	// 8. Post-download hook (async, non-blocking)
 	if d.hooks != nil && d.hooks.HasFinishHook() {
-		go d.invokeFinishHook(taskID, filePath)
+		go d.invokeFinishHook(taskID, finalFilePath)
 	}
 
+	// 9. Emit EventFinished
 	d.emit(taskID, EventFinished)
+	d.deleteTracker(taskID)
+	return nil
+}
+
+// renameTempFiles renames .tmp files to their correct extensions.
+func (d *Engine) renameTempFiles(savePath string, resources []PostprocessResource) error {
+	for i := range resources {
+		r := &resources[i]
+		if !strings.HasSuffix(r.Name, ".tmp") || r.TargetExt == "" {
+			d.logger.Info().
+				Int("resourceID", r.ID).
+				Str("name", r.Name).
+				Str("targetExt", r.TargetExt).
+				Msg("renameTempFiles: skipped (not .tmp or no extension)")
+			continue
+		}
+		newName := strings.TrimSuffix(r.Name, ".tmp") + r.TargetExt
+		oldPath := d.absFilePath(savePath, r.Name)
+		newPath := d.absFilePath(savePath, newName)
+
+		if _, statErr := os.Stat(oldPath); os.IsNotExist(statErr) {
+			d.logger.Warn().
+			Int("resourceID", r.ID).
+			Str("filePath", r.FilePath).
+			Msg("temp file does not exist")
+			continue
+		}
+		if err := os.Rename(oldPath, newPath); err != nil {
+			return fmt.Errorf("重命名 %s -> %s: %w", oldPath, newPath, err)
+		}
+		d.logger.Info().
+			Int("resourceID", r.ID).
+			Str("oldPath", d.relLogPath(oldPath)).
+			Str("newPath", d.relLogPath(newPath)).
+			Msg("file renamed")
+
+		r.Name = newName
+		r.FilePath = newPath
+	}
+	return nil
+}
+
+// persistResourceNames updates resource names in the database.
+func (d *Engine) persistResourceNames(taskID int, resources []PostprocessResource) error {
+	store, ok := d.store.(OutputNameStore)
+	if !ok {
+		return nil
+	}
+	for _, r := range resources {
+		update := OutputNameUpdate{
+			TaskID:       taskID,
+			ResourceID:   r.ID,
+			ResourceName: r.Name,
+		}
+		d.logger.Info().
+			Int("taskID", taskID).
+			Int("resourceID", r.ID).
+			Str("resourceName", r.Name).
+			Msg("updating resource name in DB")
+		if err := store.UpdateOutputName(update); err != nil {
+			return fmt.Errorf("更新资源名失败 resource_id=%d: %w", r.ID, err)
+		}
+	}
 	return nil
 }
 
 func (d *Engine) invokeFinishHook(taskID int, filePathsStr string) {
 	info, err := d.store.LoadTask(taskID)
 	if err != nil {
-		d.logWarn("加载任务 %d 信息失败，跳过 finish hook: %v", taskID, err)
+		d.logger.Warn().Int("taskID", taskID).Err(err).Msg("failed to load task info, skipping finish hook")
 		return
 	}
 
@@ -1587,23 +2360,25 @@ func (d *Engine) invokeFinishHook(taskID int, filePathsStr string) {
 	}
 
 	if err := d.hooks.InvokeFinishHook(ctx); err != nil {
-		d.logWarn("finish hook 执行失败: %v", err)
+		d.logger.Warn().Err(err).Msg("finish hook execution failed")
 	}
 }
 
 func (d *Engine) pauseTask(taskID int) {
 	_ = d.store.UpdateStatus(taskID, TaskStatusPaused)
 	_ = d.store.DeactivateConnections(taskID)
-	d.logInfo("task %d paused", taskID)
+	d.logger.Info().Int("taskID", taskID).Msg("task paused")
 	d.emit(taskID, EventPaused)
+	d.deleteTracker(taskID)
 }
 
 func (d *Engine) failTask(taskID int, errMsg string) {
 	_ = d.store.UpdateStatus(taskID, TaskStatusFailed)
 	_ = d.store.DeactivateConnections(taskID)
 	_ = d.store.RecordError(taskID, errMsg)
-	d.logError("task %d failed: %s", taskID, errMsg)
+	d.logger.Error().Int("taskID", taskID).Str("error", errMsg).Msg("task failed")
 	d.emit(taskID, EventFailed)
+	d.deleteTracker(taskID)
 }
 
 func (d *Engine) emit(taskID int, event EventType) {
@@ -1611,26 +2386,156 @@ func (d *Engine) emit(taskID int, event EventType) {
 	handler := d.onEvent
 	d.eventMu.RUnlock()
 	if handler != nil {
-		handler(taskID, event)
+		handler(taskID, event, nil)
 	}
 }
 
-func (d *Engine) logInfo(format string, args ...interface{}) {
-	if d.logger != nil {
-		d.logger.Info(format, args...)
+// emitProgress emits an EventProgress event with the current in-memory
+// progress snapshot, avoiding any database round-trip.
+func (d *Engine) emitProgress(taskID int) {
+	p := d.snapshotProgress(taskID)
+	if p == nil {
+		d.logger.Info().Int("taskID", taskID).Msg("progress: skip emit (no change)")
+		return
+	}
+	msg := "progress: emit to handler"
+	if p.Keepalive {
+		msg = "progress: emit keepalive"
+	}
+	d.logger.Info().
+		Int("taskID", taskID).
+		Int64("downloaded", p.Downloaded).
+		Int64("totalSize", p.TotalSize).
+		Int64("speed", p.Speed).
+		Float64("pct", float64(p.Downloaded)*100/float64(maxInt64(1, p.TotalSize))).
+		Msg(msg)
+	d.eventMu.RLock()
+	handler := d.onEvent
+	d.eventMu.RUnlock()
+	if handler != nil {
+		handler(taskID, EventProgress, p)
 	}
 }
 
-func (d *Engine) logWarn(format string, args ...interface{}) {
-	if d.logger != nil {
-		d.logger.Warn(format, args...)
+// snapshotProgress builds a TaskProgress from the in-memory tracker.
+// Speed values come from the download loop (copyReader/downloadSegment) which
+// computes speed every progressInterval (500ms). The periodic ticker decouples
+// emission frequency from the download loop, making it independently configurable
+// via ProgressEmitInterval without losing speed accuracy.
+// Returns nil if no progress tracker exists for the given task.
+func (d *Engine) snapshotProgress(taskID int) *TaskProgress {
+	d.progressMu.Lock()
+	tracker, ok := d.progressCache[taskID]
+	d.progressMu.Unlock()
+	if !ok {
+		return nil
 	}
+	tracker.mu.Lock()
+	defer tracker.mu.Unlock()
+
+	var totalDownloaded int64
+	var totalSpeed int64
+	p := &TaskProgress{
+		Resources: make([]ResourceProgress, 0, len(tracker.resources)),
+	}
+	for _, rID := range tracker.order {
+		r := tracker.resources[rID]
+		p.TotalSize += r.size
+		p.Downloaded += r.downloaded
+		p.Speed += r.speed
+		totalDownloaded += r.downloaded
+		totalSpeed += r.speed
+		p.ResourceCount++
+		p.Resources = append(p.Resources, ResourceProgress{
+			ID:           rID,
+			Name:         r.name,
+			Kind:         r.kind,
+			ResourceType: r.resourceType,
+			Size:         r.size,
+			Downloaded:   r.downloaded,
+			Speed:        r.speed,
+		})
+	}
+	// Skip emission if downloaded and speed haven't changed since last broadcast.
+	// This prevents duplicate WS pushes when the progress emit interval (180ms) is
+	// shorter than the segment progress reporting interval (500ms).
+	// However, if >500ms has passed since the last real emission, emit anyway so
+	// the frontend knows the download is still alive (e.g. during segment
+	// connection establishment which can take 1-5 seconds).
+	isKeepalive := false
+	if totalDownloaded == tracker.lastEmitDownloaded && totalSpeed == tracker.lastEmitSpeed && totalDownloaded != p.TotalSize {
+		if time.Since(tracker.lastEmitTime) < 500*time.Millisecond {
+			return nil
+		}
+		isKeepalive = true
+	}
+	p.Keepalive = isKeepalive
+	tracker.lastEmitDownloaded = totalDownloaded
+	tracker.lastEmitSpeed = totalSpeed
+	tracker.lastEmitTime = time.Now()
+	return p
 }
 
-func (d *Engine) logError(format string, args ...interface{}) {
-	if d.logger != nil {
-		d.logger.Error(format, args...)
+// initTracker creates a new progress tracker for the given task.
+func (d *Engine) initTracker(taskID int, resourceSizes map[int]int64, resources []Resource) {
+	tracker := &progressTracker{
+		resources: make(map[int]*resourceTracker),
+		order:     make([]int, 0, len(resources)),
 	}
+	for _, r := range resources {
+		sz := resourceSizes[r.ID]
+		tracker.resources[r.ID] = &resourceTracker{
+			size:         sz,
+			name:         r.Name,
+			kind:         r.Kind,
+			resourceType: r.ResourceType,
+		}
+		tracker.order = append(tracker.order, r.ID)
+	}
+	d.progressMu.Lock()
+	d.progressCache[taskID] = tracker
+	d.progressMu.Unlock()
+}
+
+// updateTracker updates a resource's downloaded bytes and speed in the in-memory tracker.
+// speed comes from the download loop (copyReader/downloadSegment) computed at progressInterval (500ms).
+func (d *Engine) updateTracker(taskID, resourceID int, downloaded, speed int64) {
+	d.progressMu.Lock()
+	tracker, ok := d.progressCache[taskID]
+	d.progressMu.Unlock()
+	if !ok {
+		return
+	}
+	tracker.mu.Lock()
+	if r, ok := tracker.resources[resourceID]; ok {
+		r.downloaded = downloaded
+		r.speed = speed
+	}
+	tracker.mu.Unlock()
+}
+
+// updateTrackerSize updates a resource's total size in the in-memory tracker.
+// Called when Prepare discovers the actual file size during download, ensuring
+// the WebSocket progress push reflects accurate size even for single-resource tasks.
+func (d *Engine) updateTrackerSize(taskID, resourceID int, size int64) {
+	d.progressMu.Lock()
+	tracker, ok := d.progressCache[taskID]
+	d.progressMu.Unlock()
+	if !ok {
+		return
+	}
+	tracker.mu.Lock()
+	if r, ok := tracker.resources[resourceID]; ok {
+		r.size = size
+	}
+	tracker.mu.Unlock()
+}
+
+// deleteTracker removes the progress tracker for a finished/failed task.
+func (d *Engine) deleteTracker(taskID int) {
+	d.progressMu.Lock()
+	delete(d.progressCache, taskID)
+	d.progressMu.Unlock()
 }
 
 func maxInt64(a, b int64) int64 {
@@ -1726,6 +2631,24 @@ func formatSpeed(bytesPerSec int64) string {
 	return fmt.Sprintf("%.0f KB/s", float64(bytesPerSec)/1024)
 }
 
+// formatSize formats a byte count into a human-readable string.
+func formatSize(bytes int64) string {
+	if bytes <= 0 {
+		return "0 B"
+	}
+	const unit = 1024
+	if bytes < unit {
+		return fmt.Sprintf("%d B", bytes)
+	}
+	div, exp := int64(unit), 0
+	for n := bytes / unit; n >= unit; n /= unit {
+		div *= unit
+		exp++
+	}
+	units := []string{"KB", "MB", "GB", "TB"}
+	return fmt.Sprintf("%.1f %s", float64(bytes)/float64(div), units[exp])
+}
+
 // getConfigBool 从 task 的配置 JSON 中读取指定布尔键的值。
 func getConfigBool(configJSON, key string) bool {
 	if configJSON == "" {
@@ -1770,14 +2693,22 @@ func (d *Engine) findNextDuplicateName(task *Task, existingPath, dir, baseName, 
 		if _, err := os.Stat(candidatePath); os.IsNotExist(err) {
 			return dir + candidate
 		}
-		d.logInfo("task %d resource %d 文件名 %s 也已存在，递增数字后缀", task.ID, task.ResourceID, dir+candidate)
+		d.logger.Info().
+			Int("taskID", task.ID).
+			Int("resourceID", task.ResourceID).
+			Str("fileName", dir+candidate).
+			Msg("duplicate file name exists, incrementing counter")
 	}
 }
 
 // persistResourceName 将资源名更新到数据库。reason 用于日志标注触发场景。
 func (d *Engine) persistResourceName(task *Task, resourceName, originalDBName, reason string) (bool, error) {
 	if resourceName == originalDBName {
-		d.logInfo("task %d resource %d 文件名与数据库一致 (%s)，跳过数据库更新", task.ID, task.ResourceID, reason)
+		d.logger.Info().
+			Int("taskID", task.ID).
+			Int("resourceID", task.ResourceID).
+			Str("reason", reason).
+			Msg("filename matches DB, skipping DB update")
 		return false, nil
 	}
 	update := OutputNameUpdate{
@@ -1785,16 +2716,29 @@ func (d *Engine) persistResourceName(task *Task, resourceName, originalDBName, r
 		ResourceID:   task.ResourceID,
 		ResourceName: resourceName,
 	}
-	d.logInfo("task %d resource %d 更新数据库资源名 (%s): task_id=%d resource_id=%d resource_name=%q",
-		task.ID, task.ResourceID, reason, update.TaskID, update.ResourceID, update.ResourceName)
+	d.logger.Info().
+		Int("taskID", task.ID).
+		Int("resourceID", task.ResourceID).
+		Str("reason", reason).
+		Int("updateTaskID", update.TaskID).
+		Int("updateResourceID", update.ResourceID).
+		Str("updateResourceName", update.ResourceName).
+		Msg("updating resource name in DB")
 	if store, ok := d.store.(OutputNameStore); ok {
 		if err := store.UpdateOutputName(update); err != nil {
 			return false, fmt.Errorf("更新下载文件名到数据库失败: %w", err)
 		}
-		d.logInfo("task %d resource %d 数据库资源名已更新: %q -> %q",
-			task.ID, task.ResourceID, originalDBName, resourceName)
+		d.logger.Info().
+			Int("taskID", task.ID).
+			Int("resourceID", task.ResourceID).
+			Str("oldName", originalDBName).
+			Str("newName", resourceName).
+			Msg("resource name updated in DB")
 	} else {
-		d.logWarn("task %d resource %d store 未实现 OutputNameStore，跳过数据库更新", task.ID, task.ResourceID)
+		d.logger.Warn().
+			Int("taskID", task.ID).
+			Int("resourceID", task.ResourceID).
+			Msg("store does not implement OutputNameStore, skipping DB update")
 	}
 	return true, nil
 }

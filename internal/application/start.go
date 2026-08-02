@@ -110,9 +110,6 @@ func Start(cfg *config.Config) {
 	channelsWebsocketRoutes.RegisterRoutes(api_srv.APIClient)
 	mpRoutes := wxmpadapter.NewRoutes(cfg, false, &adapterCtx.Logger, adapterCtx.DB)
 	mpRoutes.RegisterRoutes(api_srv.APIClient)
-	wxchannelsadapter.RegisterLifecycleHooks(adapterCtx)
-	wxmpadapter.RegisterLifecycleHooks(adapterCtx)
-
 	cleanup := func() {
 		fmt.Printf("\n正在关闭下载器...\n")
 		channelsWebsocketRoutes.Stop()

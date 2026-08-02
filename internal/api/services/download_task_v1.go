@@ -1190,6 +1190,7 @@ func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTaskV1) ([]
 				Error:        fileError,
 			})
 		}
+		effectiveStatus := computeEffectiveTaskStatus(task.Status, files)
 		records = append(records, DownloadTaskRecord{
 			ID:           task.Id,
 			ContentID:    task.ContentId,
@@ -1199,7 +1200,7 @@ func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTaskV1) ([]
 			ChildCount:   childCountByTask[task.Id],
 			Name:         task.Name,
 			PlatformID:   task.PlatformId,
-			Status:       task.Status,
+			Status:       effectiveStatus,
 			SourceURL:    task.SourceURL,
 			CoverURL:     task.CoverURL,
 			CoverWidth:   task.CoverWidth,
@@ -1210,7 +1211,7 @@ func (s *DownloadTaskService) BuildTaskRecords(tasks []model.DownloadTaskV1) ([]
 			Size:         totalSize,
 			Downloaded:   downloadedByTask[task.Id],
 			Speed:        speedByTask[task.Id],
-			Progress:     taskProgressPercent(downloadedByTask[task.Id], totalSize, task.Status),
+			Progress:     taskProgressPercent(downloadedByTask[task.Id], totalSize, effectiveStatus),
 			Error:        errorMessage,
 			Files:        files,
 			FileCount:    len(files),
@@ -1531,4 +1532,34 @@ func mapResourceTaskStatus(status int) int {
 		return model.TaskStatusFinished
 	}
 	return model.TaskStatusDownloading
+}
+
+func computeEffectiveTaskStatus(dbStatus int, files []DownloadTaskFileRecord) int {
+	switch dbStatus {
+	case model.TaskStatusPaused, model.TaskStatusFailed,
+		model.TaskStatusCancelled, model.TaskStatusMerging:
+		return dbStatus
+	}
+	if len(files) == 0 {
+		return dbStatus
+	}
+	allFinished := true
+	hasDownloading := false
+	for _, f := range files {
+		switch f.Status {
+		case "finished":
+		case "downloading":
+			hasDownloading = true
+			allFinished = false
+		default:
+			allFinished = false
+		}
+	}
+	if allFinished {
+		return model.TaskStatusFinished
+	}
+	if hasDownloading {
+		return model.TaskStatusDownloading
+	}
+	return model.TaskStatusWaiting
 }
